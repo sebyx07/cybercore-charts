@@ -44,7 +44,7 @@ function bar(options: Partial<ConstructorParameters<typeof BarChart>[1]> = {}) {
 }
 
 const over = (el: Element) => el.dispatchEvent(new MouseEvent('mouseover', { bubbles: true }));
-const out = (el: Element) => el.dispatchEvent(new MouseEvent('mouseout', { bubbles: true }));
+const out = (el: Element) => el.closest('svg')!.dispatchEvent(new MouseEvent('mouseleave'));
 const cursors = (el: Element) => el.querySelectorAll('.cyber-chart__cursor').length;
 const tips = () =>
   [...document.querySelectorAll<HTMLElement>('[role="tooltip"]')]
@@ -62,6 +62,17 @@ function moveTo(el: Element, x: number, y = 50): void {
 }
 
 describe('syncGroup', () => {
+  it('keeps the cursor of a focused mark when the pointer leaves the chart', () => {
+    const [one, two] = [bar({ syncGroup: 'g' }), bar({ syncGroup: 'g' })];
+    const mark = one.el.querySelector<SVGElement>('[data-item="1"]')!;
+    mark.focus();
+    over(mark);
+    out(mark);
+    expect(cursors(two.el)).toBeGreaterThan(0);
+    mark.blur();
+    expect(cursors(two.el)).toBe(0);
+  });
+
   it('shows the hovered x with its values on the other charts, and clears it', () => {
     const a = line();
     const b = bar();

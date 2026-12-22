@@ -30,7 +30,7 @@ const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'))
 // (TS2304: a snippet's own `newData`, `handler`) and implicit-any noise are not in the list.
 const API_ERRORS = new Set([
   2305, 2724, 2307, 2353, 2561, 2339, 2551, 2322, 2345, 2554, 2555, 2769, 2559, 2741, 2739, 2740,
-  2693, 2613, 2614, 2351, 2349, 2558, 2820,
+  2693, 2613, 2614, 2351, 2349, 2358, 2558, 2820, 2358,
 ]);
 const TABLE_OF_NAMES = /option|prop|method|event|arg|export|member|function|field/i;
 

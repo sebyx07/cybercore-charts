@@ -179,6 +179,21 @@ describe('axes', () => {
     expect(markers(el)[0].getAttribute('aria-label')).toMatch(/Jan 5, 2026, 9:30\sAM/);
   });
 
+  it('does not read all the data again for another colour', () => {
+    let reads = 0;
+    const point = {
+      get x() {
+        reads++;
+        return 1;
+      },
+      y: 1,
+    };
+    const { chart } = draw({ data: [point, { x: 2, y: 2 }], dataTable: false, keyboard: false });
+    reads = 0;
+    chart.setOptions({ theme: 'green' });
+    expect(reads).toBe(0);
+  });
+
   it('writes its dates in a language that is set later', () => {
     const data = [5, 25].map((day) => ({ x: new Date(2026, 2, day), y: 1 }));
     const { el, chart } = draw({ locale: 'en-US', data });

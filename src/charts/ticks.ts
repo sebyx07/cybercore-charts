@@ -51,12 +51,11 @@ export function ticksOn(min: number, max: number, count?: number): number[] {
  * third of the chart.
  */
 export function leftPadding(
-  { show, showLabels }: AxisConfig,
   names: string[],
   { padding, width = 0 }: BaseChartOptions,
   standard: number = DEFAULT_PADDING.left
 ): number {
-  const needed = show && showLabels ? widestText(names, TICK_FONT_SIZE) + NAME_GAP : 0;
+  const needed = widestText(names, TICK_FONT_SIZE) + NAME_GAP;
   return padding?.left ?? Math.max(standard, Math.min(needed, width / 3));
 }
 
@@ -94,15 +93,32 @@ export function tickLabels(
 /** Padding that short forms of large numbers may take, with twelve characters: "-12,5 Mio." fits */
 const MAX_LEFT = 92;
 
-/** Labels of the values left of a plot; `padding` makes room for them where the page set none */
+/**
+ * Labels of the values left of a plot; `padding` makes room for them where the page set none. An
+ * axis without names has none, and its formatter is not called.
+ */
 export function leftLabels(
   ticks: number[],
+  axis: AxisConfig,
   { padding, locale }: BaseChartOptions,
-  format: (tick: number) => string | undefined,
-  standard: number = DEFAULT_PADDING.left
+  standard: number = DEFAULT_PADDING.left,
+  format = (tick: number) => axis.formatLabel?.(tick)
 ): string[] {
   const room = (left: number) => (padding?.left ?? left) - NAME_GAP;
-  return tickLabels(ticks, room(standard), locale, format, room(MAX_LEFT));
+  return axis.show && axis.showLabels
+    ? tickLabels(ticks, room(standard), locale, format, room(MAX_LEFT))
+    : [];
+}
+
+/** Drops the items that are not clear of the one kept before them */
+export function apart<T>(items: T[], isClear: (kept: T, next: T) => boolean): T[] {
+  const kept: T[] = [];
+  for (const item of items) {
+    if (kept.length === 0 || isClear(kept[kept.length - 1], item)) {
+      kept.push(item);
+    }
+  }
+  return kept;
 }
 
 // Position of a unit in the arguments of the Date constructor

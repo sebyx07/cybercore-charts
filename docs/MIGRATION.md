@@ -74,8 +74,9 @@ Names that were cut are written in full now, so some charts look different:
 
 ## `formatLabel` may get a `Date`
 
-Line charts already passed one in 0.3, but the type did not say so. An inline
-formatter without a parameter type may need a case for it:
+Line charts already passed one in 0.3, but the type did not say so. Inline
+formatters from 0.3 still compile. For dates on a line chart, write the
+parameter type:
 
 ```ts
 import { LineChart } from 'cybercore-charts';
@@ -83,7 +84,7 @@ import { LineChart } from 'cybercore-charts';
 new LineChart('#chart', {
   data: [{ x: new Date(2026, 0, 1), y: 4 }],
   xAxis: {
-    formatLabel: (value) =>
+    formatLabel: (value: number | string | Date) =>
       value instanceof Date ? value.toLocaleDateString() : String(value),
   },
 });
@@ -94,19 +95,27 @@ A formatter typed `(value: number | string) => string` still compiles.
 ## Values on horizontal bars
 
 With `showValues`, a value that does not fit beside its bar is written on the
-bar, in the surface colour. To give it room beside the bar, raise
-`padding.right`.
+bar, in the surface colour. A value that fits in neither place is left out; the
+tooltip has it. To give it room beside the bar, raise `padding.right`.
+
+## Your own chart classes
+
+A class that extends a line, bar, donut or gauge chart and overrides
+`getPadding()`: it is now called while the chart is constructed, before the
+fields of your class are set. Read `this.options` there, not your own fields.
 
 ## Print
 
 With `cybercore-charts/styles`, charts print in dark inks on a white surface. To
 keep your own colours, set the tokens on `.cyber-chart` in a later
-`@media print` rule.
+`@media print` rule. With a `classPrefix` of your own, set them on that class:
+the chart rules of the stylesheet, print included, are for `cyber-chart`.
 
 ## The tooltip element
 
 `.cyber-chart-tooltip` is inside the chart's container. It was at the end of
-`<body>`, so a selector such as `body > .cyber-chart-tooltip` no longer matches.
+`<body>`, and still is in browsers without the Popover API. Use the class alone,
+not `body > .cyber-chart-tooltip`.
 
 ## Small donuts
 
