@@ -100,6 +100,29 @@ test.describe('touch', () => {
   }
 });
 
+// The charts set their colours on the elements, where a rule of a stylesheet does not reach: only
+// the tokens behind them change in print.
+test('the points of a sparkline print dark', async ({ page }) => {
+  await page.goto('charts/');
+  const points = page.locator('.cyber-sparkline__point');
+  await points.first().scrollIntoViewIfNeeded();
+  await expect(page.locator('.cyber-sparkline__point--max').first()).toBeAttached();
+  await page.emulateMedia({ media: 'print' });
+  const contrasts = await points.evaluateAll((elements) =>
+    elements.map((element) => {
+      const [r = 0, g = 0, b = 0] = (getComputedStyle(element).fill.match(/[\d.]+/g) ?? [])
+        .slice(0, 3)
+        .map((value) => {
+          const part = Number(value) / 255;
+          return part <= 0.04045 ? part / 12.92 : ((part + 0.055) / 1.055) ** 2.4;
+        });
+      return 1.05 / (0.2126 * r + 0.7152 * g + 0.0722 * b + 0.05);
+    })
+  );
+  expect(contrasts.length).toBeGreaterThanOrEqual(3);
+  expect(Math.min(...contrasts)).toBeGreaterThan(4.5);
+});
+
 test.describe('search', () => {
   // Safari has `isComposing` false on the Enter that takes a word from the input method, and
   // keyCode 229.
