@@ -2,6 +2,7 @@
   "name": "cybercore-charts",
   "version": "0.3.0",
   "type": "module",
+  "packageManager": "bun@1.5.0",
   "description": "Zero-dependency cyberpunk SVG chart library with neon aesthetics and glitch effects",
   "main": "./dist/cybercore-charts.cjs",
   "module": "./dist/cybercore-charts.esm.js",
@@ -53,17 +54,19 @@
   "scripts": {
     "dev": "vite build --watch",
     "dev:demo": "vite --config demo/vite.config.ts",
-    "build": "npm run build:lib && npm run build:umd && npm run build:umd:min",
+    "build": "bun run --silent build:lib && bun run --silent build:umd && bun run --silent build:umd:min",
     "build:lib": "vite build && node scripts/build-types.ts",
     "build:umd": "vite build --mode umd",
     "build:umd:min": "vite build --mode umd-min",
     "build:demo": "vite build --config demo/vite.config.ts",
     "preview": "vite preview --config demo/vite.config.ts",
-    "check": "npm run lint && npm run format:check && npm run typecheck && npm run test && npm run build && npm run check:size && npm run check:package && npm run build:demo",
+    "check": "bin/check",
+    "audit": "bun audit --audit-level=low",
     "check:size": "node scripts/check-size.ts",
     "check:package": "node scripts/check-package.ts",
     "lint": "eslint .",
     "lint:fix": "eslint . --fix",
+    "lint:workflows": "scripts/lint-workflows.sh",
     "format": "prettier --write \"**/*.{ts,tsx,js,mjs,cjs,scss,json,md,yml,yaml}\"",
     "format:check": "prettier --check \"**/*.{ts,tsx,js,mjs,cjs,scss,json,md,yml,yaml}\"",
     "test": "vitest run",
@@ -71,8 +74,14 @@
     "test:coverage": "vitest run --coverage",
     "test:visual": "scripts/visual.sh",
     "test:visual:update": "scripts/visual.sh --update-snapshots",
-    "typecheck": "tsc -p tsconfig.json && tsc -p tsconfig.ember.json && tsc -p tsconfig.test.json && tsc -p tsconfig.node.json && tsc -p demo/tsconfig.json && tsc -p demo/tsconfig.node.json",
-    "prepublishOnly": "npm run build",
+    "typecheck": "bun run --parallel --no-exit-on-error 'typecheck:*'",
+    "typecheck:src": "tsc -p tsconfig.json",
+    "typecheck:ember": "tsc -p tsconfig.ember.json",
+    "typecheck:test": "tsc -p tsconfig.test.json",
+    "typecheck:node": "tsc -p tsconfig.node.json",
+    "typecheck:demo": "tsc -p demo/tsconfig.json",
+    "typecheck:demo-node": "tsc -p demo/tsconfig.node.json",
+    "prepublishOnly": "bun run build",
     "clean": "rm -rf dist demo/dist coverage node_modules/.vite"
   },
   "keywords": [
@@ -173,10 +182,7 @@
       "optional": true
     }
   },
-  "allowScripts": {
-    "esbuild": false,
-    "@parcel/watcher": false
-  },
+  "trustedDependencies": [],
   "devEngines": {
     "runtime": {
       "name": "node",
@@ -184,8 +190,7 @@
       "onFail": "error"
     },
     "packageManager": {
-      "name": "npm",
-      "version": ">=11.5.1",
+      "name": "bun",
       "onFail": "warn"
     }
   },

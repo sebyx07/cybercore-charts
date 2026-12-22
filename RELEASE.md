@@ -8,19 +8,19 @@ package.
 ## Cutting a release
 
 1. Bump the version without tagging:
-   `npm version <patch|minor|major> --no-git-tag-version` (Semantic Versioning;
-   a prerelease such as `1.0.0-rc.1` is published under the `next` dist-tag and
-   marked as a prerelease on GitHub). This updates `package.json` and
-   `package-lock.json`; commit both.
+   `bun pm version <patch|minor|major> --no-git-tag-version` (Semantic
+   Versioning; a prerelease such as `1.0.0-rc.1` is published under the `next`
+   dist-tag and marked as a prerelease on GitHub). This changes `package.json`
+   only; `bun.lock` does not hold the version.
 2. In `CHANGELOG.md`, move the `## [Unreleased]` entries into a new
    `## [<version>] - YYYY-MM-DD` section and leave an empty `Unreleased` on top.
    That section's body becomes the GitHub Release notes verbatim, so write it
    for users. Check it: `scripts/changelog-notes.sh <version>`.
-3. Set `VERSION` in `src/index.ts` to the same version (`npm run check:package`
+3. Set `VERSION` in `src/index.ts` to the same version (`bun run check:package`
    fails until they match), and update any pinned `cybercore-charts@<x.y.z>` URL
    in `README.md` and `llms.txt`.
-4. `npm run check`, then open the pull request titled `release: <version>` with
-   only the release in it. Let `CI OK` go green, merge.
+4. `bin/check`, then open the pull request titled `release: <version>` with only
+   the release in it. Let `CI OK` go green, merge.
 
 ## What CI does (`.github/workflows/release.yml`)
 
@@ -32,10 +32,12 @@ On a push to `main` that touches `package.json` (or a manual run on `main`):
    still to be created, the CHANGELOG section must exist.
 2. **verify**: runs the whole CI workflow (`ci.yml`) — only if the version is
    not on npm yet.
-3. **publish**: `npm run build`, then
+3. **publish**: `bun run build`, then
    `npm publish --provenance --access public --tag <latest|next>` through npm
-   trusted publishing (OIDC, environment `release`, no token). Skipped when the
-   version is already on npm: a published version is never published again.
+   trusted publishing (OIDC, environment `release`, no token). This one step is
+   npm's: `bun publish` has neither provenance nor trusted publishing. Skipped
+   when the version is already on npm: a published version is never published
+   again.
 4. **github-release**: creates tag `v<version>` and the GitHub Release with the
    CHANGELOG notes, attaching the tarball npm serves plus
    `cybercore-charts.umd.js` and `cybercore-charts.umd.min.js` from it (never a

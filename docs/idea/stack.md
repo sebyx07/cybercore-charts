@@ -12,14 +12,17 @@
 - **Tests:** vitest with happy-dom (`tests/`: charts, behaviour, accessibility,
   theme, server import, utilities, adapters); Playwright screenshots of every
   demo page (`tests/visual/`, run in a pinned Docker image by
-  `scripts/visual.sh`).
+  `scripts/visual.sh`; CI compares without the image first, and the image judges
+  anything that is not green).
 - **Lint and format:** ESLint, Prettier, `tsc` over each `tsconfig`.
-- **Toolchain:** Node 24 for development (`.nvmrc`), npm with
-  `package-lock.json`. The published package declares its own Node floor in
-  `package.json` `engines`.
-- **Gate:** `bin/check` locally and the `CI OK` job in
-  `.github/workflows/ci.yml`, which runs the same `bin/check` plus workflow
-  lint, `npm audit` and the visual suite.
+- **Toolchain:** bun as package manager and script runner (`bun.lock`; the
+  version is pinned in `package.json` `packageManager`), Node 24 (`.nvmrc`) as
+  the runtime of the tools. The published package declares its own Node floor in
+  `package.json` `engines`. npm publishes the package: it has trusted publishing
+  and provenance, bun does not.
+- **Gate:** `bin/check` locally. `.github/workflows/ci.yml` runs the same steps
+  as four parallel shards behind the `CI OK` job; `bin/repo-guards` fails when
+  one is missing there.
 - **Runtime dependencies:** none, by rule (`bin/repo-guards`).
 
 Exact versions are in `package.json`; Dependabot keeps them current.

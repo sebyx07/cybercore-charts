@@ -1,0 +1,73 @@
+#!/usr/bin/env bash
+# What this machine lacks for working on the repository, with the exact fix for each. Changes nothing.
+#
+#   bin/doctor
+#
+# Exit: 0 everything the full gate needs is here · 75 something is missing. "optional" lines never
+# change the exit code.
+set -uo pipefail
+# shellcheck source-path=SCRIPTDIR source=_dx.sh
+source "$(dirname "${BASH_SOURCE[0]}")/_dx.sh"
+cd "$ROOT" || exit 1
+
+case "${1:-}" in
+  "") ;;
+  -h | --help) awk 'NR > 1 { if (!/^#/) exit; sub(/^# ?/, ""); print }' "$0"; exit 0 ;;
+  *) echo "usage: bin/doctor" >&2; exit 2 ;;
+esac
+
+missing=0
+lacks() { # lacks <what> <what it is for> <fix>
+  printf '  ✗ %s: %s\n      fix: %s\n' "$1" "$2" "$3"
+  missing=$((missing + 1))
+}
+optional() { printf '  · %s\n' "$1"; }
+
+# wants <name> <command…> — runs one of _dx.sh's requirements and shows its message when it exits.
+wants() {
+  local name="$1" output
+  shift
+  if output="$("$@" 2>&1)"; then
+    ok "$name$output"
+  else
+    printf '  ✗ %s\n' "$name"
+    sed '/^$/d; s/^/    /' <<<"$output"
+    missing=$((missing + 1))
+  fi
+}
+# shellcheck disable=SC2317,SC2329  # called through wants
+node_version() { use_node require && printf ' %s' "$(node --version)"; }
+# shellcheck disable=SC2317,SC2329  # called through wants
+bun_version() { use_bun require && printf ' %s' "$(bun --version)"; }
+
+echo 'To run bin/dev and bin/check fast:'
+wants "Node (.nvmrc: $(wanted_node))" node_version
+wants "bun (package.json: $(wanted_bun))" bun_version
+if ! (use_bun require) 2>/dev/null; then
+  : # said above; nothing below can be checked without it
+elif use_bun require && [ ! -d node_modules ]; then
+  lacks node_modules 'the dependencies are not installed' 'bin/setup'
+elif output="$(bun install --frozen-lockfile --dry-run 2>&1)"; then
+  ok 'bun.lock matches package.json (every script updates node_modules by itself)'
+else
+  lacks bun.lock "$(grep -m 1 '^error' <<<"$output" || echo 'does not match package.json')" 'bun install, then commit bun.lock'
+fi
+
+echo 'To run the full bin/check:'
+if ! command -v docker >/dev/null; then
+  lacks Docker 'lints the workflows and renders the screenshots' 'https://docs.docker.com/engine/install/ (without it: bin/check --shard test build)'
+elif ! docker info >/dev/null 2>&1; then
+  lacks Docker 'installed, but this user cannot reach the daemon' 'start it (sudo systemctl start docker), or join its group (sudo usermod -aG docker <you>, then log in again)'
+else
+  ok "Docker $(docker version --format '{{.Server.Version}}')"
+  image="$(sed -nE "s/^IMAGE='(.*)'$/\1/p" scripts/visual.sh)"
+  docker image inspect "$image" >/dev/null 2>&1 ||
+    optional "the first screenshot run downloads 1 GB; now is a good time: docker pull $image"
+fi
+command -v pipx >/dev/null || optional 'pipx is not installed: zizmor runs from its Docker image instead'
+
+if [ "$missing" -gt 0 ]; then
+  printf '\nbin/doctor: %s thing(s) missing\n' "$missing"
+  exit "$EX_ENV"
+fi
+printf '\nbin/doctor: ready\n'

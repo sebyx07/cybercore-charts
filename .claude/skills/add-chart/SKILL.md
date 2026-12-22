@@ -11,6 +11,8 @@ A name is public API from the release that ships it: an option, an export, an ev
 
 ## The places a change lives
 
+A new chart type starts with `bin/new chart <name>`: it writes rows 1 to 6 as a working stub, registered everywhere. Then edit them.
+
 | # | What | Where |
 |---|---|---|
 | 1 | The type: an optional option with a TSDoc line stating its default | `src/types.ts` |

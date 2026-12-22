@@ -1,31 +1,33 @@
 version: 2
 # Weekly, grouped, quiet (owner, 2026-11-26: "not so damn much daily prs"): every ecosystem on
-# Monday, minor+patch as ONE pull request per ecosystem, security updates batched into one more per
-# ecosystem, majors individually, at most 3 open version-update PRs per ecosystem (security updates
-# open when an alert fires, under Dependabot's own separate cap). A maintainer (human or agent)
-# merges them on a green "CI OK"; there is no auto-merge workflow.
+# Monday, minor+patch as ONE pull request per ecosystem, majors individually, at most 3 open
+# version-update PRs per ecosystem. A maintainer (human or agent) merges them on a green "CI OK";
+# there is no auto-merge workflow.
 #
 # cooldown: a release must be 14 days old before it is proposed, so broken or compromised
-# releases are usually yanked first. Security updates skip it, and so do typescript and the
-# typescript-eslint packages (reason at the npm entry); those batch in their own group, so npm
-# can open two minor+patch pull requests a week (npm-typescript and npm-minor), not one.
+# releases are usually yanked first. typescript and the typescript-eslint packages skip it (reason
+# at the bun entry); those batch in their own group, so bun can open two minor+patch pull requests
+# a week (bun-typescript and bun-minor), not one.
 #
-# The Playwright Docker image pinned in ci.yml and scripts/visual.sh is not tracked here:
-# bump it together with @playwright/test (same version), then re-render the baselines.
+# Security updates: GitHub has them for Actions, not for bun. Advisories against bun.lock are
+# found by `bun audit`, a step of the static shard: every pull request and push to main goes red,
+# and `bun audit fix` writes the update.
+#
+# Not tracked here: the Playwright Docker image pinned in scripts/visual.sh (bump it together with
+# @playwright/test, same version, then re-render the baselines) and the bun version pinned in
+# package.json "packageManager".
 updates:
-  - package-ecosystem: npm
+  - package-ecosystem: bun
     directory: /
     schedule:
       interval: weekly
       day: monday
     cooldown:
       default-days: 14
-      # Dependabot also hands the cooldown to npm as --min-release-age, for the whole tree, unless
-      # every package in the update is excluded. typescript-eslint ships weekly and its packages
-      # require each other at ^<latest>, so a locked release younger than 14 days cannot resolve
-      # and every typescript / typescript-eslint update failed (ETARGET). Those three skip it, in
-      # their own group (listed first, so it takes them): a batch mixed with cooldown packages
-      # would turn the gate back on.
+      # typescript-eslint ships weekly and its packages require each other at ^<latest>, so holding
+      # some of them back leaves versions that cannot resolve. Those three skip the cooldown, in
+      # their own group (listed first, so it takes them). bunfig.toml holds back
+      # transitive packages and `bun add` the same way: keep the exceptions of the two equal.
       exclude: ['typescript', 'typescript-eslint', '@typescript-eslint/*']
     open-pull-requests-limit: 3
     ignore:
@@ -37,14 +39,11 @@ updates:
       - dependency-name: 'typescript'
         update-types: ['version-update:semver-major']
     groups:
-      npm-typescript:
+      bun-typescript:
         patterns: ['typescript', 'typescript-eslint', '@typescript-eslint/*']
         update-types: ['minor', 'patch']
-      npm-minor:
+      bun-minor:
         update-types: ['minor', 'patch']
-      npm-security:
-        applies-to: security-updates
-        patterns: ['*']
 
   - package-ecosystem: github-actions
     directory: /

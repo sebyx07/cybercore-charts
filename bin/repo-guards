@@ -2,11 +2,11 @@
 # Repository guards that need no Node and no node_modules. bin/check runs them (full and fast),
 # and through it the CI gate.
 #
-#   1. Parity: ci.yml still runs the full bin/check and still has the aggregate "CI OK" job;
-#      release.yml still proves the commit before it publishes and uses no npm token; bin/check
-#      still runs this script and bin/docs-check, and every npm script it names exists (and
-#      equals `npm run check`). Otherwise "green locally" stops meaning "green in CI", or an
-#      unproved commit is published to npm.
+#   1. Parity: bin/check runs every step of REQUIRED_STEPS below, no more and no less; ci.yml runs
+#      every shard of bin/check once, in jobs that nothing can skip or forgive and that all gate
+#      the aggregate "CI OK" job; release.yml proves the commit before it publishes, uses no npm
+#      token, and neither workflow restores a cache. Otherwise "green locally" stops meaning
+#      "green in CI", or an unproved commit is published to npm.
 #   2. Agent surface: the files an agent reads as instructions (CLAUDE.md, AGENTS.md, .claude/,
 #      .dz/, llms.txt, .mcp.json) carry no zero-width or bidi control characters and no HTML
 #      comments (both invisible in review, both read by the model); committed settings set
@@ -21,6 +21,8 @@
 #      VERSION constant in src/, name the version in package.json, so a copied CDN URL is the
 #      release the docs describe.
 #   6. Workflows: every third-party action is pinned to a full commit SHA.
+#   7. Toolchain: package.json "packageManager" pins one exact bun version and nothing repeats it;
+#      bun.lock is the only lockfile.
 #
 # Exit: 0 clean · 1 a guard failed (each failure names the file and the fix).
 set -uo pipefail
@@ -45,12 +47,95 @@ uncommented() { [ -f "$1" ] && grep -vE '^[[:space:]]*#' "$1"; }
 # and trips pipefail: true when a line matches the extended regex $1.
 matches() { [ "$(grep -cE "$1")" -gt 0 ]; }
 
-# 1. Parity. `bin/check` must end the command: `bin/check fast` or `files` is not the gate.
-[ -f "$ci" ] || fail "$ci is missing" "The gate has no CI: restore the workflow."
-uncommented "$ci" | matches '(^|[[:space:]])bin/check[[:space:]]*$' ||
-  fail "$ci does not run the full bin/check" "CI must run the local gate: a step with 'run: bin/check'."
-uncommented "$ci" | matches '^[[:space:]]*name:[[:space:]]*"?CI OK"?[[:space:]]*$' ||
-  fail "$ci has no job named 'CI OK'" "The ruleset and .dz/maintainer/maintainer.yml require that check: restore the aggregate job."
+# 1. Parity.
+# The gate, step by step. bin/check holds the same rows with their shards; a step leaves the gate
+# only by being removed in both places, in a diff a reviewer reads.
+REQUIRED_STEPS='guards|bin/repo-guards
+lint|bun run --silent lint
+format:check|bun run --silent format:check
+lint:workflows|bun run --silent lint:workflows
+audit|bun run --silent audit
+typecheck|bun run --silent typecheck
+test|bun run --silent test
+docs|bin/docs-check
+build|bun run --silent build
+check:size|bun run --silent check:size
+check:package|bun run --silent check:package
+build:demo|bun run --silent build:demo
+test:visual|bun run --silent test:visual'
+
+plan=$(bin/check --list) || fail "bin/check --list failed" "It prints the steps of the gate, one per line."
+while IFS='|' read -r step command; do
+  awk -F '\t' -v step="$step" -v command="$command" '$1 == step && $4 == command { found = 1 } END { exit !found }' <<<"$plan" ||
+    fail "bin/check does not run the step '$step'" "Restore its row in STEPS, with the command: $command"
+  script=${command#bun run --silent }
+  [ "$script" = "$command" ] || grep -qE "^[[:space:]]*\"$script\"[[:space:]]*:" package.json ||
+    fail "bin/check runs '$command' but package.json has no such script" "Add the script, or fix the row in bin/check."
+done <<<"$REQUIRED_STEPS"
+hits=$(cut -f 1 <<<"$plan" | sort | uniq -c | awk '$1 > 1 { print $2 }')
+[ -z "$hits" ] || fail "bin/check lists a step twice" "$hits"
+hits=$(cut -f 1 <<<"$plan" | grep -vxF -f <(cut -d '|' -f 1 <<<"$REQUIRED_STEPS"))
+[ -z "$hits" ] || fail "bin/check runs a step REQUIRED_STEPS does not know" "$hits
+Add it to REQUIRED_STEPS in bin/repo-guards, so that it cannot be dropped later without a trace."
+grep -qE '^[[:space:]]*"check"[[:space:]]*:[[:space:]]*"bin/check",?$' package.json ||
+  fail 'package.json "check" is not "bin/check"' "One gate: bun run check must be bin/check, not a second list of steps."
+
+# ci_jobs — one line per job of ci.yml, tab separated: job, shards it runs, what weakens it.
+ci_jobs() {
+  uncommented "$ci" | awk '
+    function end_step() {
+      if (shard != "") {
+        shards = shards (shards == "" ? "" : " ") shard
+        # The docs-only skip: the visual shard, on the verdict of its own first step.
+        if (cond != "" && !(shard == "visual" && cond == "steps.changes.outputs.code == '"'true'"'"))
+          weak = weak " step-if(" cond ")"
+      }
+      shard = ""; cond = ""
+    }
+    function end_job() { end_step(); if (job != "") printf "%s\t%s\t%s\n", job, shards, weak; shards = ""; weak = "" }
+    /^jobs:/ { injobs = 1; next }
+    !injobs { next }
+    /^  [A-Za-z0-9_-]+:[[:space:]]*$/ { end_job(); job = $1; sub(/:$/, "", job); next }
+    /^    if:/ { cond_job = $0; sub(/^    if:[[:space:]]*/, "", cond_job); if (job != "ci-ok") weak = weak " job-if(" cond_job ")" }
+    /continue-on-error/ { weak = weak " continue-on-error" }
+    /^      - / { end_step() }
+    /^      (- |  )if:/ { cond = $0; sub(/^      (- |  )if:[[:space:]]*/, "", cond) }
+    /bin\/check/ {
+      if ($0 ~ /^      (- |  )run: bin\/check --shard [a-z]+[[:space:]]*$/) { shard = $NF }
+      else weak = weak " inexact(" $0 ")"
+    }
+    END { end_job() }
+  '
+}
+if [ ! -f "$ci" ]; then
+  fail "$ci is missing" "The gate has no CI: restore the workflow."
+else
+  jobs=$(ci_jobs)
+  while read -r shard; do
+    runs=$(awk -F '\t' -v shard="$shard" '{ n = split($2, s, " "); for (i = 1; i <= n; i++) if (s[i] == shard) c++ } END { print c + 0 }' <<<"$jobs")
+    [ "$runs" = 1 ] ||
+      fail "$ci runs the shard '$shard' $runs times, not once" "One job must have the step 'run: bin/check --shard $shard', with nothing after it."
+  done < <(cut -f 2 <<<"$plan" | sort -u)
+  hits=$(awk -F '\t' '{ n = split($2, s, " "); for (i = 1; i <= n; i++) print s[i] }' <<<"$jobs" | grep -vxF -f <(cut -f 2 <<<"$plan"))
+  [ -z "$hits" ] || fail "$ci runs a shard bin/check does not have" "$hits"
+  hits=$(awk -F '\t' '$3 != "" { print $1 ":" $3 }' <<<"$jobs")
+  [ -z "$hits" ] || fail "$ci can skip or forgive a gated job" "$hits
+A gated job has no 'if:' and no 'continue-on-error', and its shard is a bare 'run: bin/check --shard <name>'. The one exception is the docs-only skip of the visual shard."
+
+  ok_job=$(uncommented "$ci" | sed -n '/^  ci-ok:/,/^  [A-Za-z0-9_-]*:[[:space:]]*$/p')
+  matches '^    name:[[:space:]]*"?CI OK"?[[:space:]]*$' <<<"$ok_job" ||
+    fail "$ci has no job named 'CI OK'" "The ruleset and .dz/maintainer/maintainer.yml require that check: restore the aggregate job."
+  matches '^    if:[[:space:]]*always\(\)[[:space:]]*$' <<<"$ok_job" ||
+    fail "'CI OK' does not have 'if: always()'" "Without it the job is skipped when another fails, and a skipped required check counts as passed."
+  for part in 'needs\.\*\.result' '!= success'; do
+    matches "$part" <<<"$ok_job" ||
+      fail "'CI OK' does not require every needed job to be 'success'" "Restore the loop over needs.*.result."
+  done
+  hits=$(cut -f 1 <<<"$jobs" | grep -vxF ci-ok | grep -vxF -f <(sed -nE 's/^      - ([A-Za-z0-9_-]+)[[:space:]]*$/\1/p' <<<"$ok_job"))
+  [ -z "$hits" ] || fail "a job of $ci does not gate 'CI OK'" "$hits
+List it under needs: of ci-ok, one job per line."
+fi
+
 [ -f "$release" ] || fail "$release is missing" "Merging a package.json version bump is the release; without the workflow nothing publishes."
 if [ -f "$release" ]; then
   uncommented "$release" | matches '(uses:[[:space:]]*\./\.github/workflows/ci\.yml|(^|[[:space:]])bin/check)[[:space:]]*$' ||
@@ -58,33 +143,15 @@ if [ -f "$release" ]; then
   uncommented "$release" | matches 'NPM_TOKEN|NODE_AUTH_TOKEN' &&
     fail "$release uses an npm token" "Publishing is npm trusted publishing (OIDC, id-token: write): no token secret."
 fi
-uncommented bin/check | matches '(^|[[:space:]])bin/repo-guards[[:space:]]*$' ||
-  fail "bin/check no longer runs bin/repo-guards" "Restore the 'run_step guards bin/repo-guards' lines."
-uncommented bin/check | matches '(^|[[:space:]])bin/docs-check[[:space:]]*$' ||
-  fail "bin/check no longer runs bin/docs-check" "Restore the 'run_step docs bin/docs-check' line of the full tier."
-
-# steps <array name> — the npm scripts bin/check lists in that array.
-steps() { sed -nE "s/^$1=\((.*)\)[[:space:]]*\$/\1/p" bin/check | tr ' ' '\n' | grep -v '^$'; }
-full_steps="$(steps FULL_STEPS)"
-[ -n "$full_steps" ] || fail "bin/check has no FULL_STEPS list" "Restore the FULL_STEPS=(…) line."
-for script in $full_steps $(steps FAST_STEPS); do
-  grep -qE "^[[:space:]]*\"$script\"[[:space:]]*:" package.json ||
-    fail "bin/check runs 'npm run $script' but package.json has no such script" "Add the script, or fix the list in bin/check."
-done
-# `npm run check` is the same list in package.json (for people who do not use bin/): keep them equal.
-npm_check=$(sed -nE 's/^[[:space:]]*"check"[[:space:]]*:[[:space:]]*"(.*)",?[[:space:]]*$/\1/p' package.json | sed 's/ && /\n/g' | sed -E 's/^npm run //')
-if [ -n "$npm_check" ] && [ "$npm_check" != "$full_steps" ]; then
-  fail "bin/check's FULL_STEPS and package.json's \"check\" script list different steps" "bin/check:    $(printf '%s' "$full_steps" | tr '\n' ' ')
-package.json: $(printf '%s' "$npm_check" | tr '\n' ' ')
-Make them the same list, in the same order."
-fi
-for script in $(steps FAST_STEPS); do
-  printf '%s\n' "$full_steps" | grep -qxF "$script" ||
-    case "$script" in
-      lint:*) printf '%s\n' "$full_steps" | grep -qxF lint ||
-        fail "bin/check fast runs '$script' but the full gate runs neither it nor 'lint'" "FAST_STEPS must be a subset of what FULL_STEPS covers." ;;
-      *) fail "bin/check fast runs '$script' but the full gate does not" "FAST_STEPS must be a subset of FULL_STEPS." ;;
-    esac
+# release.yml calls ci.yml before it publishes: a cache a pull request wrote has no place in either.
+for file in "$ci" "$release"; do
+  [ -f "$file" ] || continue
+  uncommented "$file" | matches 'uses:[[:space:]]*actions/cache' && fail "$file restores a cache" "The release chain runs without caches."
+  while read -r action switch; do
+    [ "$(uncommented "$file" | grep -cF "uses: $action@")" = "$(uncommented "$file" | grep -cF "$switch")" ] ||
+      fail "$file uses $action without switching its cache off" "Set '$switch' on every use: the release chain runs without caches."
+  done <<<'actions/setup-node package-manager-cache: false
+oven-sh/setup-bun no-cache: true'
 done
 
 # 2. Agent surface: tracked and untracked files, minus what .gitignore excludes.
@@ -154,7 +221,7 @@ grep -qE '^[[:space:]]*"sideEffects"[[:space:]]*:[[:space:]]*(false|\[)' package
   fail "package.json no longer declares \"sideEffects\" as false or as a list of files" "Tree-shaking needs it. A module with an import-time side effect is the bug: remove the side effect."
 tracked_dist=$(git ls-files -- dist | head -n 3)
 [ -z "$tracked_dist" ] || fail "dist/ is committed" "$tracked_dist
-dist/ is built at release (npm run build): git rm -r --cached dist"
+dist/ is built at release (bun run build): git rm -r --cached dist"
 
 # 5. Versions.
 version=$(sed -nE 's/^[[:space:]]*"version"[[:space:]]*:[[:space:]]*"([^"]+)".*/\1/p' package.json | head -n 1)
@@ -174,6 +241,18 @@ hits=$(grep -nE '^[[:space:]]*(-[[:space:]]+)?uses:' .github/workflows/*.yml /de
   grep -vE 'uses:[[:space:]]*\./' | grep -vE 'uses:[[:space:]]*[^@[:space:]]+@[0-9a-f]{40}([[:space:]]|$)' | cut -c1-160)
 [ -z "$hits" ] || fail "action not pinned to a full commit SHA" "$hits
 Look the SHA up: gh api repos/<owner>/<action>/git/ref/tags/<tag> --jq .object.sha  (keep the tag as a trailing comment)."
+
+# 7. Toolchain.
+grep -qE '^[[:space:]]*"packageManager"[[:space:]]*:[[:space:]]*"bun@[0-9]+\.[0-9]+\.[0-9]+",?$' package.json ||
+  fail 'package.json does not pin bun exactly' 'Set "packageManager": "bun@x.y.z": bin/setup, CI and the devcontainer read it.'
+hits=$(grep -nE '^[^#]*(bun-version|bun@[0-9]+\.[0-9]|bun-v[0-9])' .github/workflows/*.yml .devcontainer/* bin/* /dev/null 2>/dev/null | cut -c1-160)
+[ -z "$hits" ] || fail 'a second place names a bun version' "$hits
+package.json \"packageManager\" is the only one."
+hits=$(git ls-files -- package-lock.json npm-shrinkwrap.json yarn.lock pnpm-lock.yaml |
+  while read -r file; do [ ! -f "$file" ] || echo "$file"; done)
+[ -z "$hits" ] || fail 'a lockfile of another package manager is in the tree' "$hits
+bun.lock is the lockfile: delete the other one and run bun install."
+[ -f bun.lock ] || fail 'bun.lock is missing' 'Run bun install and commit it.'
 
 if [ "$failures" -gt 0 ]; then
   printf '\nbin/repo-guards: FAILED (%s)\n' "$failures"

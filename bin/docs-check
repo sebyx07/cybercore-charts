@@ -14,7 +14,7 @@
 # So a snippet must be real code: write `data: sales`, never `data: [...]` or `// ...` as a value.
 #
 # Exit: 0 every name exists · 1 a doc names something that does not exist · 75 environment
-# missing (Node, node_modules: nothing was checked).
+# missing (Node, bun, node_modules: nothing was checked).
 set -uo pipefail
 # shellcheck source-path=SCRIPTDIR source=_dx.sh
 source "$(dirname "${BASH_SOURCE[0]}")/_dx.sh"
@@ -25,6 +25,7 @@ case "${1:-}" in
 esac
 
 use_node require
+use_bun require
 require_deps
 
 if [ "$#" -gt 0 ]; then

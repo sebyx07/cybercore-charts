@@ -1,0 +1,29 @@
+# bun is the package manager and script runner; its version is pinned once, in package.json
+# "packageManager" (read by bin/setup, CI's setup-bun and .devcontainer/).
+[install]
+# 13 days, for what the cooldown of .github/dependabot.yml does not cover: a version resolved by hand
+# (`bun add`, `bun update`) and the transitive packages of any update. One day less than Dependabot's
+# 14, so a package published just after the one it proposes still resolves. Versions already in
+# bun.lock are not affected, and `bun audit fix` installs a fix younger than this.
+minimumReleaseAge = 1123200
+# Exact names only, no wildcards. cybercore-css is ours. typescript-eslint ships weekly and its packages
+# require each other at ^<latest>, so holding some of them back leaves versions that cannot resolve.
+minimumReleaseAgeExcludes = [
+  "cybercore-css",
+  "typescript",
+  "typescript-eslint",
+  "@typescript-eslint/eslint-plugin",
+  "@typescript-eslint/parser",
+  "@typescript-eslint/project-service",
+  "@typescript-eslint/scope-manager",
+  "@typescript-eslint/tsconfig-utils",
+  "@typescript-eslint/type-utils",
+  "@typescript-eslint/types",
+  "@typescript-eslint/typescript-estree",
+  "@typescript-eslint/utils",
+  "@typescript-eslint/visitor-keys",
+]
+
+[test]
+# `bun test` is bun's own runner and half-runs this suite, which is Vitest's: make it say so.
+preload = ["./scripts/no-bun-test.ts"]

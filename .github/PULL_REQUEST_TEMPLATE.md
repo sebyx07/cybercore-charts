@@ -12,8 +12,8 @@ your own page).
 Not sure about one? Leave it unchecked and say so: the maintainer can help
 finish it.
 
-- [ ] `bin/check` passes (the same gate CI runs), or
-      `npm run lint && npm test && npm run build`
+- [ ] `bin/check` passes (the same gate CI runs), or without Docker
+      `bin/check --shard test build`
 - [ ] No new runtime dependency; nothing touches `window` or `document` when the
       package is imported
 - [ ] No export, option or event was renamed or removed; a new option is

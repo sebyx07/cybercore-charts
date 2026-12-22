@@ -1,0 +1,16 @@
+// Opens with the dependencies installed and the demo site running on port 5173 (bin/dev --detach).
+// The Node major follows .nvmrc; bun is the version package.json "packageManager" pins.
+// Not in here: Docker, which only the static and visual shards of bin/check need.
+{
+  "name": "cybercore-charts",
+  "image": "mcr.microsoft.com/devcontainers/javascript-node:24-trixie",
+  // A volume, so the container's native packages never mix with the host's.
+  "mounts": [
+    "source=${localWorkspaceFolderBasename}-node_modules,target=${containerWorkspaceFolder}/node_modules,type=volume"
+  ],
+  "remoteEnv": { "PATH": "/home/node/.bun/bin:${containerEnv:PATH}" },
+  "postCreateCommand": "sudo chown node node_modules && curl -fsSL https://bun.sh/install | bash -s \"bun-v$(node -p 'require(\"./package.json\").packageManager.split(\"@\")[1]')\" && bin/setup",
+  "postStartCommand": "bin/dev --detach",
+  "forwardPorts": [5173],
+  "portsAttributes": { "5173": { "label": "Demo site", "onAutoForward": "openBrowserOnce" } }
+}
