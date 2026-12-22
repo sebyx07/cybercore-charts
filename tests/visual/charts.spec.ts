@@ -30,6 +30,8 @@ async function settle(page: Page, path: string): Promise<void> {
   await page.evaluate(() => document.fonts.ready);
   // Responsive charts redraw once after measuring their container.
   await page.waitForLoadState('networkidle');
+  // Charts below the first screen mount while the browser is idle.
+  await expect(page.locator('.site-deferred')).toHaveCount(0);
 }
 
 for (const { name, path } of PAGES) {

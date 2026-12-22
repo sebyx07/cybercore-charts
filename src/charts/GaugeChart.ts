@@ -16,8 +16,9 @@ import {
 import { themeColor, uiColors } from '../utils/theme';
 
 import { BaseChart } from './BaseChart';
+import { mergeOptions } from './options';
 
-import type { GaugeChartOptions } from '../types';
+import type { GaugeChartOptions, GaugeThreshold } from '../types';
 import type { UndefaultedOptionKeys } from './series';
 
 // ============================================================================
@@ -91,7 +92,7 @@ export class GaugeChart extends BaseChart<ResolvedGaugeOptions, number> {
   private valueTextElement: SVGTextElement | null = null;
 
   constructor(container: HTMLElement | string, options: GaugeChartOptions) {
-    super(container, GaugeChart.mergeOptions(options), { width: 300, height: 300 });
+    super(container, mergeOptions(DEFAULT_OPTIONS, options), { width: 300, height: 300 });
     this.validateOptions();
     this.currentValue = this.options.min;
     this.targetValue = this.sanitizeValue(this.options.value);
@@ -110,20 +111,6 @@ export class GaugeChart extends BaseChart<ResolvedGaugeOptions, number> {
   // ==========================================================================
   // Options
   // ==========================================================================
-
-  private static mergeOptions(options: GaugeChartOptions): ResolvedGaugeOptions {
-    const merged: ResolvedGaugeOptions = {
-      ...DEFAULT_OPTIONS,
-      ...options,
-      padding: { ...DEFAULT_OPTIONS.padding, ...options.padding },
-      animation: { ...DEFAULT_OPTIONS.animation, ...options.animation },
-      tooltip: { ...DEFAULT_OPTIONS.tooltip, ...options.tooltip },
-    };
-    if (typeof options.glow === 'object') {
-      merged.glow = { enabled: true, ...options.glow };
-    }
-    return merged;
-  }
 
   private validateOptions(): void {
     const dims = this.validateDimensions(this.options.width, this.options.height, 'GaugeChart');
@@ -186,15 +173,15 @@ export class GaugeChart extends BaseChart<ResolvedGaugeOptions, number> {
     return lerp(startAngle, endAngle, clamp((value - min) / (max - min), 0, 1));
   }
 
-  /** Arc colour: the last threshold reached, else the theme */
+  private sortedThresholds(): GaugeThreshold[] {
+    return [...this.options.thresholds].sort((a, b) => a.value - b.value);
+  }
+
+  /** Arc colour: that of the zone the value lies in, as renderThresholds() paints them */
   private colorFor(value: number): string {
-    let color = themeColor(this.options.theme);
-    for (const threshold of [...this.options.thresholds].sort((a, b) => a.value - b.value)) {
-      if (value >= threshold.value) {
-        color = threshold.color || themeColor(threshold.theme ?? this.options.theme);
-      }
-    }
-    return color;
+    const sorted = this.sortedThresholds();
+    const zone = sorted.find((threshold) => value <= threshold.value) ?? sorted[sorted.length - 1];
+    return zone?.color || themeColor(zone?.theme ?? this.options.theme);
   }
 
   // ==========================================================================
@@ -308,7 +295,7 @@ export class GaugeChart extends BaseChart<ResolvedGaugeOptions, number> {
 
   private renderThresholds(group: SVGGElement, { centerX, centerY, radius }: GaugeGeometry): void {
     const thresholdGroup = createGroup(`${this.options.classPrefix}__thresholds`);
-    const sorted = [...this.options.thresholds].sort((a, b) => a.value - b.value);
+    const sorted = this.sortedThresholds();
     let previous = this.options.startAngle;
 
     sorted.forEach((threshold, index) => {
@@ -461,6 +448,16 @@ export class GaugeChart extends BaseChart<ResolvedGaugeOptions, number> {
     this.animationFrame = requestAnimationFrame(step);
   }
 
+  protected override settle(): void {
+    super.settle();
+    if (this.animationFrame !== null) {
+      cancelAnimationFrame(this.animationFrame);
+      this.animationFrame = null;
+      this.currentValue = this.targetValue;
+      this.drawValue();
+    }
+  }
+
   // ==========================================================================
   // Public API
   // ==========================================================================
@@ -477,7 +474,7 @@ export class GaugeChart extends BaseChart<ResolvedGaugeOptions, number> {
    * Update chart options
    */
   setOptions(options: Partial<GaugeChartOptions>): void {
-    this.options = GaugeChart.mergeOptions({ ...this.options, ...options });
+    this.options = mergeOptions(DEFAULT_OPTIONS, { ...this.options, ...options });
     if (!this.svg) {
       return;
     }

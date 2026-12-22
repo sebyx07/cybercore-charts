@@ -5,12 +5,12 @@ against. All of it is stable from the release that ships it.
 
 - **Entries:** the `exports` map in `package.json`: `cybercore-charts` (ESM and
   CommonJS), `cybercore-charts/react`, `cybercore-charts/ember`,
+  `cybercore-charts/element` (and `/element/auto`, `/element/jsx`),
   `cybercore-charts/umd` (the browser bundle that defines the `CyberCharts`
   global) and `cybercore-charts/styles` (SCSS source).
-- **Charts:** `createChart(type, container, options)` and the classes
-  `LineChart`, `BarChart`, `DonutChart`, `GaugeChart` and `Sparkline`, each
-  extending `BaseChart`, which is exported for custom charts: its public and
-  protected members are API too.
+- **Charts:** `createChart(type, container, options)` and one class per type in
+  `src/charts/`, each extending `BaseChart`, which is exported for custom
+  charts: its public and protected members are API too.
 - **Options, data and events:** every type is in `src/types.ts`: one options
   interface per chart over `BaseChartOptions`, the data shapes (`DataPoint`,
   `DataSeries`, `DonutSegment`), the event names (`ChartEventType`) and the

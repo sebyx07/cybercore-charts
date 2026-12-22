@@ -53,7 +53,7 @@ export function isPresent<T>(value: T | null | undefined): value is T {
 
 /** Whether a point has a plottable y value */
 export function hasValue(point: DataPoint | null | undefined): point is DataPoint {
-  return isPresent(point) && typeof point.y === 'number' && Number.isFinite(point.y);
+  return isPresent(point) && Number.isFinite(point.y);
 }
 
 /** Stable key of an x value (Dates by time) */

@@ -1,4 +1,4 @@
-import { Suspense, useEffect, useRef, useState } from 'react';
+import { Suspense, useEffect, useState } from 'react';
 
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router';
 
@@ -6,11 +6,14 @@ import { usePageMeta } from '../lib/usePageMeta';
 import { legacyPath } from '../routes';
 import { CHANGELOG_URL, CSS_URL, MAINTAINER_URL, NPM_URL, REPO_URL } from '../site';
 
+import Arrival from './Arrival';
 import PageFallback from './PageFallback';
+import SearchButton from './SearchButton';
 import ThemeSwitcher from './ThemeSwitcher';
 
 const NAV = [
   { to: '/charts', label: 'Charts' },
+  { to: '/gallery', label: 'Gallery' },
   { to: '/dashboard', label: 'Dashboard' },
   { to: '/docs', label: 'Docs' },
 ];
@@ -20,9 +23,6 @@ function Layout() {
   // Open only for the page it was opened on, so following a link closes it.
   const [menuOpenOn, setMenuOpenOn] = useState<string | null>(null);
   const menuOpen = menuOpenOn === pathname;
-  const mainRef = useRef<HTMLElement>(null);
-  const firstRenderRef = useRef(true);
-
   const navigate = useNavigate();
 
   usePageMeta();
@@ -34,25 +34,6 @@ function Layout() {
     }
   }, [hash, navigate]);
 
-  // A new page starts at its top, or at the anchor the link named, with focus
-  // moved into the content so keyboard and screen reader users land there too.
-  useEffect(() => {
-    if (firstRenderRef.current) {
-      firstRenderRef.current = false;
-      if (!hash) {
-        return;
-      }
-    } else {
-      mainRef.current?.focus({ preventScroll: true });
-    }
-    const target = hash ? document.getElementById(decodeURIComponent(hash.slice(1))) : null;
-    if (target) {
-      target.scrollIntoView();
-    } else {
-      window.scrollTo(0, 0);
-    }
-  }, [pathname, hash]);
-
   const closeMenu = () => setMenuOpenOn(null);
 
   return (
@@ -63,7 +44,7 @@ function Layout() {
 
       <header className="site-header">
         <nav className={menuOpen ? 'cyber-nav cyber-nav--open' : 'cyber-nav'} aria-label="Main">
-          <Link to="/" className="cyber-nav__brand" onClick={closeMenu}>
+          <Link to="/" className="cyber-nav__brand site-brand" onClick={closeMenu}>
             Cybercore <span className="site-brand__sub">Charts</span>
           </Link>
 
@@ -89,15 +70,16 @@ function Layout() {
                   </NavLink>
                 </li>
               ))}
-              <li>
-                <a className="cyber-nav__link" href={CSS_URL}>
-                  Cybercore CSS
+              <li className="site-header__extra">
+                <a className="cyber-nav__link" href={CSS_URL} aria-label="Cybercore CSS">
+                  CSS
                 </a>
               </li>
             </ul>
             <div className="cyber-nav__actions">
+              <SearchButton />
               <ThemeSwitcher />
-              <a className="cyber-btn cyber-btn--sm" href={REPO_URL}>
+              <a className="cyber-btn cyber-btn--sm site-header__extra" href={REPO_URL}>
                 GitHub
               </a>
             </div>
@@ -105,9 +87,10 @@ function Layout() {
         </nav>
       </header>
 
-      <main id="main" className="site-main" tabIndex={-1} ref={mainRef}>
+      <main id="main" className="site-main" tabIndex={-1}>
         <Suspense fallback={<PageFallback />}>
           <Outlet />
+          <Arrival />
         </Suspense>
       </main>
 

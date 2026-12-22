@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>CyberCore Charts: custom element</title>
+    <style>
+      body {
+        margin: 0 auto;
+        max-width: 72rem;
+        padding: 2rem 1rem;
+        font-family: ui-monospace, monospace;
+        color: #dee2e6;
+        background: #0d0e14;
+      }
+      h1,
+      h2 {
+        color: #00f0ff;
+      }
+      h2 {
+        margin: 0 0 1rem;
+        font-size: 1rem;
+      }
+      code {
+        color: #ff2a6d;
+      }
+      main {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(min(100%, 26rem), 1fr));
+        gap: 1rem;
+      }
+      section {
+        min-width: 0;
+        padding: 1rem;
+        border: 1px solid #2a3040;
+        background: #11141c;
+      }
+      .chart {
+        height: 280px;
+      }
+      button {
+        margin-top: 1rem;
+        padding: 0.625rem 1rem;
+        border: 1px solid #00f0ff;
+        font: inherit;
+        color: #00f0ff;
+        background: none;
+        cursor: pointer;
+      }
+      button:focus-visible {
+        outline: 2px solid #fcee0a;
+        outline-offset: 2px;
+      }
+    </style>
+  </head>
+  <body>
+    <h1>Custom element</h1>
+    <p>A chart as a tag, for plain pages and for frameworks without an adapter of their own.</p>
+
+    <main>
+      <section>
+        <h2>In HTML alone</h2>
+        <!-- Data and options as JSON attributes. -->
+        <cyber-chart
+          type="gauge"
+          class="chart"
+          data="72"
+          options='{
+          "label": "Core load",
+          "thresholds": [
+            { "value": 60, "theme": "green" },
+            { "value": 85, "theme": "yellow" },
+            { "value": 100, "theme": "magenta" }
+          ],
+          "responsive": true,
+          "ariaLabel": "Core load"
+        }'
+        ></cyber-chart>
+      </section>
+      <section>
+        <h2>With properties</h2>
+        <cyber-chart id="sessions" type="candlestick" class="chart"></cyber-chart>
+        <p id="picked" aria-live="polite">Click a session to read it here.</p>
+      </section>
+    </main>
+
+    <script type="module">
+      // With a bundler: import 'cybercore-charts/element/auto';
+      // Here: the local build. Run `bun run build`, then serve this folder's parent, because
+      // browsers do not load modules from file:// pages.
+      import '../dist/element/auto.js';
+
+      // Properties take what JSON cannot hold: dates and functions.
+      const sessions = document.querySelector('#sessions');
+      sessions.data = [
+        { x: new Date(2026, 2, 2), open: 184, high: 190, low: 181, close: 188, volume: 64 },
+        { x: new Date(2026, 2, 3), open: 188, high: 193, low: 186, close: 187, volume: 41 },
+        { x: new Date(2026, 2, 4), open: 187, high: 189, low: 176, close: 178, volume: 98 },
+        { x: new Date(2026, 2, 5), open: 178, high: 184, low: 177, close: 183, volume: 72 },
+        { x: new Date(2026, 2, 6), open: 183, high: 191, low: 182, close: 190, volume: 80 },
+      ];
+      sessions.options = {
+        formatValue: (value) => `${value.toFixed(0)} cr`,
+        responsive: true,
+        ariaLabel: 'Price per session, first week of March',
+      };
+
+      // Chart events are DOM events that bubble; detail is the chart's own event.
+      sessions.addEventListener('cyber-bar-click', ({ detail }) => {
+        const { point } = detail.data;
+        document.querySelector('#picked').textContent = `Closed at ${point.close}`;
+      });
+    </script>
+  </body>
+</html>

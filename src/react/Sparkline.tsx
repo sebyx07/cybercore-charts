@@ -6,7 +6,7 @@ import { forwardRef } from 'react';
 
 import { Sparkline } from '../charts/Sparkline';
 
-import { splitProps, useChartBinding, useChartHandle } from './useChart';
+import { named, splitProps, useChartBinding, useChartHandle } from './useChart';
 
 import type { ChartHandle } from './useChart';
 import type { SparklineOptions } from '../types';
@@ -76,26 +76,30 @@ export type CyberSparklineRef = ChartHandle<Sparkline, SparklineOptions, number[
  * <CyberSparkline data={[4, 8, 15, 16, 23, 42]} showEndPoint aria-label="Requests, last 6 hours" />
  * ```
  */
-export const CyberSparkline = forwardRef<CyberSparklineRef, CyberSparklineProps>((props, ref) => {
-  const [options, rest] = splitProps<SparklineOptions, CyberSparklineProps>(props, OPTION_KEYS);
-  const { className, style, ...attributes } = rest;
+export const CyberSparkline = /* @__PURE__ */ named(
+  /* @__PURE__ */ forwardRef<CyberSparklineRef, CyberSparklineProps>((props, ref) => {
+    const [options, rest] = splitProps<SparklineOptions, CyberSparklineProps>(props, OPTION_KEYS);
+    const { className, style, ...attributes } = rest;
 
-  const { containerRef, getChart } = useChartBinding<SparklineOptions, Sparkline, HTMLSpanElement>(
-    Sparkline,
-    options
-  );
-  useChartHandle(ref, getChart, 'CyberSparkline', EXTRAS);
+    const { containerRef, getChart } = useChartBinding<
+      SparklineOptions,
+      Sparkline,
+      HTMLSpanElement
+    >(Sparkline, options);
+    useChartHandle(ref, getChart, 'CyberSparkline', EXTRAS);
 
-  return (
-    <span
-      ref={containerRef}
-      className={className ? `cyber-sparkline-container ${className}` : 'cyber-sparkline-container'}
-      style={{ display: 'inline-block', ...style }}
-      {...attributes}
-    />
-  );
-});
-
-CyberSparkline.displayName = 'CyberSparkline';
+    return (
+      <span
+        ref={containerRef}
+        className={
+          className ? `cyber-sparkline-container ${className}` : 'cyber-sparkline-container'
+        }
+        style={{ display: 'inline-block', ...style }}
+        {...attributes}
+      />
+    );
+  }),
+  'CyberSparkline'
+);
 
 export default CyberSparkline;

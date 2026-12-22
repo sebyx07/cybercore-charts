@@ -400,21 +400,22 @@ export function getGlowShadow(theme: ChartTheme, intensity: number = 1, blur: nu
 // Color Constants for Chart Elements
 // ============================================================================
 
-export const chartColors = {
-  /** Background color for charts */
-  background: cyberColors.void[500],
-  /** Grid line color */
-  grid: hexToRGBA(cyberColors.chrome[500], 0.2),
-  /** Axis line color */
-  axis: hexToRGBA(cyberColors.chrome[400], 0.4),
-  /** Text color */
-  text: cyberColors.chrome[200],
-  /** Muted text color */
-  textMuted: cyberColors.chrome[400],
-  /** Tooltip background */
-  tooltipBg: hexToRGBA(cyberColors.void[400], 0.95),
-  /** Tooltip border */
-  tooltipBorder: cyberColors.chrome[600],
-} as const;
+export const chartColors = /* @__PURE__ */ (() =>
+  ({
+    /** Background color for charts */
+    background: cyberColors.void[500],
+    /** Grid line color */
+    grid: hexToRGBA(cyberColors.chrome[500], 0.2),
+    /** Axis line color */
+    axis: hexToRGBA(cyberColors.chrome[400], 0.4),
+    /** Text color */
+    text: cyberColors.chrome[200],
+    /** Muted text color */
+    textMuted: cyberColors.chrome[400],
+    /** Tooltip background */
+    tooltipBg: hexToRGBA(cyberColors.void[400], 0.95),
+    /** Tooltip border */
+    tooltipBorder: cyberColors.chrome[600],
+  }) as const)();
 
 export default cyberColors;

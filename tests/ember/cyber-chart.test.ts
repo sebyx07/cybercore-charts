@@ -133,8 +133,8 @@ describe('cyberChart modifier', () => {
   });
 
   it('rejects an unknown chart type with the valid names', () => {
-    expect(() => install('radar', { data: POINTS })).toThrow(
-      'cyberChart: unknown chart type "radar". Use one of: line, bar, donut, gauge, sparkline.'
+    expect(() => install('hologram', { data: POINTS })).toThrow(
+      /^cyberChart: unknown chart type "hologram"\. Use one of: line, bar, donut, gauge, sparkline\b/
     );
   });
 });

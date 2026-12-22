@@ -7,18 +7,28 @@
 
 import { BarChart } from './charts/BarChart';
 import { BaseChart } from './charts/BaseChart';
+import { CandlestickChart } from './charts/CandlestickChart';
 import { DonutChart } from './charts/DonutChart';
 import { GaugeChart } from './charts/GaugeChart';
+import { HeatmapChart } from './charts/HeatmapChart';
 import { LineChart } from './charts/LineChart';
+import { RadarChart } from './charts/RadarChart';
+import { ScatterChart } from './charts/ScatterChart';
 import { Sparkline } from './charts/Sparkline';
+import { TreemapChart } from './charts/TreemapChart';
 
 import type { ChartItem, DefaultDimensions, LegendEntry } from './charts/BaseChart';
 import type {
   BarChartOptions,
+  CandlestickChartOptions,
   DonutChartOptions,
   GaugeChartOptions,
+  HeatmapChartOptions,
   LineChartOptions,
+  RadarChartOptions,
+  ScatterChartOptions,
   SparklineOptions,
+  TreemapChartOptions,
 } from './types';
 
 // ============================================================================
@@ -31,6 +41,8 @@ export type { ChartItem, DefaultDimensions, LegendEntry };
 
 // Chart implementations
 export { BarChart, DonutChart, GaugeChart, LineChart, Sparkline };
+export { CandlestickChart, HeatmapChart, TreemapChart };
+export { RadarChart, ScatterChart };
 
 // ============================================================================
 // Factory Function - Easy Vanilla JS API
@@ -39,7 +51,17 @@ export { BarChart, DonutChart, GaugeChart, LineChart, Sparkline };
 /**
  * Chart type for the factory function
  */
-export type ChartType = 'line' | 'bar' | 'gauge' | 'donut' | 'sparkline';
+export type ChartType =
+  | 'line'
+  | 'bar'
+  | 'gauge'
+  | 'donut'
+  | 'sparkline'
+  | 'heatmap'
+  | 'candlestick'
+  | 'treemap'
+  | 'radar'
+  | 'scatter';
 
 /**
  * Options type mapping for each chart type
@@ -50,6 +72,11 @@ export type ChartOptionsMap = {
   gauge: GaugeChartOptions;
   donut: DonutChartOptions;
   sparkline: SparklineOptions;
+  heatmap: HeatmapChartOptions;
+  candlestick: CandlestickChartOptions;
+  treemap: TreemapChartOptions;
+  radar: RadarChartOptions;
+  scatter: ScatterChartOptions;
 };
 
 /**
@@ -61,13 +88,18 @@ export type ChartInstanceMap = {
   gauge: GaugeChart;
   donut: DonutChart;
   sparkline: Sparkline;
+  heatmap: HeatmapChart;
+  candlestick: CandlestickChart;
+  treemap: TreemapChart;
+  radar: RadarChart;
+  scatter: ScatterChart;
 };
 
 /**
  * Create a chart instance with a simple factory function.
  * This is the recommended API for vanilla JavaScript usage.
  *
- * @param type - The type of chart to create: 'line', 'bar', 'gauge', 'donut', or 'sparkline'
+ * @param type - The type of chart to create: one of `ChartType`, such as 'line' or 'heatmap'
  * @param container - Either an HTMLElement or a CSS selector string (e.g., '#chart')
  * @param options - Chart-specific options including data
  * @returns The chart instance
@@ -108,6 +140,19 @@ export function createChart<T extends ChartType>(
       return new DonutChart(container, options as DonutChartOptions) as ChartInstanceMap[T];
     case 'sparkline':
       return new Sparkline(container, options as SparklineOptions) as ChartInstanceMap[T];
+    case 'heatmap':
+      return new HeatmapChart(container, options as HeatmapChartOptions) as ChartInstanceMap[T];
+    case 'candlestick':
+      return new CandlestickChart(
+        container,
+        options as CandlestickChartOptions
+      ) as ChartInstanceMap[T];
+    case 'treemap':
+      return new TreemapChart(container, options as TreemapChartOptions) as ChartInstanceMap[T];
+    case 'radar':
+      return new RadarChart(container, options as RadarChartOptions) as ChartInstanceMap[T];
+    case 'scatter':
+      return new ScatterChart(container, options as ScatterChartOptions) as ChartInstanceMap[T];
     default:
       throw new Error(`Unknown chart type: ${type}`);
   }
@@ -148,6 +193,30 @@ export type {
   DonutChartOptions,
   DonutSegment,
   SparklineOptions,
+  HeatmapChartOptions,
+  HeatmapCell,
+  HeatmapDay,
+  CandlestickChartOptions,
+  CandlestickPoint,
+  TreemapChartOptions,
+  TreemapItem,
+  TreemapGroup,
+  RadarChartOptions,
+  RadarAxis,
+  ScatterChartOptions,
+  ScatterPoint,
+  ScatterSeries,
+  MarkerShape,
+
+  // Annotation, streaming and export types
+  ChartAnnotation,
+  AnnotationBase,
+  LineAnnotation,
+  BandAnnotation,
+  PointAnnotation,
+  AppendOptions,
+  ExportOptions,
+  ExportFormat,
 
   // Event types
   ChartEventType,
@@ -200,6 +269,10 @@ export {
   prefersHighContrast,
 } from './utils/theme';
 export type { ThemeShade } from './utils/theme';
+
+// Export to a file
+export { toPNG, downloadChart } from './utils/export';
+export type { ExportableChart } from './utils/export';
 
 // Formatting and accessibility utilities
 export { formatNumber, formatDate, fitLabel } from './utils/format';

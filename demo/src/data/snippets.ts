@@ -95,6 +95,30 @@ export const EMBER_CLASSIC_TEMPLATE = `<div
   }}
 ></div>`;
 
+export const ELEMENT_USAGE = `<!-- Data and options as JSON attributes -->
+<cyber-chart type="gauge" data="72" options='{ "label": "Core load" }'></cyber-chart>
+
+<!-- Or as properties: anything goes, functions and dates included -->
+<cyber-chart id="traffic" type="line" style="height: 320px"></cyber-chart>
+
+<script type="module">
+  import 'cybercore-charts/element/auto';
+
+  const traffic = document.querySelector('#traffic');
+  traffic.data = points;
+  traffic.options = { showArea: true, responsive: true, ariaLabel: 'Requests per day' };
+
+  traffic.addEventListener('cyber-point-click', ({ detail }) => console.log(detail.data));
+
+  // The chart itself, once the assignments above are drawn
+  socket.onmessage = ({ data }) => traffic.chart.append(JSON.parse(data), { window: 60 });
+</script>`;
+
+export const ELEMENT_DEFINE = `import { defineCyberChart } from 'cybercore-charts/element';
+
+// Importing registers nothing, which is what a server wants. Name the tag yourself:
+defineCyberChart('app-chart');`;
+
 export const THEME_ATTRIBUTE = `<!-- The whole page -->
 <html data-theme="magenta">
 
@@ -123,6 +147,19 @@ export const THEME_TOKENS = `/* Without cybercore-css: set the tokens the charts
   --color-border-default: #2a2f3d;
 }`;
 
+export const THEME_PALETTE = `/* The palette is six custom properties: set them where you want them */
+.brand {
+  --cyber-cyan-500: #6cf;
+  --cyber-magenta-500: #f6a;
+  --cyber-yellow-500: #fd6;
+}`;
+
+export const THEME_CONTRAST = `<!-- Follow the visitor's settings: nothing to do.
+     Or force them for one region: -->
+<section data-contrast="high" data-motion="reduce">
+  <div id="chart"></div>
+</section>`;
+
 export const A11Y_OPTIONS = `new BarChart('#regions', {
   data,
   ariaLabel: 'Requests per region',                    // the accessible name
@@ -132,52 +169,121 @@ export const A11Y_OPTIONS = `new BarChart('#regions', {
   keyboard: true,                                       // arrow-key navigation (default)
 });`;
 
-export const DASHBOARD_SOURCE = `import { CyberGaugeChart, CyberLineChart, CyberSparkline } from 'cybercore-charts/react';
+export const PERFORMANCE_IMPORT = `// Ships the line chart
+import { LineChart } from 'cybercore-charts';
+
+// Ships every chart: the type is only known when the page runs
+import { createChart } from 'cybercore-charts';`;
+
+export const PERFORMANCE_APPEND = `const chart = new LineChart('#live', {
+  data: history,
+  showPoints: false,
+  animate: false,
+  responsive: true,
+});
+
+// Keep the latest 1,000 points. Calls between two frames are drawn together.
+socket.onmessage = ({ data }) => {
+  const { time, value } = JSON.parse(data);
+  chart.append({ x: time, y: value }, { window: 1000 });
+};`;
+
+export const FEATURE_APPEND = `// One point, or several
+chart.append({ x: Date.now(), y: 42 });
+chart.append([{ x: 61, y: 40 }, { x: 62, y: 44 }]);
+
+// A sliding window, and the series to extend
+chart.append({ x: 63, y: 41 }, { series: 'inbound', window: 60 });
+
+// Sparklines take plain numbers
+spark.append(42, { window: 32 });
+
+// In React, reach the chart through its ref
+ref.current.getChart()?.append({ x: 63, y: 41 }, { window: 60 });`;
+
+export const FEATURE_ANNOTATIONS = `new LineChart('#latency', {
+  data,
+  annotations: [
+    { type: 'line', y: 150, label: 'Limit', theme: 'magenta' },         // a threshold
+    { type: 'line', x: '14:00', label: 'Deploy 4.2' },                   // an event
+    { type: 'band', y: [60, 110], label: 'Normal', theme: 'green' },     // a target range
+    { type: 'band', x: ['18:00', '20:00'], label: 'Maintenance' },       // a time window
+    { type: 'point', x: '15:00', y: 212, label: 'Worst minute' },        // one spot
+  ],
+});`;
+
+export const FEATURE_SYNC = `// Any line or bar chart with the same id joins in
+new LineChart('#requests', { data: requests, syncGroup: 'checkout' });
+new BarChart('#errors', { data: errors, syncGroup: 'checkout' });`;
+
+export const FEATURE_EXPORT = `import { downloadChart, toPNG } from 'cybercore-charts';
+
+await downloadChart(chart, 'requests.png');   // at twice the size on screen
+await downloadChart(chart, 'requests.svg');   // colours and fonts written into the file
+
+const blob = await toPNG(chart, { scale: 3, background: '#0d0e14' });
+const markup = chart.toSVG();                 // a string`;
+
+export const FEATURE_EVENTS = `chart.on('pointClick', ({ data }) => {
+  console.log(data.series.name, data.point.x, data.point.y);
+});
+
+// Enter and Space fire the same events as a click
+donut.on('segmentClick', ({ data }) => openDetails(data));`;
+
+export const DASHBOARD_SOURCE = `import { useEffect, useMemo, useRef } from 'react';
+import { CyberLineChart } from 'cybercore-charts/react';
 import 'cybercore-css';
 
-export function Overview({ nodes, traffic, load }) {
+const SYNC = 'relay-7';
+
+export function Telemetry({ history, feed, incidents }) {
+  const link = useRef(null);
+  const latency = useRef(null);
+
+  // History goes in once, samples are appended: no state, no re-render per sample.
+  useEffect(
+    () =>
+      feed.subscribe((sample) => {
+        link.current.getChart()?.append({ x: sample.t, y: sample.downlink }, { window: 120 });
+        latency.current.getChart()?.append({ x: sample.t, y: sample.latency }, { window: 120 });
+      }),
+    [feed]
+  );
+
+  const events = useMemo(
+    () => incidents.map(({ t, label }) => ({ type: 'line', x: t, label, theme: 'magenta' })),
+    [incidents]
+  );
+
   return (
-    <>
-      {/* A HUD frame groups a panel and names it */}
-      <section className="cyber-hud" aria-labelledby="overview">
-        <h2 className="cyber-hud__label" id="overview">Sector 7</h2>
-        <div className="cyber-grid cyber-grid--4 cyber-gap-md">
-          <div className="cyber-stat cyber-stat--start">
-            <div className="cyber-stat__value">{nodes.online}</div>
-            <div className="cyber-stat__label">Nodes online</div>
-            <div className="cyber-stat__delta cyber-stat__delta--up">Up 3 since 09:00</div>
-            {/* The number is in text, so the sparkline is decoration */}
-            <CyberSparkline data={nodes.history} aria-hidden="true" />
-          </div>
-        </div>
-      </section>
+    <section className="cyber-hud cyber-hud--grid" aria-labelledby="link">
+      <h2 className="cyber-hud__label" id="link">Deep space link</h2>
 
-      <section className="cyber-hud cyber-hud--grid" aria-labelledby="throughput">
-        <h2 className="cyber-hud__label" id="throughput">Throughput</h2>
-        <CyberLineChart
-          data={traffic}
-          interpolation="smooth"
-          showArea
-          responsive
-          ariaLabel="Inbound and outbound traffic, last hour"
-          style={{ height: 280 }}
-        />
-      </section>
-
-      <section className="cyber-hud" aria-labelledby="load">
-        <h2 className="cyber-hud__label" id="load">Core load</h2>
-        <CyberGaugeChart
-          value={load}
-          formatValue={(value) => \`\${Math.round(value)}%\`}
-          thresholds={[
-            { value: 60, theme: 'green' },
-            { value: 85, theme: 'yellow' },
-            { value: 100, theme: 'magenta' },
-          ]}
-          responsive
-          style={{ height: 220 }}
-        />
-      </section>
-    </>
+      {/* The same syncGroup: point at one chart and read both */}
+      <CyberLineChart
+        ref={link}
+        data={history.downlink}
+        annotations={[{ type: 'line', y: 90, label: 'Capacity' }, ...events]}
+        syncGroup={SYNC}
+        interpolation="smooth"
+        showArea
+        animate={false}
+        responsive
+        ariaLabel="Downlink throughput, last two minutes"
+        style={{ height: 230 }}
+      />
+      <CyberLineChart
+        ref={latency}
+        data={history.latency}
+        annotations={[{ type: 'line', y: 150, label: 'Limit 150 ms', theme: 'magenta' }]}
+        syncGroup={SYNC}
+        theme="yellow"
+        animate={false}
+        responsive
+        ariaLabel="Latency, last two minutes"
+        style={{ height: 130 }}
+      />
+    </section>
   );
 }`;

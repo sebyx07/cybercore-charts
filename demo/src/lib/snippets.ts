@@ -1,15 +1,17 @@
+import { CDN_INTEGRITY, CDN_URLS } from '../site';
+
+import { toLocalIso } from './dates';
+
 /**
- * Turns the options a playground is showing into code a reader can paste:
- * vanilla JS, React and Ember versions of the same chart.
+ * Turns the options a chart on this site is drawn with into code a reader can
+ * paste: ES module, script tag, React, Ember and custom element versions of the same chart.
  */
 
 export interface SnippetInput {
+  /** Name `createChart` and the Ember modifier take: "line". */
+  type: string;
   /** Chart class in the core package: "LineChart". */
   className: string;
-  /** React component: "CyberLineChart". */
-  reactName: string;
-  /** Name the Ember modifier takes: "line". */
-  emberType: string;
   /** Options to print, without the data. */
   options: Record<string, unknown>;
   /** The option that carries the data: "data", "thresholds". */
@@ -19,10 +21,25 @@ export interface SnippetInput {
   height: number | null;
 }
 
+type AnyFunction = (...args: never[]) => unknown;
+
+const SOURCES = new WeakMap<AnyFunction, string>();
+
+/**
+ * A function option together with the source to print for it: the build
+ * minifies functions, so their own text cannot be shown.
+ */
+export function code<T extends AnyFunction>(source: string, run: T): T {
+  SOURCES.set(run, source);
+  return run;
+}
+
 const IDENTIFIER = /^[A-Za-z_$][\w$]*$/;
 
 function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
+  return (
+    typeof value === 'object' && value !== null && !Array.isArray(value) && !(value instanceof Date)
+  );
 }
 
 function isFlat(value: unknown): boolean {
@@ -39,10 +56,67 @@ function quote(text: string): string {
   return `'${text.replace(/\\/g, '\\\\').replace(/'/g, "\\'")}'`;
 }
 
+/** A long flat list, filled line by line instead of one item per line. */
+function wrapList(items: unknown[], pad: string, inner: string): string {
+  const lines: string[] = [];
+  let line = inner;
+  for (const item of items) {
+    const text = `${toJs(item)}, `;
+    if (line.length + text.length > LINE && line !== inner) {
+      lines.push(line.trimEnd());
+      line = inner;
+    }
+    line += text;
+  }
+  return `[\n${[...lines, line.trimEnd()].join('\n')}\n${pad}]`;
+}
+
+/** Beyond this many records a data set is printed as rows of values. */
+const PACK = 24;
+
+/**
+ * A long list of alike records as value rows and one `map`, several rows to a
+ * line: `[['Mon', 4], ['Tue', 9]].map(([x, y]) => ({ x, y }))`.
+ */
+function packedRows(items: unknown[], pad: string, inner: string): string | null {
+  const [first] = items;
+  if (items.length <= PACK || !isRecord(first)) {
+    return null;
+  }
+  const keys = Object.keys(first);
+  const alike = items.every(
+    (item) => isRecord(item) && isFlat(item) && Object.keys(item).join() === keys.join()
+  );
+  if (!alike) {
+    return null;
+  }
+  const dates = new Set(keys.filter((key) => first[key] instanceof Date));
+  const rows = (items as Record<string, unknown>[]).map((item) =>
+    keys.map((key) => (item[key] instanceof Date ? toLocalIso(item[key]) : item[key]))
+  );
+  const allDays = rows.every((row) => row.every((v) => typeof v !== 'string' || !v.includes('T')));
+  // A bare "2026-03-01" would be read as UTC; with a time it is local.
+  const field = (key: string) =>
+    dates.has(key) ? `${key}: new Date(${allDays ? `\`\${${key}}T00:00\`` : key})` : key;
+  return `${wrapList(rows, pad, inner)}.map(([${keys.join(', ')}]) => ({ ${keys.map(field).join(', ')} }))`;
+}
+
+/** Longest literal kept on one line. */
+const LINE = 88;
+
 /** Prints a value as a JavaScript literal: unquoted keys, single quotes. */
 export function toJs(value: unknown, indent = 0): string {
   const pad = '  '.repeat(indent);
   const inner = '  '.repeat(indent + 1);
+
+  if (typeof value === 'function') {
+    return SOURCES.get(value as AnyFunction) ?? '() => {}';
+  }
+  if (value instanceof Date) {
+    const parts = [value.getFullYear(), value.getMonth(), value.getDate()];
+    const time = [value.getHours(), value.getMinutes()];
+    return `new Date(${[...parts, ...(time.some(Boolean) ? time : [])].join(', ')})`;
+  }
 
   if (typeof value === 'string') {
     return quote(value);
@@ -58,9 +132,13 @@ export function toJs(value: unknown, indent = 0): string {
       return '[]';
     }
     if (isFlat(value)) {
-      return `[${value.map((item) => toJs(item)).join(', ')}]`;
+      const line = `[${value.map((item) => toJs(item)).join(', ')}]`;
+      return line.length + pad.length <= LINE ? line : wrapList(value, pad, inner);
     }
-    return `[\n${value.map((item) => `${inner}${toJs(item, indent + 1)},`).join('\n')}\n${pad}]`;
+    return (
+      packedRows(value, pad, inner) ??
+      `[\n${value.map((item) => `${inner}${toJs(item, indent + 1)},`).join('\n')}\n${pad}]`
+    );
   }
   if (isRecord(value)) {
     const entries = Object.entries(value).filter(([, item]) => item !== undefined);
@@ -82,39 +160,62 @@ function isPrimitive(value: unknown): value is string | number | boolean {
   return ['string', 'number', 'boolean'].includes(typeof value);
 }
 
-/** Top-level `const` declarations for the data and every non-primitive option. */
-function declarations(input: SnippetInput, includeOptions: boolean): string {
-  const lines = [`const ${input.dataKey} = ${toJs(input.data)};`];
-  if (includeOptions) {
-    for (const [name, value] of Object.entries(input.options)) {
-      if (!isPrimitive(value)) {
-        lines.push(`const ${name} = ${toJs(value)};`);
-      }
-    }
-  }
-  return lines.join('\n');
+function container(height: number | null): string {
+  return height === null
+    ? '<span id="chart"></span>'
+    : `<div id="chart" style="height: ${height}px"></div>`;
 }
 
-export function vanillaSnippet(input: SnippetInput): string {
-  const options = Object.entries(input.options)
-    .map(([name, value]) => `  ${name}: ${toJs(value, 1)},`)
-    .join('\n');
-  const sizing =
-    input.height === null
-      ? '// <span id="chart"></span>'
-      : `// <div id="chart" style="height: ${input.height}px"></div>`;
+function optionLines(input: SnippetInput, indent: number): string {
+  const pad = '  '.repeat(indent);
+  return [
+    `${pad}${input.dataKey},`,
+    ...Object.entries(input.options).map(
+      ([name, value]) => `${pad}${name}: ${toJs(value, indent)},`
+    ),
+  ].join('\n');
+}
 
+function indented(text: string): string {
+  return text.replace(/^(?=.)/gm, '  ');
+}
+
+/** `import { LineChart } from 'cybercore-charts'` */
+export function moduleSnippet(input: SnippetInput): string {
   return `import { ${input.className} } from 'cybercore-charts';
 
-${declarations(input, false)}
+const ${input.dataKey} = ${toJs(input.data)};
 
-${sizing}
+// ${container(input.height)}
 const chart = new ${input.className}('#chart', {
-  ${input.dataKey},
-${options}
+${optionLines(input, 1)}
 });
 
 // Later: chart.update(newData), chart.setOptions({ … }), chart.destroy()`;
+}
+
+/** A script tag and the `CyberCharts` global: no build step. */
+export function cdnSnippet(input: SnippetInput): string {
+  return `${container(input.height)}
+
+<script src="${CDN_URLS.jsdelivr}" integrity="${CDN_INTEGRITY}" crossorigin="anonymous"></script>
+<script>
+${indented(`const ${input.dataKey} = ${toJs(input.data)};
+
+CyberCharts.createChart('${input.type}', '#chart', {
+${optionLines(input, 1)}
+});`)}
+</script>`;
+}
+
+/** Top-level consts for the data and every option that is not a plain value. */
+function declarations(input: SnippetInput): string {
+  return [
+    [input.dataKey, input.data] as const,
+    ...Object.entries(input.options).filter(([, value]) => !isPrimitive(value)),
+  ]
+    .map(([name, value]) => `const ${name} = ${toJs(value)};`)
+    .join('\n');
 }
 
 function jsxProp(name: string, value: unknown): string {
@@ -128,19 +229,20 @@ function jsxProp(name: string, value: unknown): string {
 }
 
 export function reactSnippet(input: SnippetInput): string {
+  const component = `Cyber${input.className}`;
   const props = [
     `${input.dataKey}={${input.dataKey}}`,
     ...Object.entries(input.options).map(([name, value]) => jsxProp(name, value)),
     ...(input.height === null ? [] : [`style={{ height: ${input.height} }}`]),
   ];
 
-  return `import { ${input.reactName} } from 'cybercore-charts/react';
+  return `import { ${component} } from 'cybercore-charts/react';
 
-${declarations(input, false)}
+const ${input.dataKey} = ${toJs(input.data)};
 
 export function Chart() {
   return (
-    <${input.reactName}
+    <${component}
 ${props.map((prop) => `      ${prop}`).join('\n')}
     />
   );
@@ -151,7 +253,7 @@ function emberArg(name: string, value: unknown): string {
   if (typeof value === 'string') {
     return `${name}=${JSON.stringify(value)}`;
   }
-  // Objects and arrays are module-level constants, referenced by name.
+  // Objects, arrays and functions are module-level constants, referenced by name.
   return isPrimitive(value) ? `${name}=${String(value)}` : `${name}=${name}`;
 }
 
@@ -165,13 +267,33 @@ export function emberSnippet(input: SnippetInput): string {
 
   return `import { cyberChart } from 'cybercore-charts/ember';
 
-${declarations(input, true)}
+${declarations(input)}
 
 <template>
   <${tag}${style}
-    {{cyberChart "${input.emberType}"
+    {{cyberChart "${input.type}"
 ${args.map((arg) => `      ${arg}`).join('\n')}
     }}
   ></${tag}>
 </template>`;
+}
+
+/** The `<cyber-chart>` element, with its data and options set as properties. */
+export function elementSnippet(input: SnippetInput): string {
+  const { type, height } = input;
+  const all: Record<string, unknown> = { [input.dataKey]: input.data, ...input.options };
+  // The element's `data` is the value of a gauge, and the `data` option of everything else.
+  const dataOption = type === 'gauge' ? 'value' : 'data';
+  const { [dataOption]: data, ...options } = all;
+  const style = height === null ? '' : ` style="height: ${height}px"`;
+
+  return `<cyber-chart id="chart" type="${type}"${style}></cyber-chart>
+
+<script type="module">
+${indented(`import 'cybercore-charts/element/auto';
+
+const chart = document.querySelector('#chart');
+chart.data = ${toJs(data)};
+chart.options = ${toJs(options)};`)}
+</script>`;
 }

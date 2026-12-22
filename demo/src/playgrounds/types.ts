@@ -1,5 +1,4 @@
 import type { ChartSlug } from '../routes';
-import type { ReactNode } from 'react';
 
 export type ControlValue = boolean | number | string;
 
@@ -17,6 +16,8 @@ export interface SwitchControl extends BaseControl {
   default: boolean;
   /** Where the playground starts, when not at the default. */
   initial?: boolean;
+  /** What the option is set to while the switch is on, when that is not `true`. */
+  value?: unknown;
 }
 
 export interface SelectControl extends BaseControl {
@@ -47,14 +48,12 @@ export interface DataPreset {
   id: string;
   label: string;
   value: unknown;
+  /** Controls to move along with the data: a calendar needs other options than a matrix. */
+  controls?: Record<string, ControlValue>;
 }
 
 export interface PlaygroundDef {
   slug: ChartSlug;
-  /** Chart class in the core package: "LineChart". */
-  className: string;
-  /** React component: "CyberLineChart". */
-  reactName: string;
   /** One paragraph under the page title. */
   lead: string;
   /** When this chart is the right one, and when another is. */
@@ -69,12 +68,12 @@ export interface PlaygroundDef {
   presets: DataPreset[];
   /** Returns what is wrong with a parsed value, or null when it is usable. */
   validate: (value: unknown) => string | null;
+  /** Turns valid JSON into chart data, for charts that take dates. */
+  revive?: (value: unknown) => unknown;
   /** Height of the preview and the code samples, or null for an inline chart. */
   height: number | null;
   /** Options every preview and code sample sets: responsive sizing, mostly. */
   fixed: Record<string, unknown>;
-  /** Draws the chart from validated options. */
-  render: (options: Record<string, unknown>) => ReactNode;
   /** What the chart does for keyboard and screen reader users. */
   accessibility: string[];
 }

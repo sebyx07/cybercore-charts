@@ -3,6 +3,7 @@
  * SVG bar chart with vertical/horizontal orientation and cyberpunk styling
  */
 
+import { annotationValues } from '../features/annotations';
 import { fitLabel, formatNumber } from '../utils/format';
 import {
   createBandScale,
@@ -19,22 +20,20 @@ import {
   createText,
 } from '../utils/svg';
 import { uiColors } from '../utils/theme';
-import { TooltipManager } from '../utils/TooltipManager';
 
-import { BaseChart } from './BaseChart';
+import { CartesianChart } from './CartesianChart';
+import { mergeOptions } from './options';
 import {
   formatX,
   hasValue,
   isPresent,
   normalizeSeries,
   pointLabel,
-  seriesPaint,
-  seriesSummary,
   seriesTable,
   xKey,
 } from './series';
 
-import type { BarChartOptions, ChartPadding, DataPoint, DataSeries } from '../types';
+import type { BarChartOptions, DataPoint, DataSeries } from '../types';
 import type { ChartDataTable } from '../utils/a11y';
 import type { UndefaultedOptionKeys } from './series';
 
@@ -42,7 +41,9 @@ import type { UndefaultedOptionKeys } from './series';
 // Types and Defaults
 // ============================================================================
 
-type BarDefaults = Required<Omit<BarChartOptions, 'data' | UndefaultedOptionKeys>>;
+type BarDefaults = Required<
+  Omit<BarChartOptions, 'data' | 'annotations' | 'syncGroup' | UndefaultedOptionKeys>
+>;
 type ResolvedBarOptions = BarDefaults & BarChartOptions;
 
 interface BarScales {
@@ -110,11 +111,14 @@ const TICK_FONT_SIZE = 11;
 // BarChart Class
 // ============================================================================
 
-export class BarChart extends BaseChart<ResolvedBarOptions, DataPoint[] | DataSeries[]> {
-  private series: DataSeries[] = [];
+export class BarChart extends CartesianChart<ResolvedBarOptions> {
+  protected override readonly bars = true;
+
+  /** Gradients of points with their own colour, by colour */
+  private readonly pointFills = new Map<string, string>();
 
   constructor(container: HTMLElement | string, options: BarChartOptions) {
-    super(container, BarChart.mergeOptions(options), { width: 400, height: 300 });
+    super(container, mergeOptions(DEFAULT_OPTIONS, options), { width: 400, height: 300 });
     this.applyDimensions();
     this.series = normalizeSeries(this.options.data);
     this.createRoot(this.options.classPrefix, this.options.width, this.options.height);
@@ -127,23 +131,6 @@ export class BarChart extends BaseChart<ResolvedBarOptions, DataPoint[] | DataSe
   // Options
   // ==========================================================================
 
-  private static mergeOptions(options: BarChartOptions): ResolvedBarOptions {
-    const merged: ResolvedBarOptions = {
-      ...DEFAULT_OPTIONS,
-      ...options,
-      padding: { ...DEFAULT_OPTIONS.padding, ...options.padding },
-      animation: { ...DEFAULT_OPTIONS.animation, ...options.animation },
-      tooltip: { ...DEFAULT_OPTIONS.tooltip, ...options.tooltip },
-      xAxis: { ...DEFAULT_OPTIONS.xAxis, ...options.xAxis },
-      yAxis: { ...DEFAULT_OPTIONS.yAxis, ...options.yAxis },
-      legend: { ...DEFAULT_OPTIONS.legend, ...options.legend },
-    };
-    if (typeof options.glow === 'object') {
-      merged.glow = { enabled: true, ...options.glow };
-    }
-    return merged;
-  }
-
   private applyDimensions(): void {
     const dims = this.validateDimensions(this.options.width, this.options.height, 'BarChart');
     this.options.width = dims.width;
@@ -152,10 +139,6 @@ export class BarChart extends BaseChart<ResolvedBarOptions, DataPoint[] | DataSe
 
   private isVertical(): boolean {
     return this.options.orientation !== 'horizontal';
-  }
-
-  private colorOf(series: DataSeries, index: number): string {
-    return seriesPaint(series, index, this.series.length, this.options.theme);
   }
 
   // ==========================================================================
@@ -173,11 +156,10 @@ export class BarChart extends BaseChart<ResolvedBarOptions, DataPoint[] | DataSe
     const direction = this.isVertical()
       ? { x1: '0%', y1: '0%', x2: '0%', y2: '100%' }
       : { x1: '100%', y1: '0%', x2: '0%', y2: '0%' };
-    this.series.forEach((series, index) => {
-      const color = this.colorOf(series, index);
+    const addFill = (name: string, color: string) =>
       this.defs?.appendChild(
         createLinearGradient(
-          this.ref(`bar-${index}`),
+          this.ref(name),
           [
             { offset: '0%', color, opacity: 1 },
             { offset: '100%', color, opacity: 0.7 },
@@ -185,6 +167,18 @@ export class BarChart extends BaseChart<ResolvedBarOptions, DataPoint[] | DataSe
           direction
         )
       );
+    this.pointFills.clear();
+    this.series.forEach((series, index) => {
+      const seriesColor = this.colorOf(series, index);
+      addFill(`bar-${index}`, seriesColor);
+      for (const point of series.data) {
+        const color = hasValue(point) ? this.markColor(point, seriesColor) : seriesColor;
+        if (color !== seriesColor && !this.pointFills.has(color)) {
+          const name = `bar-point-${this.pointFills.size}`;
+          this.pointFills.set(color, name);
+          addFill(name, color);
+        }
+      }
     });
   }
 
@@ -202,13 +196,14 @@ export class BarChart extends BaseChart<ResolvedBarOptions, DataPoint[] | DataSe
     this.chartArea = createGroup(`${this.options.classPrefix}__area`);
     this.svg.appendChild(this.chartArea);
 
-    const padding = this.options.padding as ChartPadding;
+    const padding = this.getPadding();
     const chartWidth = Math.max(0, this.options.width - padding.left - padding.right);
     const chartHeight = Math.max(0, this.options.height - padding.top - padding.bottom);
     const scales = this.calculateScales(chartWidth, chartHeight);
 
     this.renderAxes(chartWidth, chartHeight, scales);
     this.renderBars(scales, animate);
+    const bars = this.chartArea.lastElementChild;
 
     if (this.options.legend.show && this.series.length > 1) {
       this.renderLegend(
@@ -216,11 +211,13 @@ export class BarChart extends BaseChart<ResolvedBarOptions, DataPoint[] | DataSe
         'square'
       );
     }
+    this.renderAnnotations(bars);
     if (this.scanlinesEnabled()) {
       this.chartArea.appendChild(this.createScanlinesOverlay());
     }
 
-    this.updateAccessibility('Bar chart', seriesSummary(this.series, this.options.locale));
+    this.syncLink();
+    this.describe('Bar chart');
   }
 
   /**
@@ -228,8 +225,9 @@ export class BarChart extends BaseChart<ResolvedBarOptions, DataPoint[] | DataSe
    * negative totals, since they stack in opposite directions.
    */
   private valueExtent(): [number, number] {
-    let min = 0;
-    let max = 0;
+    const marked = annotationValues(this.options.annotations);
+    let min = Math.min(0, ...marked);
+    let max = Math.max(0, ...marked);
     const positive = new Map<string, number>();
     const negative = new Map<string, number>();
     const stacked = this.options.groupMode === 'stacked';
@@ -258,10 +256,12 @@ export class BarChart extends BaseChart<ResolvedBarOptions, DataPoint[] | DataSe
 
   private calculateScales(chartWidth: number, chartHeight: number): BarScales {
     const categories = new Map<string, string>();
+    this.xValues = [];
     for (const series of this.series) {
       for (const point of series.data) {
         if (isPresent(point) && !categories.has(xKey(point.x))) {
           categories.set(xKey(point.x), formatX(point.x, this.options.locale));
+          this.xValues.push(point.x);
         }
       }
     }
@@ -281,11 +281,26 @@ export class BarChart extends BaseChart<ResolvedBarOptions, DataPoint[] | DataSe
       ? createInvertedScale(min, max, 0, valueLength)
       : createLinearScale(min, max, 0, valueLength);
 
+    const step = keys.length > 0 ? categoryLength / keys.length : categoryLength;
+    this.frame = {
+      width: chartWidth,
+      height: chartHeight,
+      flipped: !vertical,
+      value: valueScale,
+      slot: (x) => {
+        if (!categories.has(xKey(x))) {
+          return null;
+        }
+        const centre = band.scale(xKey(x)) + band.bandwidth / 2;
+        return [centre - step / 2, centre, centre + step / 2];
+      },
+    };
+
     return {
       categories: keys.map((key) => ({ key, text: categories.get(key) ?? key })),
       bandStart: (key) => band.scale(key),
       bandwidth: band.bandwidth,
-      step: keys.length > 0 ? categoryLength / keys.length : categoryLength,
+      step,
       valueScale,
       ticks: generateTicks(min, max, valueAxis.ticks).filter(
         (tick) => tick >= min - 1e-9 && tick <= max + 1e-9
@@ -295,7 +310,7 @@ export class BarChart extends BaseChart<ResolvedBarOptions, DataPoint[] | DataSe
 
   private renderAxes(chartWidth: number, chartHeight: number, scales: BarScales): void {
     const prefix = this.options.classPrefix;
-    const padding = this.options.padding as ChartPadding;
+    const padding = this.getPadding();
     const vertical = this.isVertical();
     const axisGroup = createGroup(`${prefix}__axes`, `translate(${padding.left}, ${padding.top})`);
     axisGroup.setAttribute('aria-hidden', 'true');
@@ -384,7 +399,7 @@ export class BarChart extends BaseChart<ResolvedBarOptions, DataPoint[] | DataSe
 
   private renderBars(scales: BarScales, animate: boolean): void {
     const prefix = this.options.classPrefix;
-    const padding = this.options.padding as ChartPadding;
+    const padding = this.getPadding();
     const vertical = this.isVertical();
     const stacked = this.options.groupMode === 'stacked';
     const barsGroup = createGroup(`${prefix}__bars`, `translate(${padding.left}, ${padding.top})`);
@@ -402,7 +417,7 @@ export class BarChart extends BaseChart<ResolvedBarOptions, DataPoint[] | DataSe
 
     visible.forEach((series, slot) => {
       const seriesIndex = this.series.indexOf(series);
-      const color = this.colorOf(series, seriesIndex);
+      const seriesColor = this.colorOf(series, seriesIndex);
       const group = createGroup(`${prefix}__series`);
       group.setAttribute('data-series-id', series.id);
 
@@ -425,8 +440,9 @@ export class BarChart extends BaseChart<ResolvedBarOptions, DataPoint[] | DataSe
           ? [offset, valueStart, barThickness, length]
           : [valueStart, offset, length, barThickness];
 
+        const color = this.markColor(point, seriesColor);
         const rect = createRect(x, y, width, height, {
-          fill: this.url(`bar-${seriesIndex}`),
+          fill: this.url(this.pointFills.get(color) ?? `bar-${seriesIndex}`),
           rx: this.options.borderRadius,
           ry: this.options.borderRadius,
           className: `${prefix}__bar`,
@@ -491,6 +507,7 @@ export class BarChart extends BaseChart<ResolvedBarOptions, DataPoint[] | DataSe
     const value = formatNumber(point.y, this.options.locale);
     this.addItem({
       element: rect,
+      x: point.x,
       label:
         this.series.length === 1 ? `${xLabel}: ${value}` : `${series.name}, ${xLabel}: ${value}`,
       enter: (event) => {
@@ -500,10 +517,7 @@ export class BarChart extends BaseChart<ResolvedBarOptions, DataPoint[] | DataSe
           data: { point, series },
           originalEvent: event,
         });
-        const content = this.options.tooltip.formatter
-          ? this.options.tooltip.formatter(point, series)
-          : TooltipManager.createDataPointContent(series.name, color, xLabel, value, 'square');
-        this.showTooltip(content, rect);
+        this.showTooltip(this.tooltipContent(point, series, color), rect);
       },
       leave: () => this.hideTooltip(),
       activate: (event) =>
@@ -575,7 +589,7 @@ export class BarChart extends BaseChart<ResolvedBarOptions, DataPoint[] | DataSe
    * @param options - Partial options object to merge with existing options
    */
   setOptions(options: Partial<BarChartOptions>): void {
-    this.options = BarChart.mergeOptions({ ...this.options, ...options });
+    this.options = mergeOptions(DEFAULT_OPTIONS, { ...this.options, ...options });
     if (!this.svg) {
       return;
     }
@@ -585,14 +599,6 @@ export class BarChart extends BaseChart<ResolvedBarOptions, DataPoint[] | DataSe
       this.requestEntryAnimation();
     }
     this.refresh();
-  }
-
-  /**
-   * Destroy the chart instance and clean up all resources
-   */
-  override destroy(): void {
-    this.series = [];
-    super.destroy();
   }
 }
 

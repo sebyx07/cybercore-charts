@@ -1,8 +1,9 @@
 // Library build, in three modes (`npm run build` runs them all; each writes into dist/):
 //
-//   vite build                  ESM + CJS for the core and the React adapter, ESM for the Ember
-//                               adapter (Ember is ESM-only). Shared code lands in one chunk, so
-//                               the adapters use the same chart classes as the core. Empties dist/.
+//   vite build                  ESM + CJS for the core, the React adapter and the custom element,
+//                               ESM for the Ember adapter (Ember is ESM-only). Shared code lands in
+//                               one chunk, so the adapters use the same chart classes as the core.
+//                               Empties dist/.
 //   vite build --mode umd       dist/cybercore-charts.umd.js, global `CyberCharts`, for <script>.
 //   vite build --mode umd-min   the same, minified: the CDN file (`unpkg`/`jsdelivr` field).
 //
@@ -40,6 +41,8 @@ const library: UserConfig = {
         index: src('index.ts'),
         'react/index': src('react/index.ts'),
         'ember/index': src('ember/index.ts'),
+        'element/index': src('element/index.ts'),
+        'element/auto': src('element/auto.ts'),
       },
       formats: ['es', 'cjs'],
       fileName: (format, entry) => {

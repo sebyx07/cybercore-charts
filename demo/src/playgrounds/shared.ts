@@ -1,6 +1,13 @@
 import type { Control } from './types';
 
-/** Controls every chart type shares, with the library's defaults. */
+/** Controls and notes every chart type shares, with the library's defaults. */
+
+export const KEYBOARD =
+  'One tab stop per chart. Arrow keys move between marks, Home and End jump to the first and last, Enter or Space activates, Escape dismisses the tooltip.';
+export const TABLE =
+  'A visually hidden data table sits next to the SVG, so a screen reader can read every value. Turn it off with `dataTable: false` when the page already shows the numbers.';
+export const MOTION =
+  'Entrance animations are skipped under `prefers-reduced-motion: reduce` and inside `[data-motion="reduce"]`.';
 
 export const GLOW: Control = {
   kind: 'switch',

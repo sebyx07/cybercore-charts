@@ -6,6 +6,7 @@ the root [`CLAUDE.md`](../CLAUDE.md); the commands are `bin/setup`, `bin/dev`,
 
 | Page                                         | What it holds                                                            |
 | -------------------------------------------- | ------------------------------------------------------------------------ |
+| [`MIGRATION.md`](MIGRATION.md)               | What changes for a site that moves from 0.3 to 1.0                       |
 | [`idea/direction.md`](idea/direction.md)     | What the product is for, what "better" means here, what is out of bounds |
 | [`idea/overview.md`](idea/overview.md)       | What cybercore-charts is and who uses it                                 |
 | [`idea/principles.md`](idea/principles.md)   | The promises a change is weighed against                                 |

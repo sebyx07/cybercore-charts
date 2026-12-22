@@ -31,16 +31,17 @@ export type ChartConstructor<
  */
 export type ChartEventHandlers = Partial<Record<ChartEventType, ChartEventHandler | undefined>>;
 
-const CHART_EVENTS: readonly ChartEventType[] = [
-  'pointHover',
-  'pointClick',
-  'segmentHover',
-  'segmentClick',
-  'barHover',
-  'barClick',
-  'legendClick',
-  'resize',
-];
+/** Every chart event. The object makes a missing name a compile error. */
+export const CHART_EVENTS = Object.keys({
+  pointHover: true,
+  pointClick: true,
+  segmentHover: true,
+  segmentClick: true,
+  barHover: true,
+  barClick: true,
+  legendClick: true,
+  resize: true,
+} satisfies Record<ChartEventType, true>) as ChartEventType[];
 
 /**
  * Drops keys whose value is undefined, so an omitted prop never overwrites a

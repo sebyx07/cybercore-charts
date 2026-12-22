@@ -14,6 +14,66 @@ Release notes.
 
 ## [Unreleased]
 
+Upgrading from 0.3: see [docs/MIGRATION.md](docs/MIGRATION.md).
+
+### Added
+
+- `RadarChart`: one or several series over named axes, on one shared scale or
+  one scale per axis.
+- `ScatterChart`: scatter and bubble charts, with trend lines and a marker shape
+  per series.
+- `HeatmapChart`: a matrix of cells or a calendar of days, with sequential and
+  diverging colour scales.
+- `CandlestickChart`: open, high, low and close prices with volume bars and gaps
+  for missing sessions.
+- `TreemapChart`: tiles sized by value, with one level of groups.
+- React components for the new charts: `CyberRadarChart`, `CyberScatterChart`,
+  `CyberHeatmapChart`, `CyberCandlestickChart`, `CyberTreemapChart`. The Ember
+  modifier and `createChart` take `'radar'`, `'scatter'`, `'heatmap'`,
+  `'candlestick'` and `'treemap'`.
+- `<cyber-chart>`, a custom element for plain HTML and for frameworks without an
+  adapter: `cybercore-charts/element`, `cybercore-charts/element/auto`
+  (registers the tag on import) and `cybercore-charts/element/jsx` (React
+  types).
+- `annotations` on line and bar charts: threshold lines, target ranges, event
+  markers.
+- `append()` on line charts and sparklines adds points without replaying the
+  entry animation, with an optional `window` of the latest points.
+- `toPNG(chart, options)` returns a PNG `Blob`; `downloadChart(chart, filename)`
+  saves a PNG or SVG file.
+- `syncGroup` links line and bar charts: hovering or focusing one shows the same
+  `x` on all of them.
+
+### Changed
+
+- **Breaking (gauge):** a threshold's `value` is where its zone ends, and the
+  arc takes the colour of the zone it stops in. It used to take the colour of
+  the last threshold it had passed, which disagreed with the painted zones. To
+  keep the old arc colours, move each colour to the next threshold.
+
+### Fixed
+
+- A line chart or sparkline whose values are all equal drew no line while glow
+  was on.
+- An axis range that is tiny next to its values (1e16 to 1e16 + 4), or an
+  infinite `ticks`, froze the page and then threw an error.
+- Entry animations usually did not play, on page load and in responsive charts;
+  charts appeared in their final state.
+- Text and axes were hard to read with forced colours (Windows contrast themes)
+  on a light background. Charts draw in system colours there now.
+- The hidden data table extended the scroll area of the page. It sits in a
+  wrapper element now: `.cyber-chart__table` still matches, a
+  `container > table` selector does not.
+- `color` on a data point was ignored by line and bar charts.
+- The legend of line and bar charts ran out of narrow charts and ignored
+  `legend.position` and `legend.align`.
+- The legend of the donut chart ignored `legend.position` and `legend.align`,
+  and cut names short to fit the percentage.
+- `toSVG()` returned markup that depended on the page. Theme colours, fonts and
+  stylesheet rules are written into it now.
+- Importing one React component brought every chart into the bundle. It brings
+  its own chart only.
+
 ## [0.3.0] - 2026-11-23
 
 ### Added

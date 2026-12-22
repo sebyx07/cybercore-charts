@@ -1,0 +1,86 @@
+# From 0.3 to 1.0
+
+Most code runs unchanged: no export, option, event or class name was removed.
+Check these points if you use them. The full list is in the
+[changelog](../CHANGELOG.md).
+
+## Gauge thresholds
+
+A threshold's `value` is where its zone **ends**, and the arc takes the colour
+of the zone it stops in. In 0.3 the painted zones already ended there, but the
+arc used the last threshold it had passed, so the two disagreed.
+
+To keep the arc colours you had, move each colour to the next threshold. The
+last one goes to `max`:
+
+```ts
+import { GaugeChart } from 'cybercore-charts';
+
+// 0.3: green from 0, yellow from 60, magenta from 85
+new GaugeChart('#before', {
+  value: 72,
+  thresholds: [
+    { value: 0, theme: 'green' },
+    { value: 60, theme: 'yellow' },
+    { value: 85, theme: 'magenta' },
+  ],
+});
+
+// 1.0: green to 60, yellow to 85, magenta to 100
+new GaugeChart('#after', {
+  value: 72,
+  thresholds: [
+    { value: 60, theme: 'green' },
+    { value: 85, theme: 'yellow' },
+    { value: 100, theme: 'magenta' },
+  ],
+});
+```
+
+A value equal to a threshold now belongs to the zone that ends there.
+
+## Options that had no effect
+
+These were documented and ignored. They work now, so a chart that sets them
+looks different:
+
+- `color` on a data point of a line or bar chart colours that point or bar.
+- `legend.position` and `legend.align` place the legend of line, bar and donut
+  charts.
+
+Remove the option to get the old look.
+
+## The hidden data table
+
+The table for screen readers sits in a wrapper element. `.cyber-chart__table`
+still matches it. A selector such as `#chart > table` does not: use
+`#chart .cyber-chart__table`.
+
+## Exported markup
+
+`toSVG()` writes the colours, fonts and stylesheet rules of the page into the
+markup. A saved chart looks the same everywhere, and an inlined one no longer
+follows the theme of the page it is put in.
+
+## Bundle size
+
+The script-tag file (`cybercore-charts.umd.min.js`) contains every chart, so it
+is larger than in 0.3. With a bundler you pay for what you import:
+`import { LineChart } from 'cybercore-charts'` brings the line chart only.
+`createChart`, the custom element and the Ember modifier can draw any chart, so
+they bring all of them. If you use `createChart` and size matters, import the
+chart class instead.
+
+## What 1.0 promises
+
+From 1.0 the project follows [Semantic Versioning](https://semver.org). These
+are public API, and are removed, renamed or narrowed only in a major release:
+
+- the exports of every entry point, and the entry points themselves;
+- options, events and instance methods, and the public and protected members of
+  `BaseChart`;
+- the `CyberCharts` global;
+- `cyber-chart*` class names and the custom properties the charts read;
+- defaults: a minor release does not redraw a chart you did not change.
+
+Minor releases add, patch releases fix.

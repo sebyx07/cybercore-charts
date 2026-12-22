@@ -3,6 +3,7 @@
  * Inline mini chart with cyberpunk styling
  */
 
+import { appendWindow } from '../features/stream';
 import { formatNumber } from '../utils/format';
 import { createInvertedScale, createLinearScale, smoothPath } from '../utils/math';
 import {
@@ -16,7 +17,7 @@ import { themeColor } from '../utils/theme';
 
 import { BaseChart } from './BaseChart';
 
-import type { GlowConfig, Point, SparklineOptions } from '../types';
+import type { AppendOptions, GlowConfig, Point, SparklineOptions } from '../types';
 
 // ============================================================================
 // Types and Defaults
@@ -81,6 +82,8 @@ function statsOf(data: number[]): SparklineStats | null {
 // ============================================================================
 
 export class Sparkline extends BaseChart<ResolvedSparklineOptions, number[]> {
+  private readonly drawLive = (): void => this.draw(() => this.describeLive(() => this.describe()));
+
   constructor(container: HTMLElement | string, options: SparklineOptions) {
     super(container, { ...DEFAULT_OPTIONS, ...options }, { width: 120, height: 32 });
     this.applyDimensions();
@@ -114,7 +117,7 @@ export class Sparkline extends BaseChart<ResolvedSparklineOptions, number[]> {
     if (!this.defs) {
       return;
     }
-    this.addEffectDefinitions(this.options.glow ? SPARKLINE_GLOW : false);
+    this.addEffectDefinitions(this.options.glow ? SPARKLINE_GLOW : false, false, true);
     if (this.options.showArea) {
       const color = this.color();
       this.defs.appendChild(
@@ -131,6 +134,14 @@ export class Sparkline extends BaseChart<ResolvedSparklineOptions, number[]> {
   // ==========================================================================
 
   render(): void {
+    this.draw(() => this.describe());
+  }
+
+  private describe(): void {
+    this.updateAccessibility('Sparkline', this.summary());
+  }
+
+  private draw(describe: () => void): void {
     if (!this.svg) {
       return;
     }
@@ -139,7 +150,7 @@ export class Sparkline extends BaseChart<ResolvedSparklineOptions, number[]> {
     this.chartArea = createGroup('cyber-sparkline__content');
     this.chartArea.setAttribute('aria-hidden', 'true');
     this.svg.appendChild(this.chartArea);
-    this.updateAccessibility('Sparkline', this.summary());
+    describe();
 
     const stats = statsOf(this.options.data);
     if (!stats) {
@@ -280,6 +291,18 @@ export class Sparkline extends BaseChart<ResolvedSparklineOptions, number[]> {
     this.options.data = data;
     this.requestEntryAnimation();
     this.render();
+  }
+
+  /**
+   * Adds values to the end without replaying the entry animation. Calls
+   * between two frames are drawn together.
+   */
+  append(values: number | number[], { window }: Pick<AppendOptions, 'window'> = {}): void {
+    if (!this.svg) {
+      return;
+    }
+    this.options.data = appendWindow(this.options.data, values, window);
+    this.queueRedraw(this.drawLive);
   }
 
   /**

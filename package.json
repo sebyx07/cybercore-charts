@@ -3,7 +3,7 @@
   "version": "0.3.0",
   "type": "module",
   "packageManager": "bun@1.5.0",
-  "description": "Zero-dependency cyberpunk SVG chart library with neon aesthetics and glitch effects",
+  "description": "Zero-dependency cyberpunk SVG charts: ten types, live data, annotations and accessibility built in. React, Ember and custom-element adapters.",
   "main": "./dist/cybercore-charts.cjs",
   "module": "./dist/cybercore-charts.esm.js",
   "types": "./dist/index.d.ts",
@@ -41,6 +41,29 @@
       "types": "./dist/ember/index.d.ts",
       "default": "./dist/ember/index.js"
     },
+    "./element": {
+      "import": {
+        "types": "./dist/element/index.d.ts",
+        "default": "./dist/element/index.js"
+      },
+      "require": {
+        "types": "./dist/element/index.d.cts",
+        "default": "./dist/element/index.cjs"
+      }
+    },
+    "./element/auto": {
+      "import": {
+        "types": "./dist/element/auto.d.ts",
+        "default": "./dist/element/auto.js"
+      },
+      "require": {
+        "types": "./dist/element/auto.d.cts",
+        "default": "./dist/element/auto.cjs"
+      }
+    },
+    "./element/jsx": {
+      "types": "./dist/element/jsx.d.ts"
+    },
     "./umd": "./dist/cybercore-charts.umd.min.js",
     "./styles": "./src/styles/cyber-charts.scss",
     "./package.json": "./package.json"
@@ -49,7 +72,9 @@
     "**/*.scss",
     "**/*.css",
     "./dist/cybercore-charts.umd.js",
-    "./dist/cybercore-charts.umd.min.js"
+    "./dist/cybercore-charts.umd.min.js",
+    "./dist/element/auto.js",
+    "./dist/element/auto.cjs"
   ],
   "scripts": {
     "dev": "vite build --watch",
@@ -106,7 +131,19 @@
     "ember-charts",
     "ember-components",
     "glimmer",
-    "octane"
+    "octane",
+    "gauge",
+    "sparkline",
+    "heatmap",
+    "candlestick-chart",
+    "treemap",
+    "scatter-plot",
+    "bubble-chart",
+    "web-components",
+    "custom-element",
+    "streaming",
+    "accessibility",
+    "cybercore-css"
   ],
   "author": "sebyx07",
   "license": "MIT",
@@ -148,7 +185,7 @@
     "sass": "^1.108.2",
     "typescript": "^6.0.3",
     "typescript-eslint": "^8.73.0",
-    "vite": "^8.3.8",
+    "vite": "^8.4.2",
     "vitest": "^5.1.1"
   },
   "overrides": {

@@ -1,36 +1,33 @@
 # cybercore-charts
 
-> Zero-dependency SVG chart library with a cyberpunk look: line and area, bar, donut and pie, gauge, sparkline. TypeScript, React and Ember adapters, accessible by default, themed by cybercore-css tokens with built-in fallbacks.
+> Zero-dependency SVG chart library with a cyberpunk look: line and area, bar, donut and pie, gauge, sparkline, radar, scatter and bubble, heatmap and calendar, candlestick, treemap. TypeScript, a custom element, React and Ember adapters. Accessible by default, themed by cybercore-css tokens with built-in fallbacks.
 
-Every code block in this file is type-checked against the library's sources (`bin/docs-check`), so the options, methods and imports shown here exist. Types are the source of truth: `src/types.ts`.
+Every script in this file is type-checked against the library's sources (`bin/docs-check`). The source of truth is `src/types.ts`.
 
 - npm: `cybercore-charts` (version 0.3.0 in this file's CDN URLs)
 - Demo and playgrounds: https://sebyx07.github.io/cybercore-charts/
-- Repository: https://github.com/sebyx07/cybercore-charts
+- Repository: https://github.com/sebyx07/cybercore-charts (upgrading from 0.3: `docs/MIGRATION.md`)
 - Companion CSS framework: https://github.com/sebyx07/cybercore-css
 
 ## Rules for generated code
 
-1. A chart needs a container element that exists in the DOM. Pass the element or a CSS selector.
+1. A chart needs a container that exists in the DOM. Pass the element or a CSS selector.
 2. Create charts in the browser, after mount. Importing the package on a server is safe; creating a chart without a DOM throws an error containing "requires a DOM".
-3. Call `chart.destroy()` when the container goes away. The React components and the Ember modifier do it for you.
-4. New data: `chart.update(data)`. New options: `chart.setOptions({ theme: 'magenta' })`. Do not destroy and recreate for either.
-5. `theme` is one of `'accent'` (default), `'cyan'`, `'magenta'`, `'green'`, `'yellow'`. There are no other theme names and no theme factory: restyle with CSS custom properties (see Theming).
-6. Chart types are `'line'`, `'bar'`, `'donut'`, `'gauge'`, `'sparkline'`. An area chart is a line chart with `showArea: true`; a pie is a donut with `innerRadius: 0`. There is no scatter or radar chart.
+3. Call `chart.destroy()` when the container goes away. The React components, the Ember modifier and the custom element do it for you.
+4. New data: `chart.update(data)`. New options: `chart.setOptions({ theme: 'magenta' })`. One more point on a line chart or sparkline: `chart.append(point)`. Never destroy and recreate for these.
+5. `theme` is `'accent'` (default), `'cyan'`, `'magenta'`, `'green'` or `'yellow'`. There are no other names and no theme factory: restyle with CSS custom properties (see Theming).
+6. Use only the chart types in the table below. An area chart is a line chart with `showArea: true`, a pie is a donut with `innerRadius: 0`, a bubble chart is a scatter chart whose points have a `size`, a calendar is a heatmap whose data has a `date`.
 7. Give each chart an `ariaLabel` that says what it shows.
-8. Sizes are in pixels. Use `responsive: true` and size the container with CSS to follow the layout.
+8. Sizes are in pixels. To follow the layout, set `responsive: true` and give the container a CSS height.
 
 ## Install
 
-```bash
-npm install cybercore-charts
-```
-
-Entry points:
+`npm install cybercore-charts` (or `bun add`, `pnpm add`, `yarn add`).
 
 | Import | Contents |
 |---|---|
 | `cybercore-charts` | `createChart`, the chart classes, types, helpers (ESM and CommonJS) |
+| `cybercore-charts/element` | `defineCyberChart()` for the `<cyber-chart>` tag; `cybercore-charts/element/auto` registers it on import, `cybercore-charts/element/jsx` holds its React types |
 | `cybercore-charts/react` | React components and hooks (React 18 or later, optional peer) |
 | `cybercore-charts/ember` | the `cyberChart` modifier (Ember 5 or later with `ember-modifier` 4 or later, optional peers) |
 | `cybercore-charts/styles` | the optional stylesheet, as SCSS source |
@@ -55,40 +52,62 @@ const chart = createChart('line', '#traffic', {
   showArea: true,
   responsive: true,
 });
-
-chart.update([
-  { x: 'Mon', y: 14 },
-  { x: 'Tue', y: 26 },
-  { x: 'Wed', y: 31 },
-]);
 chart.setOptions({ theme: 'magenta' });
-chart.destroy();
 ```
 
-`createChart(type, container, options)` returns the chart instance. The classes take the same arguments: `new LineChart(container, options)`.
+`createChart(type, container, options)` is the same as `new LineChart(container, options)`, but it brings every chart into the bundle. Import the class to ship only the charts you use.
 
-## Options shared by line, bar, donut and gauge (`BaseChartOptions`)
+## Chart types
+
+| Type | Class | React component | `data` | Default size |
+|---|---|---|---|---|
+| `'line'` | `LineChart` | `CyberLineChart` | `DataPoint[]` or `DataSeries[]` | 400 x 300 |
+| `'bar'` | `BarChart` | `CyberBarChart` | `DataPoint[]` or `DataSeries[]` | 400 x 300 |
+| `'donut'` | `DonutChart` | `CyberDonutChart` | `DonutSegment[]` | 300 x 300 |
+| `'gauge'` | `GaugeChart` | `CyberGaugeChart` | `value`, a number | 300 x 300 |
+| `'sparkline'` | `Sparkline` | `CyberSparkline` | `number[]` | 120 x 32 |
+| `'radar'` | `RadarChart` | `CyberRadarChart` | `DataPoint[]` or `DataSeries[]` | 400 x 360 |
+| `'scatter'` | `ScatterChart` | `CyberScatterChart` | `ScatterPoint[]` or `ScatterSeries[]` | 400 x 300 |
+| `'heatmap'` | `HeatmapChart` | `CyberHeatmapChart` | `HeatmapCell[]` or `HeatmapDay[]` | 400 x 300 |
+| `'candlestick'` | `CandlestickChart` | `CyberCandlestickChart` | `CandlestickPoint[]` | 400 x 300 |
+| `'treemap'` | `TreemapChart` | `CyberTreemapChart` | `TreemapItem[]` and `TreemapGroup[]` | 400 x 300 |
+
+The options type is named after the class: `LineChartOptions`, `SparklineOptions`. Data, option and event types are all exported from `cybercore-charts`.
+
+Shared shapes:
+
+- `DataPoint`: `{ x, y, label?, color?, meta? }`. `x` is a number, a string or a `Date`; dates get a time scale. `color` colours that one mark.
+- `DataSeries`: `{ id, name, data, theme?, color?, visible? }`.
+- `AxisConfig`: `show`, `showGrid`, `showLabels`, `min`, `max`, `ticks`, `formatLabel(value)`, `label`. Without `min` and `max` the axis follows the data. The scatter chart draws `label` as an axis title; on other charts it only names a column of the hidden data table.
+- `LegendConfig`: `show`, `position` (`'top'`, `'bottom'`, `'left'`, `'right'`), `align` (`'start'`, `'center'`, `'end'`). With several series (or donut segments, or a colour scale) it is shown by default. Names wrap; a series legend at the `'left'` or `'right'` moves to the top on charts narrower than 420 pixels.
+
+A `NaN`, `null` or infinite value is a missing one: a line and a radar outline break there (`connectNulls: true` bridges it), other charts skip it.
+
+## Shared options (`BaseChartOptions`, every chart but the sparkline)
 
 | Option | Type | Default | Meaning |
 |---|---|---|---|
-| `width` | number | 400 (donut, gauge: 300) | pixels |
-| `height` | number | 300 | pixels |
-| `padding` | `{ top, right, bottom, left }`, each optional | 20, 20, 40, 50 | space around the plot |
+| `width`, `height` | number | see Chart types | pixels |
+| `responsive` | boolean | false | follow the container's size |
+| `padding` | `{ top, right, bottom, left }`, each optional | per chart | space around the plot |
 | `theme` | `ChartTheme` | `'accent'` | chart colour |
 | `animate` | boolean | true | entry animation; always off under reduced motion |
-| `animation` | `AnimationConfig` | | `enabled`, `duration` (ms), `easing`, `delay`, `stagger` |
-| `tooltip` | `TooltipConfig` | enabled | `enabled`, `formatter(point, series)` returning text, `followCursor` |
-| `glow` | boolean or `GlowConfig` | true | neon glow filter; `GlowConfig` has `enabled`, `intensity`, `blur`, `useThemeColor` |
+| `animation` | `AnimationConfig` | | `enabled`, `duration` and `delay` and `stagger` in ms, `easing` |
+| `tooltip` | `TooltipConfig` | enabled | `enabled`, `formatter(point, series)` returning text (not on the donut; the gauge has no tooltip) |
+| `glow` | boolean or `GlowConfig` | true | neon glow; `GlowConfig` has `enabled`, `intensity`, `blur` |
 | `scanlines` | boolean | false | decorative scanline overlay |
 | `classPrefix` | string | `'cyber-chart'` | BEM block of the generated classes |
-| `responsive` | boolean | false | follow the container's size |
 | `ariaLabel` | string | chart name | accessible name (the SVG `<title>`) |
 | `description` | string | generated | accessible description (the SVG `<desc>`) |
 | `dataTable` | boolean | true (gauge: false) | visually hidden data table for screen readers |
 | `keyboard` | boolean | true (gauge: false) | data marks reachable with the keyboard |
 | `locale` | string | runtime locale | BCP 47 locale for numbers and dates |
 
-Easing names: `'linear'`, `'easeIn'`, `'easeOut'`, `'easeInOut'`, `'easeInCubic'`, `'easeOutCubic'`, `'easeInOutCubic'`.
+The tooltip `formatter` gets a `DataPoint` on every chart: `y` is the value on a heatmap, the close on a candlestick (the session is in `meta`), the tile's value on a treemap.
+
+Easings: `'linear'`, `'easeIn'`, `'easeOut'`, `'easeInOut'`, `'easeInCubic'`, `'easeOutCubic'` (default), `'easeInOutCubic'`.
+
+Accepted by the types but without effect: `tooltip.followCursor`, `glow.useThemeColor`, `valuePosition` (bar), `labelPosition` (donut), `label` on a gauge threshold. Do not use them.
 
 ## Line chart
 
@@ -97,63 +116,33 @@ import { LineChart } from 'cybercore-charts';
 import type { DataSeries } from 'cybercore-charts';
 
 const series: DataSeries[] = [
-  {
-    id: 'down',
-    name: 'Download',
-    data: [
-      { x: 'Jan', y: 100 },
-      { x: 'Feb', y: 150 },
-    ],
-  },
-  {
-    id: 'up',
-    name: 'Upload',
-    theme: 'magenta',
-    data: [
-      { x: 'Jan', y: 80 },
-      { x: 'Feb', y: 120 },
-    ],
-  },
+  { id: 'down', name: 'Download', data: [{ x: 'Jan', y: 100 }, { x: 'Feb', y: 150 }] },
+  { id: 'up', name: 'Upload', theme: 'magenta', data: [{ x: 'Jan', y: 80 }, { x: 'Feb', y: 120 }] },
 ];
 
 const line = new LineChart('#traffic', {
   data: series,
   ariaLabel: 'Traffic by month',
   interpolation: 'smooth',
-  showArea: true,
-  areaOpacity: 0.2,
-  showPoints: true,
-  pointRadius: 4,
-  lineWidth: 2,
-  connectNulls: false,
-  maxPoints: 1000,
-  xAxis: { show: true, showGrid: true, showLabels: true, ticks: 5, label: 'Month' },
   yAxis: { min: 0, formatLabel: (value) => `${value} GB` },
-  legend: { show: true },
   tooltip: { formatter: (point, s) => `${s ? s.name : 'Value'}: ${point.y} GB` },
 });
 ```
 
 | Option | Type | Default |
 |---|---|---|
-| `data` | `DataPoint[]` or `DataSeries[]` | required |
-| `showArea` | boolean | false |
-| `areaOpacity` | number, 0 to 1 | 0.2 |
-| `showPoints` | boolean | true |
-| `pointRadius` | number | 4 |
+| `showArea`, `areaOpacity` | boolean, 0 to 1 | false, 0.2 |
+| `showPoints`, `pointRadius` | boolean, number | true, 4 |
 | `lineWidth` | number | 2 |
 | `interpolation` | `'linear'`, `'smooth'`, `'step'`, `'stepBefore'`, `'stepAfter'` | `'linear'` |
 | `xAxis`, `yAxis` | `AxisConfig` | shown, 5 ticks |
-| `legend` | `LegendConfig` | shown for several series |
+| `legend` | `LegendConfig` | top, end |
 | `connectNulls` | boolean | false |
-| `maxPoints` | number | 1000 |
-| `simplifyTolerance` | number | 1 |
+| `maxPoints`, `simplifyTolerance` | number | 1000, 1 |
+| `annotations`, `syncGroup` | see Annotations, Linked charts | none |
 
-- `DataPoint` is `{ x, y, label?, color?, meta? }`; `x` is a number, a string or a `Date`. Dates get a time scale.
-- `DataSeries` is `{ id, name, data, theme?, color?, visible? }`.
-- `AxisConfig`: `show`, `showGrid`, `showLabels`, `min`, `max`, `ticks`, `formatLabel`, `label`. Without `min` and `max` the axis follows the data with rounded ticks.
-- A `y` that is `NaN` or infinite leaves a gap in the line; `connectNulls: true` bridges it.
-- Series longer than `maxPoints` are simplified before drawing; `0` turns that off.
+- `showPoints: false` also removes tooltips, events and keyboard access: they belong to the points.
+- A series longer than `maxPoints` is simplified before drawing; 0 turns that off.
 
 ## Bar chart
 
@@ -161,33 +150,23 @@ const line = new LineChart('#traffic', {
 import { BarChart } from 'cybercore-charts';
 
 const bar = new BarChart('#latency', {
-  data: [
-    { x: 'api', y: 45 },
-    { x: 'db', y: 72 },
-    { x: 'cache', y: 8 },
-  ],
+  data: [{ x: 'api', y: 45 }, { x: 'db', y: 72, color: '#ffb000' }, { x: 'cache', y: 8 }],
   ariaLabel: 'Latency by service, in milliseconds',
   orientation: 'horizontal',
-  groupMode: 'grouped',
-  borderRadius: 2,
-  barGap: 0.1,
-  groupGap: 0.2,
   showValues: true,
-  valuePosition: 'outside',
 });
 ```
 
 | Option | Type | Default |
 |---|---|---|
-| `data` | `DataPoint[]` or `DataSeries[]` | required |
 | `orientation` | `'vertical'`, `'horizontal'` | `'vertical'` |
 | `groupMode` | `'grouped'`, `'stacked'` | `'grouped'` |
 | `borderRadius` | number | 2 |
-| `barGap` | number, 0 to 1 | 0.1 |
-| `groupGap` | number, 0 to 1 | 0.2 |
+| `barGap`, `groupGap` | 0 to 1 | 0.1, 0.2 |
 | `showValues` | boolean | false |
-| `valuePosition` | `'inside'`, `'outside'`, `'center'` | `'outside'` |
-| `xAxis`, `yAxis`, `legend` | as for the line chart | |
+| `xAxis`, `yAxis`, `legend`, `annotations`, `syncGroup` | as for the line chart | |
+
+On horizontal bars `xAxis` is the value axis and `yAxis` the categories.
 
 ## Donut and pie chart
 
@@ -201,30 +180,25 @@ const donut = new DonutChart('#storage', {
     { label: 'Backups', value: 40, color: '#ffb000' },
   ],
   ariaLabel: 'Storage by kind',
-  innerRadius: 0.6,
-  segmentGap: 2,
-  showLabels: true,
-  showPercentages: true,
   centerText: '100 GB',
   centerSubtext: 'used',
-  sortSegments: 'desc',
+  showLabels: false,
+  legend: { position: 'bottom' },
 });
-
 donut.getTotal();
 ```
 
 | Option | Type | Default |
 |---|---|---|
 | `data` | `DonutSegment[]`: `{ label, value, color?, theme?, meta? }` | required |
-| `innerRadius` | number, 0 (pie) to below 1 | 0.6 |
-| `segmentGap` | degrees | 2 |
-| `showLabels` | boolean | true |
-| `labelPosition` | `'inside'`, `'outside'` | `'outside'` |
-| `showPercentages` | boolean | true |
+| `innerRadius` | 0 (pie) to below 1 | 0.6 |
+| `segmentGap`, `startAngle` | degrees | 2, -90 |
+| `showLabels`, `showPercentages` | boolean | true, true |
 | `centerText`, `centerSubtext` | string | empty |
-| `startAngle` | degrees | -90 |
 | `sortSegments` | boolean, `'asc'`, `'desc'` | false |
-| `legend` | `LegendConfig` | shown |
+| `legend` | `LegendConfig` | right, center; a side legend is dropped below 240 pixels |
+
+At the default 300 pixels, labels and a side legend together leave no room for the ring. Turn one of them off, move the legend to the bottom as above, or make the chart 480 pixels wide.
 
 ## Gauge
 
@@ -233,13 +207,8 @@ import { GaugeChart } from 'cybercore-charts';
 
 const gauge = new GaugeChart('#load', {
   value: 72,
-  min: 0,
-  max: 100,
   label: 'CPU load',
   ariaLabel: 'CPU load',
-  thickness: 20,
-  showTicks: true,
-  tickCount: 10,
   thresholds: [
     { value: 60, theme: 'green' },
     { value: 85, theme: 'yellow' },
@@ -247,7 +216,6 @@ const gauge = new GaugeChart('#load', {
   ],
   formatValue: (value) => `${Math.round(value)}%`,
 });
-
 gauge.update(81);
 gauge.getValue();
 ```
@@ -258,48 +226,269 @@ gauge.getValue();
 | `min`, `max` | number | 0, 100 |
 | `startAngle`, `endAngle` | degrees | -135, 135 |
 | `thickness` | number | 20 |
-| `showValue` | boolean | true |
+| `showValue`, `showMinMax` | boolean | true, true |
 | `formatValue` | `(value) => string` | rounded number |
-| `showMinMax` | boolean | true |
 | `label` | string | empty |
-| `thresholds` | `GaugeThreshold[]`: `{ value, color?, theme?, label? }` | none |
+| `thresholds` | `GaugeThreshold[]`: `{ value, color?, theme? }` | none |
 | `showTicks`, `tickCount` | boolean, number | true, 10 |
 
-`update()` takes the new value. The gauge is exposed to assistive technology as a meter.
+A threshold's `value` is where its zone ends, included; the zone starts after the previous threshold, or at `min`. The arc takes the colour of the zone it stops in: above, 60 is green and 72 is yellow. The gauge is exposed to assistive technology as a meter.
 
 ## Sparkline
 
 ```ts
 import { Sparkline } from 'cybercore-charts';
 
-const spark = new Sparkline('#trend', {
-  data: [5, 10, 8, 15, 12, 18, 14],
-  ariaLabel: 'Sign-ups, last 7 days',
-  width: 120,
-  height: 32,
-  lineWidth: 1.5,
-  showArea: true,
-  showEndPoint: true,
-  showMinMax: false,
-  interpolation: 'smooth',
-});
-
+const spark = new Sparkline('#trend', { data: [5, 10, 8, 15, 12], ariaLabel: 'Sign-ups', showArea: true });
 spark.getStats();
 ```
 
 `SparklineOptions` is its own, smaller set: `data` (numbers, required), `width` (120), `height` (32), `theme`, `color`, `lineWidth` (1.5), `showArea` (false), `areaOpacity` (0.2), `showEndPoint` (true), `showMinMax` (false), `glow` (true), `interpolation` (`'linear'` or `'smooth'`), `animate` (true), `animationDuration` (500), `ariaLabel`, `description`, `locale`. `getStats()` returns `{ min, max, first, last, trend }`; `getData()` returns the numbers.
 
-## Instance methods
+## Radar chart
 
-Every chart has these:
+`x` names the axis, `y` is the value on it.
+
+```ts
+import { RadarChart } from 'cybercore-charts';
+
+const drone = new RadarChart('#drone', {
+  axes: [{ name: 'Speed', max: 320 }, { name: 'Range', max: 900 }, { name: 'Payload', max: 40 }],
+  data: [{ x: 'Speed', y: 280 }, { x: 'Range', y: 420 }, { x: 'Payload', y: 12 }],
+  ariaLabel: 'Drone profile',
+});
+```
+
+| Option | Type | Default |
+|---|---|---|
+| `axes` | names, or `RadarAxis`: `{ name, min?, max? }` for an axis with its own scale | the `x` values in order of appearance |
+| `min`, `max` | number, scale of the axes without their own | 0 (lower for negative data), follows the data |
+| `levels` | number of rings; without `max` a target | 5 |
+| `gridShape` | `'polygon'`, `'circle'` | `'polygon'` |
+| `showArea`, `areaOpacity` | boolean, 0 to 1 | true, 0.18 |
+| `showPoints`, `pointRadius`, `lineWidth` | boolean, number, number | true, 4, 2 |
+| `showLabels`, `showLevelLabels` | boolean, axis names and ring values | true, true |
+| `startAngle` | degrees clockwise from twelve o'clock | 0 |
+| `connectNulls` | boolean | false |
+| `formatValue` | `(value) => string` | localised number |
+| `legend` | `LegendConfig` | bottom, center |
+
+With `axes` given, a point whose `x` names no axis is skipped with a warning.
+
+## Scatter and bubble chart
+
+```ts
+import { ScatterChart } from 'cybercore-charts';
+import type { ScatterSeries } from 'cybercore-charts';
+
+const regions: ScatterSeries[] = [
+  { id: 'north', name: 'North', data: [{ x: 12, y: 3200, size: 40, label: 'Oslo' }] },
+  { id: 'pacific', name: 'Pacific', marker: 'star', data: [{ x: 55, y: 6900, size: 420, label: 'Tokyo' }] },
+];
+const scatter = new ScatterChart('#regions', {
+  data: regions,
+  ariaLabel: 'Revenue by number of nodes',
+  xAxis: { label: 'Nodes' },
+  yAxis: { label: 'Revenue' },
+  sizeLabel: 'Racks',
+});
+```
+
+| Option | Type | Default |
+|---|---|---|
+| `data` | `ScatterPoint[]`: a `DataPoint` with `size?` whose `x` is a number or a `Date`; or `ScatterSeries[]`: a `DataSeries` with `marker?` | required |
+| `pointRadius` | radius of a point without a `size` | 5 |
+| `maxRadius` | radius of the largest `size`, less on small charts; the others scale by area | 22 |
+| `sizeLabel` | name of the `size` quantity in tooltips and the table | `'Size'` |
+| `showTrendLine` | boolean, a least-squares line per series | false |
+| `crosshair` | boolean, projects the active point onto both axes | true |
+| `maxPoints` | interactive points at most; the rest is still drawn. 0 for no limit | 1000 |
+| `xAxis`, `yAxis`, `legend` | `AxisConfig`, `LegendConfig` | shown; top, end |
+
+Markers: `'circle'`, `'diamond'`, `'triangle'`, `'square'`, `'cross'`, `'triangle-down'`, `'star'`; by default each series gets the next one. With dates, `min`, `max` and `formatLabel` of the x axis use epoch milliseconds.
+
+## Heatmap and calendar
+
+```ts
+import { HeatmapChart } from 'cybercore-charts';
+
+const load = new HeatmapChart('#load', {
+  data: [
+    { x: 'Mon', y: 'api', value: 42 },
+    { x: 'Tue', y: 'api', value: 0 },
+    { x: 'Mon', y: 'db', value: null },
+    { x: 'Tue', y: 'db', value: 87 },
+  ],
+  ariaLabel: 'Load by service and day, in percent',
+  showValues: true,
+});
+
+const commits = new HeatmapChart('#commits', {
+  data: [{ date: new Date(2026, 0, 1), value: 3 }, { date: new Date(2026, 0, 2), value: 0 }],
+  ariaLabel: 'Commits per day in 2026',
+  from: new Date(2026, 0, 1),
+  to: new Date(2026, 11, 31),
+  theme: 'green',
+});
+```
+
+| Option | Type | Default |
+|---|---|---|
+| `data` | `HeatmapCell[]`: `{ x, y, value, label?, meta? }`, or `HeatmapDay[]`: `{ date, value, label?, meta? }` | required |
+| `layout` | `'matrix'`, `'calendar'` | `'calendar'` when the data has a `date` |
+| `scale` | `'sequential'`, `'diverging'` | `'sequential'` |
+| `min`, `max` | number | the range of the data; a calendar starts at 0 |
+| `midpoint`, `negativeTheme` | number and `ChartTheme` of a diverging scale | 0, `'magenta'` (`'cyan'` when `theme` is `'magenta'`) |
+| `levels` | number of colour steps, 0 for continuous | 0, calendar 5 |
+| `showValues` | boolean, drawn where they fit the cells | false |
+| `formatValue` | `(value) => string` | localised number |
+| `cellGap`, `cellRadius` | pixels | 2, 2 |
+| `weekStart` | 0 Sunday, 1 Monday, 6 Saturday | 0 |
+| `from`, `to` | `Date`, range of a calendar | first and last day of the data |
+| `xAxis`, `yAxis` | `show`, `showLabels`, `formatLabel`, `label` | shown |
+| `legend` | `show`, `position` `'top'` or `'bottom'`, `align` | top, end |
+
+- `value: null` is a missing cell: hatched and named "No data", never the colour of a zero.
+- Days are read in local time: write `new Date(2026, 0, 31)`, not an ISO string.
+- Rows and columns keep the order of the data; numbers and dates are sorted. A later entry for the same cell replaces the earlier one.
+
+## Candlestick chart
+
+```ts
+import { CandlestickChart } from 'cybercore-charts';
+
+const price = new CandlestickChart('#price', {
+  data: [
+    { x: new Date(2026, 7, 3), open: 184, high: 188.2, low: 182.9, close: 187.4, volume: 1_840_000 },
+    { x: new Date(2026, 7, 4), open: 187.1, high: 187.9, low: 181.5, close: 182.3, volume: 2_210_000 },
+  ],
+  ariaLabel: 'NEURO/USD, daily',
+  formatValue: (value) => `$${value.toFixed(2)}`,
+});
+```
+
+| Option | Type | Default |
+|---|---|---|
+| `data` | `CandlestickPoint[]`: `{ x, open, high, low, close, volume?, label?, meta? }` | required |
+| `upTheme`, `downTheme` | `ChartTheme`; rising candles are hollow, falling ones solid | `'green'`, `'magenta'` |
+| `showVolume` | boolean, bars when the data has volumes | true |
+| `showGaps` | boolean, an empty slot per missing session | true |
+| `crosshair` | boolean, marks the active close on the price axis | true |
+| `maxPoints` | candles at most, 0 for every session | one per 4 pixels |
+| `formatValue` | `(value) => string` for prices | localised number |
+| `xAxis`, `yAxis` | `AxisConfig` | shown |
+| `legend` | `show` only; it stays at the top right | shown |
+
+- A session is missing when a weekday (daily data) or an interval inside a trading day has no entry, or when one of its prices is not finite. Weekends count only when the data trades on them.
+- Beyond `maxPoints`, neighbouring sessions merge into one candle: first open, last close, highest high, lowest low, summed volume. The data table keeps every session.
+
+## Treemap
+
+```ts
+import { TreemapChart } from 'cybercore-charts';
+
+const spend = new TreemapChart('#spend', {
+  data: [
+    { label: 'Compute', children: [{ label: 'api', value: 4200 }, { label: 'workers', value: 3100 }] },
+    { label: 'Storage', theme: 'green', children: [{ label: 'postgres', value: 2300 }] },
+    { label: 'Support', value: 600 },
+  ],
+  ariaLabel: 'Cloud spend by service',
+});
+spend.getTotal();
+```
+
+| Option | Type | Default |
+|---|---|---|
+| `data` | `TreemapItem`: `{ label, value, color?, theme?, meta? }`, `TreemapGroup`: `{ label, children, color?, theme? }`, or both | required |
+| `tileGap` | pixels | 3 |
+| `showLabels`, `showValues` | boolean, written where they fit | true, true |
+| `formatValue` | `(value) => string` | localised number |
+
+One level of groups. Zero, negative and non-finite values have no tile.
+
+## Annotations (line and bar)
+
+```ts
+import { LineChart } from 'cybercore-charts';
+import type { ChartAnnotation } from 'cybercore-charts';
+
+const annotations: ChartAnnotation[] = [
+  { type: 'line', y: 200, label: 'Limit', theme: 'magenta' },
+  { type: 'band', y: [80, 130], label: 'Target range', theme: 'green' },
+  { type: 'line', x: 'Tue', label: 'Deploy 1.4' },
+  { type: 'point', x: 'Tue', y: 180, label: 'Peak', color: '#ff8800' },
+];
+const latency = new LineChart('#latency', {
+  data: [{ x: 'Mon', y: 120 }, { x: 'Tue', y: 180 }, { x: 'Wed', y: 95 }],
+  annotations,
+});
+```
+
+- `'line'`: a threshold at `y`, or an event at `x`. `'band'`: a range `[from, to]` on `y`, on `x`, or on both. `'point'`: one spot.
+- `y` is always the value and `x` the category or date, on horizontal bars too. An `x` the chart does not have draws nothing.
+- The value axis grows to show an annotated `y`, unless its `min` or `max` is set.
+- Colour: `color`, else `theme` (default `'yellow'`). Every annotation is part of the chart's accessible description.
+
+## Streaming (line and sparkline)
+
+```ts
+import { LineChart, Sparkline } from 'cybercore-charts';
+
+const live = new LineChart('#live', { data: [] });
+const spark = new Sparkline('#spark', { data: [] });
+
+const feed = new EventSource('/metrics');
+feed.addEventListener('message', (event) => {
+  const { time, load } = JSON.parse(event.data) as { time: number; load: number };
+  live.append({ x: time, y: load }, { window: 300, series: 'load' });
+  spark.append(load, { window: 60 });
+});
+```
+
+- `append(points, options)` takes one point or an array, does not replay the entry animation, and draws all calls between two frames once.
+- `window` keeps the latest n points; without it the data grows for as long as the feed runs. `series` (line chart) is the id to extend, by default the first series; an unknown id starts a new one.
+- The arrays you pass in are never changed. `update()` and `setOptions({ data })` replace what was appended.
+
+## Linked charts (line and bar)
+
+```ts
+import { BarChart, LineChart } from 'cybercore-charts';
+
+const cpu = new LineChart('#cpu', { data: [{ x: '10:00', y: 40 }], syncGroup: 'ops' });
+const errors = new BarChart('#errors', { data: [{ x: '10:00', y: 3 }], syncGroup: 'ops' });
+```
+
+Hovering or focusing one chart shows the same `x` and its values on every chart with the same `syncGroup`. Values match by equality: use the same strings, numbers or dates. Only the chart under the pointer emits events.
+
+## Export
+
+```ts
+import { createChart, downloadChart, toPNG } from 'cybercore-charts';
+
+const chart = createChart('bar', '#sales', { data: [{ x: 'Q1', y: 40 }] });
+
+const markup: string = chart.toSVG();
+const png: Blob = await toPNG(chart, { scale: 3, background: 'var(--color-bg-elevated)' });
+await downloadChart(chart, 'sales.png');
+await downloadChart(chart, 'sales', 'svg');
+```
+
+- `toPNG` and `downloadChart` are functions, not chart methods. The chart is an instance or the ref of a React component.
+- The file looks like the page: tokens, theme and stylesheet rules are written into it, and animations are at their end.
+- `scale` is pixels per chart pixel, default 2 (PNG only). `background` is any CSS colour or `'transparent'`; by default it is what the page shows behind the chart. `toSVG()` adds no background.
+- Nothing is requested from the network. A PNG cannot use web fonts: text falls back to an installed font of the same stack.
+
+## Instance methods
 
 | Method | Does |
 |---|---|
 | `update(data)` | draws new data (the gauge takes a number) |
+| `append(points, options)` | adds to the end: line chart and sparkline |
 | `setOptions(options)` | changes options in place |
 | `resize(width, height)` | sets a new size; both arguments optional |
 | `getSVG()` | the `SVGSVGElement` |
-| `toSVG()` | the chart as an SVG string |
+| `toSVG()` | the chart as a standalone SVG string, see Export |
 | `on(event, handler)` | subscribes |
 | `off(event, handler)` | unsubscribes; without a handler, every handler of that event |
 | `destroy()` | removes the chart and everything it created |
@@ -311,36 +500,34 @@ import { createChart } from 'cybercore-charts';
 import type { ChartEvent, DataPoint, DataSeries } from 'cybercore-charts';
 
 const chart = createChart('bar', '#latency', { data: [{ x: 'api', y: 45 }] });
-
 chart.on('barClick', (event: ChartEvent<{ point: DataPoint; series: DataSeries }>) => {
   console.log(event.data.point.x, event.data.point.y, event.data.series.name);
 });
 ```
 
-| Event | Emitted by | `event.data` |
+| Event | Charts | `event.data` |
 |---|---|---|
-| `pointHover`, `pointClick` | line | `{ point, series }` |
+| `pointHover`, `pointClick` | line, radar, scatter | `{ point, series }` |
+| `pointHover`, `pointClick` | heatmap | the `HeatmapCell` or `HeatmapDay` |
 | `barHover`, `barClick` | bar | `{ point, series }` |
-| `segmentHover`, `segmentClick` | donut | the `DonutSegment` |
-| `resize` | every chart | the new size |
+| `barHover`, `barClick` | candlestick | `{ point, sessions }`: the candle, and the sessions merged into it |
+| `segmentHover`, `segmentClick` | donut, treemap | the `DonutSegment` or `TreemapItem` |
+| `resize` | every chart | `{ width, height }` |
 
-`legendClick` is in the `ChartEventType` union and is not emitted by any chart yet. A click event also fires for Enter and Space on a focused mark; `event.originalEvent` is then undefined.
+- React and Ember name them `onPointClick`, `onBarHover`, `onResize`; the custom element dispatches `cyber-point-click`, `cyber-bar-hover`, `cyber-resize`.
+- Enter and Space on a focused mark fire the click event, with `event.originalEvent` undefined.
+- `legendClick` is in the types and is not emitted by any chart.
 
 ## React
 
 ```tsx
 import { useRef } from 'react';
-import { CyberGaugeChart, CyberLineChart } from 'cybercore-charts/react';
+import { downloadChart } from 'cybercore-charts';
+import { CyberLineChart } from 'cybercore-charts/react';
 import type { CyberLineChartRef } from 'cybercore-charts/react';
 
-const points = [
-  { x: 'Mon', y: 12 },
-  { x: 'Tue', y: 30 },
-];
-
-export function Dashboard() {
+export function Requests({ points }: { points: { x: string; y: number }[] }) {
   const line = useRef<CyberLineChartRef>(null);
-
   return (
     <>
       <CyberLineChart
@@ -352,20 +539,18 @@ export function Dashboard() {
         style={{ height: 280 }}
         onPointClick={(event) => console.log(event.data)}
       />
-      <CyberGaugeChart value={72} label="CPU load" ariaLabel="CPU load" />
-      <button type="button" onClick={() => console.log(line.current?.toSVG())}>
-        Export SVG
+      <button type="button" onClick={() => line.current && downloadChart(line.current, 'requests.png')}>
+        Save
       </button>
     </>
   );
 }
 ```
 
-- Components: `CyberLineChart`, `CyberBarChart`, `CyberDonutChart`, `CyberGaugeChart`, `CyberSparkline`. Every option of the matching chart is a prop; any other prop (a class name, a style, an id, data attributes) goes to the container `<div>`.
-- Event props: `onPointHover`, `onPointClick` (line); `onBarHover`, `onBarClick` (bar); `onSegmentHover`, `onSegmentClick` (donut); `onResize`.
-- The ref (`ChartHandle`) has `update`, `setOptions`, `resize`, `getSVG`, `toSVG` and `getChart`.
+- Every option of the chart is a prop; any other prop (a class name, a style, an id) goes to the container `<div>`.
+- The ref (`ChartHandle`) has `update`, `setOptions`, `resize`, `getSVG`, `toSVG` and `getChart`, which returns the chart instance for everything else: `line.current?.getChart()?.append(point)`.
 - The chart is created after mount, updated in place when props change, destroyed on unmount. Server rendering emits the empty container.
-- Hooks for custom wrappers: `useChart`, `useChartInstance`.
+- Hooks for custom wrappers: `useChart(ChartClass, options)` returns the container ref; `useChartInstance`.
 
 ## Ember
 
@@ -377,7 +562,7 @@ import { cyberChart } from 'cybercore-charts/ember';
 </template>
 ```
 
-Classic templates: re-export the modifier once as `app/modifiers/cyber-chart.js`, then use it by its dashed name.
+Classic templates: re-export the modifier once as `app/modifiers/cyber-chart.js`, then use the dashed name.
 
 ```js
 export { default } from 'cybercore-charts/ember';
@@ -387,36 +572,62 @@ export { default } from 'cybercore-charts/ember';
 <div {{cyber-chart "gauge" value=this.load max=100 label="Load" onCreated=this.keepChart}}></div>
 ```
 
-The first argument is the chart type; every named argument is an option of that chart, an event handler (`onPointClick`, `onBarClick`, `onSegmentClick`, `onResize` and the hover ones) or a lifecycle callback (`onCreated`, `onWillDestroy`, each called with the chart instance).
+The first argument is the chart type. Every named argument is an option of that chart, an event handler, or `onCreated` or `onWillDestroy`, each called with the chart instance.
+
+## Custom element (plain HTML, Vue, Svelte, Angular, Astro)
+
+```html
+<script type="module" src="https://cdn.jsdelivr.net/npm/cybercore-charts@0.3.0/dist/element/auto.js"></script>
+<cyber-chart
+  type="line"
+  data='[{"x":"Jan","y":4},{"x":"Feb","y":9}]'
+  options='{"showArea":true,"ariaLabel":"Signups by month"}'
+></cyber-chart>
+```
+
+With a bundler, register the tag once in the browser entry, before the app mounts:
+
+```ts
+import { defineCyberChart } from 'cybercore-charts/element';
+import type { CyberChartElement } from 'cybercore-charts/element';
+
+defineCyberChart();
+
+const element = document.createElement('cyber-chart') as CyberChartElement<'line'>;
+element.type = 'line';
+element.data = [{ x: 'Jan', y: 4 }];
+element.options = { theme: 'green' };
+element.addEventListener('cyber-point-click', (event) => console.log(event.detail.data));
+document.body.append(element);
+element.chart?.append({ x: 'Feb', y: 9 });
+```
+
+- `type`: a chart type, default `'line'`. `data`: the chart's data, or the number of a gauge. `options`: every other option.
+- Attributes hold JSON, properties hold objects. In a framework bind the properties: `:data="rows"` (Vue), `[data]="rows"` (Angular), `data={rows}` (Svelte, React 19). Assign a new array to update the chart; changing the old one in place does nothing.
+- `element.chart` is the chart instance while the element is on the page. Events bubble; `event.detail` is the chart event.
+- Broken JSON or an unknown type logs an error; it never throws.
+- React 19 types for the tag: `import type {} from 'cybercore-charts/element/jsx'`. React 18 turns objects into text: use the components there.
 
 ## Script tag (no build step)
 
 ```html
-<div id="chart" style="height: 280px"></div>
+<div id="chart"></div>
 <script src="https://cdn.jsdelivr.net/npm/cybercore-charts@0.3.0/dist/cybercore-charts.umd.min.js"></script>
 <script>
-  const chart = CyberCharts.createChart('donut', '#chart', {
-    data: [
-      { label: 'Logs', value: 35 },
-      { label: 'Media', value: 65 },
-    ],
-    ariaLabel: 'Storage by kind',
-  });
-  console.log(CyberCharts.VERSION, CyberCharts.colors.themeColor('magenta'));
+  CyberCharts.createChart('gauge', '#chart', { value: 72, label: 'CPU load', ariaLabel: 'CPU load' });
 </script>
 ```
 
-The global has `createChart`, `LineChart`, `BarChart`, `DonutChart`, `GaugeChart`, `Sparkline`, `colors` (the palette and colour helpers), `utils` (math helpers and `formatNumber`) and `VERSION`.
+The global has `createChart`, the ten chart classes, `toPNG`, `downloadChart`, `colors` (the palette and colour helpers), `utils` (math helpers and `formatNumber`) and `VERSION`.
 
 ## Theming
 
-Colours are CSS custom properties with built-in fallbacks, so a chart follows [cybercore-css](https://github.com/sebyx07/cybercore-css) when that stylesheet is on the page and renders the same neon palette when it is not. Overrides apply live, on `:root` or on any ancestor of the chart:
+Colours are CSS custom properties with built-in fallbacks: a chart follows cybercore-css when that stylesheet is on the page and renders the same neon palette when it is not. Overrides apply live, on `:root` or on any ancestor of the chart:
 
 ```css
 .sidebar {
   --color-accent: #ffb000;
   --cyber-magenta-500: #ff3d8b;
-  --color-text-secondary: #d0d4dc;
   --font-mono: 'JetBrains Mono', monospace;
 }
 ```
@@ -433,53 +644,20 @@ Colours are CSS custom properties with built-in fallbacks, so a chart follows [c
 | `--focus-ring-color` | keyboard focus ring |
 | `--font-mono` | chart typeface |
 
-With cybercore-css, `data-theme="magenta"` on an ancestor retints every `'accent'` chart inside it. Per chart: `theme`, or `color` on a series, a point, a segment or a threshold.
-
-Helpers: `themeColor(theme, shade)` and `seriesColor(index)` return the `var(--token, fallback)` strings the charts use; `SERIES_PALETTE` is the series order; `uiColors` holds the non-data colours; `cyberColors` is the fallback palette.
-
-The stylesheet is optional polish (hover states, tooltip and legend styling):
-
-```scss
-@use 'cybercore-charts/styles';
-```
+- With cybercore-css, `data-theme="magenta"` on an ancestor retints every `'accent'` chart inside it. Per chart: `theme`, or `color` on a series, a point, a segment, a tile or a threshold.
+- Helpers: `themeColor(theme, shade)` and `seriesColor(index)` return the `var(--token, fallback)` strings the charts use; `SERIES_PALETTE` is the series order; `uiColors` holds the non-data colours; `cyberColors` is the fallback palette.
+- The stylesheet is optional polish (hover states, tooltip and legend styling): `@use 'cybercore-charts/styles';` in Sass.
 
 ## Accessibility
 
-- The root SVG has a `<title>` (`ariaLabel`) and a `<desc>` (`description`, or a generated summary of the data).
-- A visually hidden table of the data follows the chart (`dataTable`, up to 500 rows).
-- Keyboard (`keyboard`): one tab stop per chart, arrow keys and Home/End move between marks, Enter or Space activates, Escape closes the tooltip. Each mark has a label.
-- Reduced motion: no animation when the system asks for it or an ancestor has `data-motion="reduce"`.
-- Higher contrast: when the system asks for it or an ancestor has `data-contrast="high"`.
-- Series colours are ordered to stay distinguishable with the common forms of colour blindness, and series are always named in the legend, the tooltip and the table.
+- The root SVG has a `<title>` (`ariaLabel`) and a `<desc>` (`description`, or a generated summary). A visually hidden table of the data follows it (`dataTable`, up to 500 rows).
+- Keyboard: one tab stop per chart, arrow keys and Home/End move between marks, Enter or Space activates, Escape closes the tooltip.
+- No animation when the system asks for reduced motion or an ancestor has `data-motion="reduce"`; higher contrast with the system setting or `data-contrast="high"`.
+- With forced colours (Windows contrast themes) charts draw in system colours, with or without the stylesheet; colours set through options stay as given.
+- Series are told apart by name in the legend, the tooltip and the table, and by marker shape on radar and scatter charts.
 
-## Server rendering
+## Custom charts and browser support
 
-Importing any entry point in Node is safe. Charts are created in the browser: in React the components handle it; elsewhere create the chart in your framework's mount hook. `chart.toSVG()` returns markup you can save or inline once the chart exists.
+Custom charts extend the exported `BaseChart`; `src/CLAUDE.md` in the repository describes the extension points.
 
-## TypeScript
-
-```ts
-import type {
-  BarChartOptions,
-  BaseChartOptions,
-  ChartEvent,
-  ChartEventHandler,
-  ChartEventType,
-  ChartInstance,
-  ChartTheme,
-  DataPoint,
-  DataSeries,
-  DonutChartOptions,
-  DonutSegment,
-  GaugeChartOptions,
-  GaugeThreshold,
-  LineChartOptions,
-  SparklineOptions,
-} from 'cybercore-charts';
-```
-
-Custom charts extend the exported `BaseChart`; the extension points are described in `src/CLAUDE.md` in the repository.
-
-## Browser support
-
-Current Chrome, Edge, Firefox and Safari. The ES module and CommonJS builds target ES2022, the UMD bundle ES2020; `responsive` needs `ResizeObserver`. Node 18 or later for importing on a server.
+Current Chrome, Edge, Firefox and Safari. The ES module and CommonJS builds target ES2022, the UMD bundle ES2020. Node 18 or later for importing on a server.

@@ -11,6 +11,7 @@ import { DonutChart } from '../src/charts/DonutChart';
 import { GaugeChart } from '../src/charts/GaugeChart';
 import { LineChart } from '../src/charts/LineChart';
 import { Sparkline } from '../src/charts/Sparkline';
+import { SERIES_PALETTE } from '../src/utils/theme';
 
 import { mount, press, resetDocument } from './helpers/dom';
 
@@ -143,6 +144,29 @@ describe('data table fallback', () => {
     chart.setOptions({ dataTable: false });
     expect(el.querySelector('table')).toBeNull();
   });
+
+  it('clips the table in a hidden box, so a wide or long one cannot scroll the page', () => {
+    const el = mount();
+    const chart = new BarChart(el, { ...quiet, data });
+    const box = () => el.querySelector<HTMLElement>('.cyber-chart__table')!.parentElement!;
+    // A table lays out at content size whatever its width and overflow say
+    expect(box()).not.toBe(el);
+    expect(box().tagName).toBe('DIV');
+    expect(box().style.position).toBe('absolute');
+    expect(box().style.overflow).toBe('hidden');
+    expect(box().style.width).toBe('1px');
+    expect(box().style.height).toBe('1px');
+    expect(box().closest('[aria-hidden], [hidden]')).toBeNull();
+
+    chart.update(data.slice(1));
+    chart.setOptions({ theme: 'green' });
+    expect([...el.children].map((child) => child.tagName.toLowerCase())).toEqual(['svg', 'div']);
+    chart.setOptions({ dataTable: false });
+    expect([...el.children].map((child) => child.tagName.toLowerCase())).toEqual(['svg']);
+    chart.setOptions({ dataTable: true });
+    chart.destroy();
+    expect(el.childNodes).toHaveLength(0);
+  });
 });
 
 describe('keyboard navigation', () => {
@@ -207,6 +231,42 @@ describe('reduced motion', () => {
     const el = mount();
     new BarChart(el, { data, animate: true });
     expect(el.querySelector<SVGElement>('.cyber-chart__bar')!.style.transition).toBe('');
+  });
+});
+
+describe('forced colours', () => {
+  // The paint of SVG shapes is not replaced by the browser, and no stylesheet may be loaded
+  it('draws with system colours', () => {
+    stubMatchMedia(['(forced-colors: active)']);
+    const el = mount();
+    new LineChart(el, { ...quiet, data, glow: true, scanlines: true });
+    const { style } = el.querySelector('svg')!;
+    for (const token of ['--color-text-secondary', '--color-text-muted', '--color-border-strong']) {
+      expect(style.getPropertyValue(token)).toBe('CanvasText');
+    }
+    expect(style.getPropertyValue('--focus-ring-color')).toBe('Highlight');
+    expect(style.getPropertyValue('--color-bg-primary')).toBe('Canvas');
+    expect(el.querySelector('[filter], pattern')).toBeNull();
+  });
+
+  it('gives neighbouring series, and the grid, different colours', () => {
+    stubMatchMedia(['(forced-colors: active)']);
+    const el = mount();
+    new LineChart(el, { ...quiet, data });
+    const { style } = el.querySelector('svg')!;
+    const colors = SERIES_PALETTE.map(({ token }) => style.getPropertyValue(token));
+    colors.forEach((color, i) => {
+      expect(color).not.toBe('');
+      expect(color).not.toBe(colors[(i + 1) % colors.length]);
+      expect(color).not.toBe(style.getPropertyValue('--color-border-default'));
+    });
+  });
+
+  it('leaves the tokens alone otherwise', () => {
+    stubMatchMedia(['(prefers-contrast: more)']);
+    const el = mount();
+    new LineChart(el, { ...quiet, data });
+    expect(el.querySelector('svg')!.getAttribute('style')).not.toMatch(/--[\w-]+:/);
   });
 });
 

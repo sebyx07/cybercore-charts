@@ -21,9 +21,16 @@ import { on } from '@ember/modifier';
 
 import { cyberChart } from 'cybercore-charts/ember';
 
-import type { ChartEvent, DataPoint, DonutSegment, GaugeThreshold } from 'cybercore-charts/ember';
-import type { GaugeChart } from 'cybercore-charts';
+import type {
+  ChartEvent,
+  DataPoint,
+  DonutSegment,
+  GaugeThreshold,
+  HeatmapCell,
+} from 'cybercore-charts/ember';
+import type { ChartAnnotation, GaugeChart } from 'cybercore-charts';
 
+// A zone ends at its value; the arc takes the colour of the zone it stops in.
 const ZONES: GaugeThreshold[] = [
   { value: 60, theme: 'green' },
   { value: 85, theme: 'yellow' },
@@ -36,6 +43,12 @@ const PROTOCOLS: DonutSegment[] = [
   { label: 'gRPC', value: 14 },
   { label: 'Other', value: 11 },
 ];
+
+const LIMIT: ChartAnnotation[] = [{ type: 'line', y: 45, label: 'Limit', theme: 'magenta' }];
+
+const LOAD: HeatmapCell[] = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri'].flatMap((y, day) =>
+  ['00h', '06h', '12h', '18h'].map((x, slot) => ({ x, y, value: 10 + slot * 20 + day * 4 }))
+);
 
 const percent = (value: number): string => `${Math.round(value)}%`;
 
@@ -80,6 +93,7 @@ export default class Dashboard extends Component {
           data=this.points
           interpolation="smooth"
           showArea=true
+          annotations=LIMIT
           responsive=true
           ariaLabel="Requests per day"
           onPointClick=this.select
@@ -101,6 +115,20 @@ export default class Dashboard extends Component {
           responsive=true
           ariaLabel="Core load"
           onCreated=this.keepGauge
+        }}
+      ></div>
+    </section>
+
+    <section aria-labelledby="hours-title">
+      <h2 id="hours-title">Load by weekday</h2>
+      <div
+        style="height: 220px"
+        {{cyberChart
+          "heatmap"
+          data=LOAD
+          formatValue=percent
+          responsive=true
+          ariaLabel="Load by weekday and hour"
         }}
       ></div>
     </section>

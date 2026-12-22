@@ -7,6 +7,7 @@ import { defineConfig } from 'vite';
 import { ROUTES } from './src/routes.ts';
 import { FONTS_HREF, SITE_NAME, SITE_URL } from './src/site.ts';
 import { cybercoreCss } from './vite/cybercore-css.ts';
+import { optionsReference } from './vite/options-reference.ts';
 import { staticPages } from './vite/static-pages.ts';
 
 const root = import.meta.dirname;
@@ -22,6 +23,7 @@ export default defineConfig({
   plugins: [
     react(),
     cybercoreCss(cybercoreCssPath),
+    optionsReference(resolve(root, '../src')),
     staticPages({
       siteName: SITE_NAME,
       siteUrl: SITE_URL,

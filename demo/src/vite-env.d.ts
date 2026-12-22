@@ -6,3 +6,8 @@ declare module 'virtual:cybercore-css' {
 }
 
 declare module 'cybercore-css';
+
+declare module 'virtual:options-reference' {
+  /** Options, types and defaults parsed from the library's sources. */
+  export const reference: import('./lib/reference-types').OptionsReference;
+}

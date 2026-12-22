@@ -6,7 +6,7 @@ import { forwardRef } from 'react';
 
 import { GaugeChart } from '../charts/GaugeChart';
 
-import { splitProps, useChartBinding, useChartHandle } from './useChart';
+import { named, splitProps, useChartBinding, useChartHandle } from './useChart';
 
 import type { ChartHandle } from './useChart';
 import type { ChartEventHandler, GaugeChartOptions } from '../types';
@@ -76,8 +76,8 @@ export type CyberGaugeChartRef = ChartHandle<GaugeChart, GaugeChartOptions, numb
  * <CyberGaugeChart value={72} max={100} label="CPU" formatValue={(v) => `${v}%`} />
  * ```
  */
-export const CyberGaugeChart = forwardRef<CyberGaugeChartRef, CyberGaugeChartProps>(
-  (props, ref) => {
+export const CyberGaugeChart = /* @__PURE__ */ named(
+  /* @__PURE__ */ forwardRef<CyberGaugeChartRef, CyberGaugeChartProps>((props, ref) => {
     const [options, rest] = splitProps<GaugeChartOptions, CyberGaugeChartProps>(props, OPTION_KEYS);
     const { onResize, className, ...attributes } = rest;
 
@@ -91,9 +91,8 @@ export const CyberGaugeChart = forwardRef<CyberGaugeChartRef, CyberGaugeChartPro
         {...attributes}
       />
     );
-  }
+  }),
+  'CyberGaugeChart'
 );
-
-CyberGaugeChart.displayName = 'CyberGaugeChart';
 
 export default CyberGaugeChart;

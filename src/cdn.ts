@@ -10,10 +10,15 @@
  */
 
 import { BarChart } from './charts/BarChart';
+import { CandlestickChart } from './charts/CandlestickChart';
 import { DonutChart } from './charts/DonutChart';
 import { GaugeChart } from './charts/GaugeChart';
+import { HeatmapChart } from './charts/HeatmapChart';
 import { LineChart } from './charts/LineChart';
+import { RadarChart } from './charts/RadarChart';
+import { ScatterChart } from './charts/ScatterChart';
 import { Sparkline } from './charts/Sparkline';
+import { TreemapChart } from './charts/TreemapChart';
 import {
   chartColors,
   createGradient,
@@ -35,6 +40,7 @@ import {
   rgbToHex,
   withOpacity,
 } from './utils/colors';
+import { downloadChart, toPNG } from './utils/export';
 import { formatNumber } from './utils/format';
 import { clamp, easings, getEasing, lerp, mean, median, round, scale, sum } from './utils/math';
 import { seriesColor, themeColor, uiColors } from './utils/theme';
@@ -49,12 +55,21 @@ const CyberCharts = {
   // Factory function (recommended API)
   createChart,
 
+  // Export to a file
+  toPNG,
+  downloadChart,
+
   // Chart classes (for advanced usage)
   LineChart,
   BarChart,
   GaugeChart,
   DonutChart,
   Sparkline,
+  HeatmapChart,
+  CandlestickChart,
+  TreemapChart,
+  RadarChart,
+  ScatterChart,
 
   // Color utilities
   colors: {
