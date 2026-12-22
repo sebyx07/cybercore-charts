@@ -341,7 +341,7 @@ export class ScatterChart extends BaseChart<
         const labels = tickLabels(values, width / Math.max(1, values.length) - 10, locale);
         ticks = values.map((value, i) => ({ value, text: labels[i] }));
       }
-      for (const tick of ticks) {
+      for (const tick of xAxis.show && xAxis.showLabels ? ticks : []) {
         const value = this.timeFormat ? new Date(tick.value) : tick.value;
         tick.text = xAxis.formatLabel?.(value) ?? tick.text;
       }
@@ -626,6 +626,7 @@ export class ScatterChart extends BaseChart<
 
     this.addItem({
       element,
+      x: plotted.xValue,
       label: name ? `${name}: ${values}` : values,
       enter: (event) => {
         this.moveCursor(plotted, color);

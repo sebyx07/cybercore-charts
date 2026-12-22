@@ -80,6 +80,9 @@ Upgrading from 0.3: see [docs/MIGRATION.md](docs/MIGRATION.md).
 
 ### Fixed
 
+- A click is reported for the mark that was clicked, also when a hover handler
+  redraws the chart.
+- Line and scatter charts do not call the formatter of an x axis without labels.
 - The x labels of a line chart no longer overlap when dates or numbers are
   unevenly spaced, and only name what a fixed `min` and `max` show.
 - A value label with no room on or beside its bar is left out; it was cut off at

@@ -77,26 +77,26 @@ export class Tooltip {
       return;
     }
 
-    this.element = document.createElement('div');
-    this.element.className = 'cyber-chart-tooltip';
-    this.element.setAttribute('role', 'tooltip');
     const { options } = this;
-    this.element.style.cssText =
+    const element = (this.element = document.createElement('div'));
+    element.className = 'cyber-chart-tooltip';
+    element.setAttribute('role', 'tooltip');
+    element.style.cssText =
       'position:fixed;inset:auto;margin:0;pointer-events:none;opacity:0;' +
       'transition:opacity 0.15s ease;text-align:start;white-space:normal;overflow-wrap:anywhere;' +
       `z-index:${options.zIndex};padding:${options.padding};color:${options.textColor};` +
       `background:${options.backgroundColor};border:1px solid ${options.borderColor};` +
       `border-radius:${options.borderRadius};box-shadow:0 4px 20px rgba(0, 0, 0, 0.5);` +
       `font-family:${uiColors.font};font-size:${options.fontSize};`;
-    if ('togglePopover' in this.element) {
+    if ('togglePopover' in element) {
       // In the top layer it shows above a modal dialog, whatever clips or transforms the chart. In
       // the container it has the theme of the chart, and goes away with it.
-      this.element.popover = 'manual';
+      element.popover = 'manual';
       // Of the page there, so it scrolls with its mark
-      this.element.style.position = 'absolute';
-      this.container.appendChild(this.element);
+      element.style.position = 'absolute';
+      this.container.appendChild(element);
     } else {
-      document.body.appendChild(this.element);
+      document.body.appendChild(element);
     }
   }
 

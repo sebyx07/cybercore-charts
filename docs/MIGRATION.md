@@ -109,7 +109,7 @@ fields of your class are set. Read `this.options` there, not your own fields.
 With `cybercore-charts/styles`, charts print in dark inks on a white surface. To
 keep your own colours, set the tokens on `.cyber-chart` in a later
 `@media print` rule. With a `classPrefix` of your own, set them on that class:
-no rule of the stylesheet applies to it, print included.
+the chart rules of the stylesheet, print included, are for `cyber-chart`.
 
 ## The tooltip element
 
