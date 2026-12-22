@@ -581,6 +581,7 @@ export abstract class BaseChart<
 
   private enterItem(item: ChartItem, event?: MouseEvent): void {
     if (this.activeItem === item) {
+      if (event?.type === 'mouseover' && this.activeEvent) this.activeEvent = event;
       return;
     }
     this.activeItem?.leave();
@@ -685,7 +686,10 @@ export abstract class BaseChart<
       const item = this.itemFor(event.target);
       if (item) {
         this.setFocusRing(item.element, false);
-        if (this.activeItem === item) {
+        if (
+          this.activeItem === item ||
+          (this.activeEvent?.type === 'click' && !svg.contains(event.relatedTarget as Node | null))
+        ) {
           this.leaveActiveItem();
         }
       }
@@ -715,8 +719,8 @@ export abstract class BaseChart<
       return;
     }
     const opts = this.options as BaseChartOptions;
-    const title = this.svg.querySelector(`[id="${this.ref('title')}"]`);
-    const description = this.svg.querySelector(`[id="${this.ref('desc')}"]`);
+    const title = this.svg.getElementById(this.ref('title'));
+    const description = this.svg.getElementById(this.ref('desc'));
     if (title) title.textContent = opts.ariaLabel || name;
     if (description) description.textContent = (opts.description || summary) + extra;
     // Focusable marks inside role="img" would be hidden from assistive tech

@@ -669,6 +669,28 @@ describe('a render under the pointer or the focus', () => {
       expect(heard).toHaveBeenLastCalledWith(expect.objectContaining({ target: second }));
       expect(tooltips()[0].textContent).not.toBe(previous);
     });
+
+    it.each(MARKED)('%s dismisses a script-clicked mark when focus leaves', (type) => {
+      const el = mount();
+      draw(type, el);
+      const [first, second] = marks(el);
+      first.focus();
+      second.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+      expect(tooltips()).toHaveLength(1);
+      document.body.appendChild(document.createElement('button')).focus();
+      expect(tooltips()).toHaveLength(0);
+    });
+
+    it('keeps a hovered mark when focus leaves after a click', () => {
+      const el = mount();
+      draw('bar', el);
+      const [first, second] = marks(el);
+      first.focus();
+      second.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+      hover(second);
+      document.body.appendChild(document.createElement('button')).focus();
+      expect(tooltips()[0]?.textContent).toContain('Feb');
+    });
   });
 
   it('leaves the focus where a click beside the marks put it', () => {
@@ -854,6 +876,27 @@ describe('a render under the pointer or the focus', () => {
 });
 
 describe('the container', () => {
+  it('updates accessibility text for subclass IDs containing selector characters', () => {
+    class Quoted extends LineChart {
+      protected override ref(name: string): string {
+        return `${super.ref(name)}"\\`;
+      }
+    }
+    const el = mount().attachShadow({ mode: 'open' }).appendChild(document.createElement('div'));
+    const chart = new Quoted(el, {
+      ...quiet,
+      data: points,
+      ariaLabel: 'Name',
+      description: 'Details',
+    });
+    const svg = chart.getSVG();
+    expect(svg.querySelector('title')?.textContent).toBe('Name');
+    expect(svg.querySelector('desc')?.textContent).toBe('Details');
+    chart.setOptions({ ariaLabel: 'New name', description: 'New details' });
+    expect(svg.querySelector('title')?.textContent).toBe('New name');
+    expect(svg.querySelector('desc')?.textContent).toBe('New details');
+  });
+
   it.each(TYPES)('%s keeps accessibility text in its own elements after insertion', (type) => {
     const el = mount();
     const chart = draw(type, el, { ariaLabel: 'Chart name', description: 'Chart description' });
