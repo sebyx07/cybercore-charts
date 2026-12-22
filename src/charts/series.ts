@@ -4,11 +4,13 @@
  * cartesian (line and bar) charts.
  */
 
-import { formatDate, formatNumber } from '../utils/format';
-import { seriesColor, themeColor } from '../utils/theme';
+import { MAX_TABLE_ROWS } from '../utils/a11y';
+import { dateText, formatNumber } from '../utils/format';
+import { safeColor, seriesColor, themeColor } from '../utils/theme';
 
 import type { ChartTheme, DataPoint, DataSeries } from '../types';
 import type { ChartDataTable } from '../utils/a11y';
+import type { Clock } from '../utils/format';
 
 /** Options keys that have no default value */
 export type UndefaultedOptionKeys = 'ariaLabel' | 'description' | 'locale';
@@ -20,9 +22,12 @@ export function normalizeSeries(data: DataPoint[] | DataSeries[] | undefined): D
   if (!data || data.length === 0) {
     return [];
   }
-  const first = data[0] as Partial<DataSeries> | null;
-  if (first && Array.isArray(first.data)) {
-    return data as DataSeries[];
+  const first = (data as Array<DataPoint | DataSeries | null>).find(isPresent);
+  if (typeof first === 'object' && 'data' in first) {
+    // A series still waiting for its data is an empty one
+    return (data as DataSeries[])
+      .filter(isPresent)
+      .map((series) => (isPresent(series.data) ? series : { ...series, data: [] }));
   }
   return [{ id: 'series-0', name: 'Series 1', data: data as DataPoint[] }];
 }
@@ -37,13 +42,12 @@ export function seriesPaint(
   count: number,
   chartTheme: ChartTheme
 ): string {
-  if (series.color) {
-    return series.color;
-  }
-  if (series.theme) {
-    return themeColor(series.theme);
-  }
-  return count === 1 ? themeColor(chartTheme) : seriesColor(index, chartTheme);
+  const paint = series.theme
+    ? themeColor(series.theme)
+    : count === 1
+      ? themeColor(chartTheme)
+      : seriesColor(index, chartTheme);
+  return series.color ? safeColor(series.color, paint) : paint;
 }
 
 /** Whether a value is neither null nor undefined */
@@ -51,24 +55,49 @@ export function isPresent<T>(value: T | null | undefined): value is T {
   return value !== null && value !== undefined;
 }
 
-/** Whether a point has a plottable y value */
+/** Whether an x value has a place on an axis: not missing, `NaN` or an invalid date */
+export function hasPlace(x: DataPoint['x'] | null | undefined): x is DataPoint['x'] {
+  return isPresent(x) && !Number.isNaN(x instanceof Date ? x.getTime() : x);
+}
+
+/** Whether a point can be plotted: an x value with a place, and a finite y value */
 export function hasValue(point: DataPoint | null | undefined): point is DataPoint {
-  return isPresent(point) && Number.isFinite(point.y);
+  return isPresent(point) && hasPlace(point.x) && Number.isFinite(point.y);
 }
 
-/** Stable key of an x value (Dates by time) */
-export function xKey(x: DataPoint['x']): string {
-  return x instanceof Date ? `t${x.getTime()}` : `${typeof x}:${String(x)}`;
+/** Stable key of an x value: dates by time, everything else as it is */
+export function xKey(x: DataPoint['x']): string | number {
+  return x instanceof Date ? `date:${x.getTime()}` : x;
 }
 
-/** Display text of an x value */
-export function formatX(x: DataPoint['x'], locale?: string): string {
-  return x instanceof Date ? formatDate(x, locale) : String(x);
+/** Display text of an x value; empty for one without a place */
+export function formatX(x: DataPoint['x'], locale?: string, clock?: Clock): string {
+  if (!hasPlace(x)) {
+    return '';
+  }
+  if (x instanceof Date) {
+    return dateText(x, locale, clock);
+  }
+  // 0.1 + 0.2 reads 0.3
+  return String(typeof x === 'number' ? Number(x.toPrecision(15)) : x);
 }
 
-/** Label of a point: its own label or its x value */
-export function pointLabel(point: DataPoint, locale?: string): string {
-  return point.label || formatX(point.x, locale);
+/** The time that tells distinct dates apart, and whether they all fall on one day */
+export function clockOf(xs: Array<DataPoint['x']>): { clock: Clock; oneDay: boolean } {
+  const days = new Set<number>();
+  const minutes = new Set<number>();
+  let dates = 0;
+  for (const x of xs) {
+    if (x instanceof Date) {
+      dates++;
+      days.add(x.getFullYear() * 400 + x.getMonth() * 31 + x.getDate());
+      minutes.add(Math.floor(x.getTime() / 6e4));
+    }
+  }
+  return {
+    clock: days.size === dates ? 0 : minutes.size === dates ? 1 : 2,
+    oneDay: days.size === 1,
+  };
 }
 
 /**
@@ -78,10 +107,11 @@ export function pointLabel(point: DataPoint, locale?: string): string {
 export function seriesTable(
   series: DataSeries[],
   caption: string,
+  nameOf: (point: DataPoint) => string,
   locale?: string,
   xLabel?: string
 ): ChartDataTable {
-  const rows = new Map<string, string[]>();
+  const rows = new Map<string | number, string[]>();
   series.forEach((s, column) => {
     for (const point of s.data) {
       if (!isPresent(point)) {
@@ -90,10 +120,13 @@ export function seriesTable(
       const key = xKey(point.x);
       let row = rows.get(key);
       if (!row) {
-        row = [pointLabel(point, locale), ...series.map(() => '')];
+        // Rows past the limit are only counted
+        row = rows.size < MAX_TABLE_ROWS ? [nameOf(point), ...series.map(() => '')] : [];
         rows.set(key, row);
       }
-      row[column + 1] = hasValue(point) ? formatNumber(point.y, locale) : '';
+      if (row.length > 0) {
+        row[column + 1] = hasValue(point) ? formatNumber(point.y, locale) : '';
+      }
     }
   });
   return {

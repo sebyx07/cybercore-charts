@@ -6,7 +6,11 @@
  * chart there.
  */
 
+import { definedOptions } from '../charts/options';
+
 import type { ChartEventHandler, ChartEventType } from '../types';
+
+export { definedOptions };
 
 /**
  * The part of a chart instance the binding drives
@@ -42,20 +46,6 @@ export const CHART_EVENTS = Object.keys({
   legendClick: true,
   resize: true,
 } satisfies Record<ChartEventType, true>) as ChartEventType[];
-
-/**
- * Drops keys whose value is undefined, so an omitted prop never overwrites a
- * chart default.
- */
-export function definedOptions<TOptions extends object>(options: TOptions): TOptions {
-  const defined: Partial<TOptions> = {};
-  for (const key of Object.keys(options) as (keyof TOptions)[]) {
-    if (options[key] !== undefined) {
-      defined[key] = options[key];
-    }
-  }
-  return defined as TOptions;
-}
 
 function isPlainObject(value: unknown): value is Record<string, unknown> {
   return (

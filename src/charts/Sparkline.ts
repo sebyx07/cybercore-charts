@@ -13,9 +13,11 @@ import {
   createPath,
   pointsToPath,
 } from '../utils/svg';
-import { themeColor } from '../utils/theme';
+import { safeColor, themeColor } from '../utils/theme';
 
 import { BaseChart } from './BaseChart';
+import { GROWN, playEntry, SHRUNK } from './motion';
+import { mergeOptions } from './options';
 
 import type { AppendOptions, GlowConfig, Point, SparklineOptions } from '../types';
 
@@ -85,7 +87,7 @@ export class Sparkline extends BaseChart<ResolvedSparklineOptions, number[]> {
   private readonly drawLive = (): void => this.draw(() => this.describeLive(() => this.describe()));
 
   constructor(container: HTMLElement | string, options: SparklineOptions) {
-    super(container, { ...DEFAULT_OPTIONS, ...options }, { width: 120, height: 32 });
+    super(container, mergeOptions(DEFAULT_OPTIONS, options), { width: 120, height: 32 });
     this.applyDimensions();
     const svg = this.createRoot('cyber-sparkline', this.options.width, this.options.height);
     svg.style.display = 'inline-block';
@@ -101,7 +103,8 @@ export class Sparkline extends BaseChart<ResolvedSparklineOptions, number[]> {
   }
 
   private color(): string {
-    return this.options.color || themeColor(this.options.theme);
+    const { color, theme } = this.options;
+    return color ? safeColor(color, themeColor(theme)) : themeColor(theme);
   }
 
   /** A sparkline has no focusable marks; its description tells the story */
@@ -117,7 +120,7 @@ export class Sparkline extends BaseChart<ResolvedSparklineOptions, number[]> {
     if (!this.defs) {
       return;
     }
-    this.addEffectDefinitions(this.options.glow ? SPARKLINE_GLOW : false, false, true);
+    this.addEffectDefinitions(this.options.glow ? SPARKLINE_GLOW : false);
     if (this.options.showArea) {
       const color = this.color();
       this.defs.appendChild(
@@ -159,9 +162,10 @@ export class Sparkline extends BaseChart<ResolvedSparklineOptions, number[]> {
 
     const chartWidth = Math.max(0, this.options.width - PADDING * 2);
     const chartHeight = Math.max(0, this.options.height - PADDING * 2);
-    const yPadding = (stats.max - stats.min) * 0.1 || 1;
+    // A tenth of the range stays free above and below; equal values run through the middle
+    const edge = chartHeight * (stats.max > stats.min ? 1 / 12 : 0.5);
     const xScale = createLinearScale(0, Math.max(1, this.options.data.length - 1), 0, chartWidth);
-    const yScale = createInvertedScale(stats.min - yPadding, stats.max + yPadding, 0, chartHeight);
+    const yScale = createInvertedScale(stats.min, stats.max, edge, chartHeight - edge);
 
     // Non-finite values break the line into runs
     const runs: Point[][] = [[]];
@@ -178,6 +182,8 @@ export class Sparkline extends BaseChart<ResolvedSparklineOptions, number[]> {
     });
     const drawable = runs.filter((run) => run.length > 1);
     const color = this.color();
+    const lit = createGroup();
+    this.applyGlow(lit);
 
     if (this.options.showArea) {
       const baseline = this.options.height - PADDING;
@@ -209,18 +215,17 @@ export class Sparkline extends BaseChart<ResolvedSparklineOptions, number[]> {
         strokeWidth: this.options.lineWidth,
         className: 'cyber-sparkline__line',
       });
-      this.applyGlow(line);
       if (animate) {
         this.animateLine(line, drawable);
       }
-      this.chartArea.appendChild(line);
+      lit.appendChild(line);
     }
 
     if (this.options.showMinMax) {
       const minPoint = points[this.options.data.indexOf(stats.min)];
       const maxPoint = points[this.options.data.indexOf(stats.max)];
       if (minPoint && maxPoint) {
-        this.chartArea.append(
+        lit.append(
           createCircle(minPoint.x, minPoint.y, 3, {
             fill: themeColor('magenta'),
             className: 'cyber-sparkline__point cyber-sparkline__point--min',
@@ -239,21 +244,16 @@ export class Sparkline extends BaseChart<ResolvedSparklineOptions, number[]> {
         fill: color,
         className: 'cyber-sparkline__point cyber-sparkline__point--end',
       });
-      this.applyGlow(endPoint);
       if (animate) {
         const half = this.options.animationDuration / 2;
-        endPoint.style.opacity = '0';
-        endPoint.style.transform = 'scale(0)';
         endPoint.style.transformOrigin = `${lastPoint.x}px ${lastPoint.y}px`;
-        endPoint.style.transition = `opacity ${half}ms, transform ${half}ms`;
-        endPoint.style.transitionDelay = `${this.options.animationDuration}ms`;
-        this.nextFrame(() => {
-          endPoint.style.opacity = '1';
-          endPoint.style.transform = 'scale(1)';
-        });
+        playEntry(endPoint, SHRUNK, GROWN, { duration: half }, half * 2, (run) =>
+          this.nextFrame(run)
+        );
       }
-      this.chartArea.appendChild(endPoint);
+      lit.appendChild(endPoint);
     }
+    this.chartArea.appendChild(lit);
   }
 
   private animateLine(line: SVGPathElement, runs: Point[][]): void {
@@ -264,11 +264,14 @@ export class Sparkline extends BaseChart<ResolvedSparklineOptions, number[]> {
       }
     }
     line.style.strokeDasharray = String(length);
-    line.style.strokeDashoffset = String(length);
-    line.style.transition = `stroke-dashoffset ${this.options.animationDuration}ms ease-out`;
-    this.nextFrame(() => {
-      line.style.strokeDashoffset = '0';
-    });
+    playEntry(
+      line,
+      { 'stroke-dashoffset': String(length) },
+      { 'stroke-dashoffset': '0' },
+      { duration: this.options.animationDuration, easing: 'easeOut' },
+      0,
+      (run) => this.nextFrame(run)
+    );
   }
 
   private summary(): string {
@@ -309,7 +312,7 @@ export class Sparkline extends BaseChart<ResolvedSparklineOptions, number[]> {
    * Update sparkline options
    */
   setOptions(options: Partial<SparklineOptions>): void {
-    this.options = { ...this.options, ...options };
+    this.options = mergeOptions(DEFAULT_OPTIONS, { ...this.options, ...options });
     if (!this.svg) {
       return;
     }

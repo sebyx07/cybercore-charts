@@ -39,7 +39,7 @@ const { ITEM_SPACING, ICON_SIZE, ICON_TEXT_GAP, TOP_MARGIN } = LEGEND;
 /** Icon and the gap to its text */
 export const LEGEND_ICON = ICON_SIZE + ICON_TEXT_GAP;
 export const LEGEND_FONT_SIZE = 11;
-const ROW_HEIGHT = 18;
+export const LEGEND_ROW = 18;
 const ITEM_GAP = 16;
 const EDGE = 10;
 /** Narrower charts move a side legend to the top, where it can wrap */
@@ -59,7 +59,7 @@ export function layoutLegend(
   const room = Math.max(0, side ? width / 3 : width - 2 * EDGE);
   const maxRows = Math.max(
     1,
-    Math.floor((side ? height - 2 * EDGE : Math.max(0, height) / 3) / ROW_HEIGHT)
+    Math.floor((side ? height - 2 * EDGE : Math.max(0, height) / 3) / LEGEND_ROW)
   );
   const widthOf = (text: string) =>
     Math.min(room, LEGEND_ICON + Math.ceil(textWidth(text, LEGEND_FONT_SIZE)));
@@ -85,16 +85,16 @@ export function layoutLegend(
   }
 
   const blockWidth = Math.max(...rows.map((row) => row.width));
-  const blockHeight = rows.length * ROW_HEIGHT;
+  const blockHeight = rows.length * LEGEND_ROW;
   const aligned = (space: number, length: number) =>
     align === 'start' ? 0 : align === 'center' ? (space - length) / 2 : space - length;
 
   let first = TOP_MARGIN;
   if (side) {
-    first = EDGE + ROW_HEIGHT / 2 + aligned(height - 2 * EDGE, blockHeight);
+    first = EDGE + LEGEND_ROW / 2 + aligned(height - 2 * EDGE, blockHeight);
     inset[position === 'left' ? 'left' : 'right'] = blockWidth + EDGE;
   } else if (position === 'bottom') {
-    first = height - blockHeight + ROW_HEIGHT / 2 - 2;
+    first = height - blockHeight + LEGEND_ROW / 2 - 2;
     inset.bottom = blockHeight;
   } else {
     inset.top = blockHeight;
@@ -105,7 +105,7 @@ export function layoutLegend(
     if (side) {
       x = position === 'left' ? EDGE : width - EDGE - blockWidth;
     }
-    const y = first + i * ROW_HEIGHT;
+    const y = first + i * LEGEND_ROW;
     if (row.items.length === 0) {
       return [{ x, y, text: `+${hidden}`, title: `+${hidden}` }];
     }
@@ -139,7 +139,7 @@ export function layoutSeriesLegend(
   if (position !== 'top' || align !== 'end' || start < 0) {
     const layout = layoutLegend(names, config, size);
     // The first row along the top sits in the padding above the plot
-    layout.inset.top = Math.max(0, layout.inset.top - ROW_HEIGHT);
+    layout.inset.top = Math.max(0, layout.inset.top - LEGEND_ROW);
     return layout;
   }
   return {

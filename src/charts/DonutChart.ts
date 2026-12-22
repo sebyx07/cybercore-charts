@@ -4,18 +4,20 @@
  */
 
 import { fitLabel, formatNumber, textWidth } from '../utils/format';
-import { clamp, degToRad, sum } from '../utils/math';
+import { clamp, degToRad, pointOnCircle, sum } from '../utils/math';
 import {
   createGroup,
   createPath,
   createRect,
   createText,
   describeDonutSegment,
+  setAttributes,
 } from '../utils/svg';
-import { seriesColor, themeColor, uiColors } from '../utils/theme';
+import { safeColor, seriesColor, themeColor, uiColors } from '../utils/theme';
 import { segmentContent } from '../utils/Tooltip';
 
 import { BaseChart } from './BaseChart';
+import { GROWN, HIDDEN, playEntry, SHOWN } from './motion';
 import { mergeOptions } from './options';
 import { drawLegend, layoutLegend, LEGEND_FONT_SIZE, LEGEND_ICON } from './legend';
 
@@ -46,7 +48,6 @@ const DEFAULT_OPTIONS: DonutDefaults = {
   animation: {
     enabled: true,
     duration: 1000,
-    easing: 'easeOutCubic',
     delay: 0,
     stagger: 50,
   },
@@ -85,6 +86,8 @@ const LEGEND_ICON_SIZE = 12;
 const LEGEND_ROW = 24;
 const LEGEND_MIN_ROW = 14;
 const LABEL_FONT_SIZE = 11;
+/** Smallest radius that labels around the ring may leave it while there is a legend */
+const MIN_RING = 40;
 /** Gap between the ring and its outside labels */
 const LABEL_OFFSET = 20;
 /** Gap between a label and the plot edge */
@@ -140,10 +143,10 @@ export class DonutChart extends BaseChart<ResolvedDonutOptions, DonutSegment[]> 
   }
 
   private colorOf(segment: DonutSegment, index: number): string {
-    if (segment.color) {
-      return segment.color;
-    }
-    return segment.theme ? themeColor(segment.theme) : seriesColor(index, this.options.theme);
+    const color = segment.theme
+      ? themeColor(segment.theme)
+      : seriesColor(index, this.options.theme);
+    return segment.color ? safeColor(segment.color, color) : color;
   }
 
   /**
@@ -181,7 +184,7 @@ export class DonutChart extends BaseChart<ResolvedDonutOptions, DonutSegment[]> 
   // ==========================================================================
 
   protected createDefinitions(): void {
-    this.addEffectDefinitions(this.options.glow);
+    this.addEffectDefinitions(this.options.glow, this.scanlinesEnabled());
   }
 
   // ==========================================================================
@@ -210,22 +213,34 @@ export class DonutChart extends BaseChart<ResolvedDonutOptions, DonutSegment[]> 
       this.options.padding.bottom ?? 0,
       this.options.padding.left ?? 0
     );
-    const labelSpace = this.options.showLabels ? 30 : 0;
-    const ringRadius = Math.max(0, Math.min(plotWidth, plotHeight) / 2 - padding - labelSpace);
-    const outerRadius = this.options.showLabels
-      ? this.fitLabels(plotWidth / 2, ringRadius)
-      : ringRadius;
+    const { showLabels, labelPosition } = this.options;
+    const freeRadius = Math.max(0, Math.min(plotWidth, plotHeight) / 2 - padding);
+    let outerRadius = freeRadius;
+    let labelsAround = showLabels && labelPosition !== 'inside';
+    if (labelsAround) {
+      outerRadius = this.fitLabels(plotWidth / 2, Math.max(0, freeRadius - 30));
+      if (outerRadius < MIN_RING && freeRadius > outerRadius && legend.slots.length > 0) {
+        // The labels would leave no ring to speak of, and the legend names the segments
+        outerRadius = freeRadius;
+        labelsAround = false;
+      }
+    }
     const innerRadius = outerRadius * Math.max(0, Math.min(1, this.options.innerRadius));
 
     this.renderSegments(centerX, centerY, outerRadius, innerRadius, animate);
-    if (this.options.showLabels) {
+    if (labelsAround) {
       this.renderLabels(centerX, centerY, outerRadius, [left, left + plotWidth], animate);
+    } else if (showLabels && labelPosition === 'inside') {
+      this.renderInnerLabels(centerX, centerY, outerRadius, innerRadius, animate);
     }
     if (this.options.innerRadius > 0 && (this.options.centerText || this.options.centerSubtext)) {
-      this.renderCenterText(centerX, centerY);
+      this.renderCenterText(centerX, centerY, innerRadius);
     }
     if (legend.slots.length > 0) {
       this.renderSegmentLegend(legend);
+    }
+    if (this.scanlinesEnabled()) {
+      this.chartArea.appendChild(this.createScanlinesOverlay());
     }
 
     this.updateAccessibility('Donut chart', this.summary());
@@ -241,6 +256,7 @@ export class DonutChart extends BaseChart<ResolvedDonutOptions, DonutSegment[]> 
     const prefix = this.options.classPrefix;
     const group = createGroup(`${prefix}__segments`);
     const count = this.segmentAngles.length;
+    this.applyGlow(group);
 
     this.segmentAngles.forEach(({ start, end, segment }, index) => {
       const color = this.colorOf(segment, this.segments.indexOf(segment));
@@ -257,19 +273,17 @@ export class DonutChart extends BaseChart<ResolvedDonutOptions, DonutSegment[]> 
       path.setAttribute('data-value', String(segment.value));
       path.setAttribute('data-label', segment.label);
       path.style.transformOrigin = `${centerX}px ${centerY}px`;
-      this.applyGlow(path);
       this.addSegmentItem(path, segment, color);
 
       if (animate) {
-        const { duration } = this.options.animation;
-        path.style.opacity = '0';
-        path.style.transform = 'scale(0.8)';
-        path.style.transition = `opacity ${duration}ms, transform ${duration}ms`;
-        path.style.transitionDelay = `${this.staggerDelay(index, count)}ms`;
-        this.nextFrame(() => {
-          path.style.opacity = '1';
-          path.style.transform = 'scale(1)';
-        });
+        playEntry(
+          path,
+          { opacity: '0', transform: 'scale(0.8)' },
+          GROWN,
+          this.options.animation,
+          this.staggerDelay(index, count),
+          (run) => this.nextFrame(run)
+        );
       }
       group.appendChild(path);
     });
@@ -291,7 +305,15 @@ export class DonutChart extends BaseChart<ResolvedDonutOptions, DonutSegment[]> 
           data: segment,
           originalEvent: event,
         });
-        this.showTooltip(segmentContent(segment.label, color, value, percentage), path, event);
+        const { formatter } = this.options.tooltip;
+        const { label, meta } = segment;
+        this.showTooltip(
+          formatter
+            ? formatter({ x: label, y: segment.value, label, meta })
+            : segmentContent(label, color, value, percentage),
+          path,
+          event
+        );
       },
       leave: () => {
         path.style.transform = 'scale(1)';
@@ -362,25 +384,65 @@ export class DonutChart extends BaseChart<ResolvedDonutOptions, DonutSegment[]> 
           title: text,
         }
       );
-      if (animate) {
-        const { duration } = this.options.animation;
-        label.style.opacity = '0';
-        label.style.transition = `opacity ${duration}ms`;
-        label.style.transitionDelay = `${duration}ms`;
-        this.nextFrame(() => {
-          label.style.opacity = '1';
-        });
-      }
-      group.appendChild(label);
+      this.addLabel(group, label, animate);
     }
 
     this.chartArea?.appendChild(group);
   }
 
-  private renderCenterText(centerX: number, centerY: number): void {
+  /** Labels on the ring: name and share, or what of them fits the segment */
+  private renderInnerLabels(
+    centerX: number,
+    centerY: number,
+    outerRadius: number,
+    innerRadius: number,
+    animate: boolean
+  ): void {
+    const group = createGroup(`${this.options.classPrefix}__labels`);
+    // Marks stay reachable under their labels
+    setAttributes(group, { 'aria-hidden': 'true', 'pointer-events': 'none' });
+    const radius = (outerRadius + innerRadius) / 2;
+
+    for (const { start, end, segment } of this.segmentAngles) {
+      const across = 2 * radius * Math.sin(degToRad(Math.min(end - start, 180) / 2));
+      const room = Math.min(outerRadius - innerRadius, across) - LABEL_EDGE;
+      const names = [this.labelText(segment), segment.label];
+      if (this.options.showPercentages) {
+        names.push(this.percentage(segment.value, 0));
+      }
+      const text = names.find((name) => textWidth(name, LABEL_FONT_SIZE) <= room);
+      if (text) {
+        const { x, y } = pointOnCircle(centerX, centerY, radius, degToRad((start + end) / 2 - 90));
+        const label = createText(x, y, text, {
+          fill: uiColors.background,
+          fontSize: LABEL_FONT_SIZE,
+          fontWeight: 600,
+          className: `${this.options.classPrefix}__label`,
+        });
+        this.addLabel(group, label, animate);
+      }
+    }
+    this.chartArea?.appendChild(group);
+  }
+
+  /** Adds a label that fades in once the ring is there */
+  private addLabel(group: SVGGElement, label: SVGTextElement, animate: boolean): void {
+    if (animate) {
+      const { animation } = this.options;
+      playEntry(label, HIDDEN, SHOWN, animation, animation.duration ?? 0, (run) =>
+        this.nextFrame(run)
+      );
+    }
+    group.appendChild(label);
+  }
+
+  private renderCenterText(centerX: number, centerY: number, innerRadius: number): void {
     const prefix = this.options.classPrefix;
     const group = createGroup(`${prefix}__center`);
+    group.setAttribute('pointer-events', 'none');
     if (this.options.centerText) {
+      // Smaller when the hole is narrower than the text
+      const fitting = (innerRadius * 2 - 8) / textWidth(this.options.centerText, 1);
       group.appendChild(
         createText(
           centerX,
@@ -388,7 +450,7 @@ export class DonutChart extends BaseChart<ResolvedDonutOptions, DonutSegment[]> 
           this.options.centerText,
           {
             fill: themeColor(this.options.theme),
-            fontSize: 24,
+            fontSize: Math.floor(clamp(fitting, 10, 24)),
             fontWeight: 'bold',
             className: `${prefix}__center-text`,
           }

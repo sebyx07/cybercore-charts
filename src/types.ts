@@ -70,19 +70,25 @@ export interface DataSeries {
 export interface AxisConfig {
   /** Show axis line */
   show?: boolean;
-  /** Show grid lines */
+  /**
+   * Show grid lines. The categories of a bar chart have none by default. Does not apply to a
+   * heatmap, whose cells are the grid
+   */
   showGrid?: boolean;
   /** Show axis labels */
   showLabels?: boolean;
-  /** Minimum value (auto-calculated if not provided) */
+  /**
+   * Minimum value (auto-calculated if not provided). An axis of categories has no range: the
+   * categories of a bar chart, both axes of a heatmap, the dates of a candlestick chart
+   */
   min?: number;
-  /** Maximum value (auto-calculated if not provided) */
+  /** Maximum value (auto-calculated if not provided). See `min` */
   max?: number;
-  /** Number of ticks */
+  /** Number of ticks, or of category names. A heatmap writes every name that fits */
   ticks?: number;
   /** Custom tick formatter */
   formatLabel?: (value: number | string) => string;
-  /** Axis label */
+  /** Name of the axis, drawn at its end */
   label?: string;
 }
 
@@ -94,7 +100,7 @@ export interface TooltipConfig {
   enabled?: boolean;
   /** Custom formatter for tooltip content */
   formatter?: (point: DataPoint, series?: DataSeries) => string;
-  /** Follow cursor or snap to point */
+  /** Move with the pointer over a mark, instead of staying where it entered (default: false) */
   followCursor?: boolean;
 }
 
@@ -122,7 +128,7 @@ export interface AnimationConfig {
   easing?: EasingFunction;
   /** Delay before animation starts */
   delay?: number;
-  /** Stagger delay for multiple elements */
+  /** Delay from one mark to the next. Does not apply to a gauge, which has one */
   stagger?: number;
 }
 
@@ -132,11 +138,11 @@ export interface AnimationConfig {
 export interface GlowConfig {
   /** Enable glow effect */
   enabled?: boolean;
-  /** Glow intensity (0-1) */
+  /** Strength of the halo (0-1) */
   intensity?: number;
-  /** Glow blur radius */
+  /** How far the halo reaches; marks keep their exact shape */
   blur?: number;
-  /** Use theme color for glow */
+  /** Glow in the chart's theme colour, instead of the colour of each mark (default: false) */
   useThemeColor?: boolean;
 }
 
@@ -160,7 +166,7 @@ export interface BaseChartOptions {
   animate?: boolean;
   /** Animation configuration */
   animation?: AnimationConfig;
-  /** Tooltip configuration */
+  /** Tooltip configuration. Does not apply to a gauge, which always shows its value */
   tooltip?: TooltipConfig;
   /** Enable glow effects */
   glow?: boolean | GlowConfig;
@@ -174,9 +180,15 @@ export interface BaseChartOptions {
   ariaLabel?: string;
   /** Accessible description (SVG <desc>); a data summary is generated when omitted */
   description?: string;
-  /** Render a visually hidden data table for screen readers (default: true) */
+  /**
+   * Render a visually hidden data table for screen readers (default: true). Does not apply to a
+   * gauge, whose one value is announced by its `meter` role
+   */
   dataTable?: boolean;
-  /** Make data marks focusable and navigable with the arrow keys (default: true) */
+  /**
+   * Make data marks focusable and navigable with the arrow keys (default: true). Does not apply to
+   * a gauge, which has no marks to move between
+   */
   keyboard?: boolean;
   /** BCP 47 locale for number and date labels (default: the runtime locale) */
   locale?: string;
@@ -363,7 +375,7 @@ export interface BarChartOptions extends BaseChartOptions {
   legend?: LegendConfig;
   /** Show value labels on bars */
   showValues?: boolean;
-  /** Value label position */
+  /** Value label position. A bar too short for its value has it outside (default: 'outside') */
   valuePosition?: 'inside' | 'outside' | 'center';
   /** Lines, bands and points drawn over the plot: thresholds, target ranges, events */
   annotations?: ChartAnnotation[];
@@ -424,7 +436,7 @@ export interface GaugeThreshold {
   color?: string;
   /** Theme for this threshold */
   theme?: ChartTheme;
-  /** Label for this threshold */
+  /** Name of the zone, drawn inside the arc where there is room and announced with the value */
   label?: string;
 }
 
@@ -460,7 +472,7 @@ export interface DonutChartOptions extends BaseChartOptions {
   segmentGap?: number;
   /** Show labels */
   showLabels?: boolean;
-  /** Label position */
+  /** Label position. Inside, a label is shortened or left out to fit its segment (default: 'outside') */
   labelPosition?: 'inside' | 'outside';
   /** Show percentages */
   showPercentages?: boolean;
@@ -854,6 +866,7 @@ export type ChartEventType =
   | 'segmentClick'
   | 'barHover'
   | 'barClick'
+  /** @deprecated Never emitted. */
   | 'legendClick'
   | 'resize';
 

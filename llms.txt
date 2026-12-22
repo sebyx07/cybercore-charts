@@ -78,7 +78,7 @@ Shared shapes:
 
 - `DataPoint`: `{ x, y, label?, color?, meta? }`. `x` is a number, a string or a `Date`; dates get a time scale. `color` colours that one mark.
 - `DataSeries`: `{ id, name, data, theme?, color?, visible? }`.
-- `AxisConfig`: `show`, `showGrid`, `showLabels`, `min`, `max`, `ticks`, `formatLabel(value)`, `label`. Without `min` and `max` the axis follows the data. The scatter chart draws `label` as an axis title; on other charts it only names a column of the hidden data table.
+- `AxisConfig`: `show`, `showGrid`, `showLabels`, `min`, `max`, `ticks`, `formatLabel(value)`, `label`. Without `min` and `max` the axis follows the data. Line, bar, candlestick and scatter charts draw `label` as an axis title; it also names a column of the hidden data table.
 - `LegendConfig`: `show`, `position` (`'top'`, `'bottom'`, `'left'`, `'right'`), `align` (`'start'`, `'center'`, `'end'`). With several series (or donut segments, or a colour scale) it is shown by default. Names wrap; a series legend at the `'left'` or `'right'` moves to the top on charts narrower than 420 pixels.
 
 A `NaN`, `null` or infinite value is a missing one: a line and a radar outline break there (`connectNulls: true` bridges it), other charts skip it.
@@ -93,8 +93,8 @@ A `NaN`, `null` or infinite value is a missing one: a line and a radar outline b
 | `theme` | `ChartTheme` | `'accent'` | chart colour |
 | `animate` | boolean | true | entry animation; always off under reduced motion |
 | `animation` | `AnimationConfig` | | `enabled`, `duration` and `delay` and `stagger` in ms, `easing` |
-| `tooltip` | `TooltipConfig` | enabled | `enabled`, `formatter(point, series)` returning text (not on the donut; the gauge has no tooltip) |
-| `glow` | boolean or `GlowConfig` | true | neon glow; `GlowConfig` has `enabled`, `intensity`, `blur` |
+| `tooltip` | `TooltipConfig` | enabled | `enabled`, `formatter(point, series)` returning text (the gauge has no tooltip), `followCursor` |
+| `glow` | boolean or `GlowConfig` | true | neon glow; `GlowConfig` has `enabled`, `intensity`, `blur`, `useThemeColor` |
 | `scanlines` | boolean | false | decorative scanline overlay |
 | `classPrefix` | string | `'cyber-chart'` | BEM block of the generated classes |
 | `ariaLabel` | string | chart name | accessible name (the SVG `<title>`) |
@@ -107,7 +107,7 @@ The tooltip `formatter` gets a `DataPoint` on every chart: `y` is the value on a
 
 Easings: `'linear'`, `'easeIn'`, `'easeOut'`, `'easeInOut'`, `'easeInCubic'`, `'easeOutCubic'` (default), `'easeInOutCubic'`.
 
-Accepted by the types but without effect: `tooltip.followCursor`, `glow.useThemeColor`, `valuePosition` (bar), `labelPosition` (donut), `label` on a gauge threshold. Do not use them.
+These do not apply to a gauge: `tooltip`, `keyboard`, `dataTable`, `animation.stagger`. An axis of categories ignores `min` and `max`.
 
 ## Line chart
 
@@ -516,7 +516,6 @@ chart.on('barClick', (event: ChartEvent<{ point: DataPoint; series: DataSeries }
 
 - React and Ember name them `onPointClick`, `onBarHover`, `onResize`; the custom element dispatches `cyber-point-click`, `cyber-bar-hover`, `cyber-resize`.
 - Enter and Space on a focused mark fire the click event, with `event.originalEvent` undefined.
-- `legendClick` is in the types and is not emitted by any chart.
 
 ## React
 

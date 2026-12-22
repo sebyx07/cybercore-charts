@@ -50,6 +50,19 @@ Upgrading from 0.3: see [docs/MIGRATION.md](docs/MIGRATION.md).
   arc takes the colour of the zone it stops in. It used to take the colour of
   the last threshold it had passed, which disagreed with the painted zones. To
   keep the old arc colours, move each colour to the next threshold.
+- **The glow is a soft halo** behind marks that keep their exact shape. It used
+  to thicken and bend them, most visibly on bars. `createGlowFilter()` returns
+  the new filter. Bars no longer grow on hover.
+- A hidden series (`visible: false`) no longer scales the axis of a line chart.
+- `label` on an axis of a line, bar or candlestick chart is drawn as its title.
+  It was in the hidden data table only.
+- A donut with a legend leaves out the labels around the ring when they would
+  make the ring very small.
+- Long line charts draw faster: 100,000 points in about a fifth of the time.
+
+### Deprecated
+
+- The event `legendClick`. No chart ever emitted it.
 
 ### Fixed
 
@@ -57,6 +70,29 @@ Upgrading from 0.3: see [docs/MIGRATION.md](docs/MIGRATION.md).
   was on.
 - An axis range that is tiny next to its values (1e16 to 1e16 + 4), or an
   infinite `ticks`, froze the page and then threw an error.
+- One invalid date, or a series without data, threw an error. Extreme numbers
+  put `NaN` into the drawing.
+- Marks outside a fixed axis (`min`, `max`) were drawn over the page around the
+  chart.
+- A lone spike could disappear from a line chart with more points than
+  `maxPoints`.
+- React: a hover handler that sets state could render without end.
+- Tooltips stayed on screen after their mark was gone, were hidden behind modal
+  dialogs and ran out of small screens.
+- Focus, tooltip and highlight were lost whenever a chart drew again.
+- `destroy()` removed a second chart, and elements of the page, from the same
+  container.
+- A responsive chart in a grid or flex container grew but did not shrink.
+- A colour in the data could make the browser load a URL.
+- An option set to `undefined` broke some charts instead of using the default.
+- `<cyber-chart>` lost points appended right after `data` was set.
+- Options that did nothing: `tooltip.followCursor`, `glow.useThemeColor`,
+  `animation.easing`, `valuePosition`, `labelPosition`, the `label` of a gauge
+  threshold, `scanlines` on donut and gauge charts, `tooltip.formatter` on donut
+  charts, `ticks` and `showGrid` on the categories of a bar chart, and
+  `classPrefix` in `setOptions()`.
+- Points on one day, and very small numbers, all got the same axis label.
+- Every option type can be imported from `/react`, `/ember` and `/element`.
 - Entry animations usually did not play, on page load and in responsive charts;
   charts appeared in their final state.
 - Text and axes were hard to read with forced colours (Windows contrast themes)

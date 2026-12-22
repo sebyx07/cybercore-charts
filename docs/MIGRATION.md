@@ -47,8 +47,25 @@ looks different:
 - `color` on a data point of a line or bar chart colours that point or bar.
 - `legend.position` and `legend.align` place the legend of line, bar and donut
   charts.
+- `label` on an axis of a line, bar or candlestick chart is drawn as its title.
+- `tooltip.followCursor`, `glow.useThemeColor`, `animation.easing`,
+  `valuePosition` (bar), `labelPosition` (donut), `label` on a gauge threshold,
+  `scanlines` (donut and gauge), `tooltip.formatter` (donut), `ticks` and
+  `showGrid` on the categories of a bar chart.
 
 Remove the option to get the old look.
+
+## Glow
+
+The glow is a soft halo behind each mark. In 0.3 it also thickened the marks and
+bent the edges of bars. If you made lines thinner or bars narrower to make up
+for that, undo it.
+
+## Hidden series
+
+A line chart no longer scales its axis to series with `visible: false`, as bar
+charts never did. To keep the axis still while series come and go, set
+`yAxis.min` and `yAxis.max`.
 
 ## The hidden data table
 

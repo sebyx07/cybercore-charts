@@ -54,6 +54,9 @@ export type {
   DataPoint,
   DataSeries,
   Point,
+  BoundingBox,
+  ScaleFunction,
+  DeepPartial,
 
   // Configuration types
   AxisConfig,
@@ -61,6 +64,7 @@ export type {
   LegendConfig,
   AnimationConfig,
   GlowConfig,
+  BaseChartOptions,
 
   // Chart-specific types
   LineChartOptions,
@@ -88,10 +92,24 @@ export type {
   ScatterSeries,
   MarkerShape,
 
+  // Annotation, streaming and export types
+  ChartAnnotation,
+  AnnotationBase,
+  LineAnnotation,
+  BandAnnotation,
+  PointAnnotation,
+  AppendOptions,
+  ExportOptions,
+  ExportFormat,
+
   // Event types
   ChartEventType,
   ChartEvent,
   ChartEventHandler,
+  ChartInstance,
+
+  // Color types
+  CyberColorPalette,
 } from '../types';
 
 // ============================================================================

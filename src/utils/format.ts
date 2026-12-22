@@ -4,10 +4,12 @@
  */
 
 const numberFormats = new Map<string, Intl.NumberFormat>();
+const smallFormats = new Map<string, Intl.NumberFormat>();
 const dateFormats = new Map<string, Intl.DateTimeFormat>();
 
 /**
- * Formats a number for display (grouping, at most two decimals).
+ * Formats a number for display: grouping and at most two decimals. A number too small for those
+ * keeps three significant digits instead of reading "0".
  * @param locale - BCP 47 locale; the runtime default when omitted
  */
 export function formatNumber(value: number, locale?: string): string {
@@ -15,23 +17,60 @@ export function formatNumber(value: number, locale?: string): string {
     return '';
   }
   const key = locale ?? '';
-  let format = numberFormats.get(key);
+  const small = value !== 0 && Math.abs(value) < 0.01;
+  const formats = small ? smallFormats : numberFormats;
+  let format = formats.get(key);
   if (!format) {
-    format = new Intl.NumberFormat(locale, { maximumFractionDigits: 2 });
-    numberFormats.set(key, format);
+    format = new Intl.NumberFormat(
+      locale,
+      small ? { maximumSignificantDigits: 3 } : { maximumFractionDigits: 2 }
+    );
+    formats.set(key, format);
   }
   return format.format(value);
 }
 
 /**
- * Formats a date (or epoch milliseconds) as a short calendar date.
+ * Formats a date (or epoch milliseconds) as a short calendar date; an invalid one is empty.
  * @param locale - BCP 47 locale; the runtime default when omitted
  */
 export function formatDate(value: Date | number, locale?: string): string {
-  const key = locale ?? '';
+  return dateText(value, locale);
+}
+
+/** How much of the time a date needs: none, minutes or seconds */
+export type Clock = 0 | 1 | 2;
+
+const TIME = { hour: '2-digit', minute: '2-digit' } as const;
+
+/**
+ * Text of a date with the time that `clock` asks for; an invalid one is empty.
+ * @param tick - Short form for an axis: 'time' alone, or 'day' and time
+ */
+export function dateText(
+  value: Date | number,
+  locale?: string,
+  clock: Clock = 0,
+  tick?: 'time' | 'day'
+): string {
+  if (Number.isNaN(Number(value))) {
+    return '';
+  }
+  const key = `${locale} ${clock} ${tick}`;
   let format = dateFormats.get(key);
   if (!format) {
-    format = new Intl.DateTimeFormat(locale, { year: 'numeric', month: 'short', day: 'numeric' });
+    format = new Intl.DateTimeFormat(
+      locale,
+      tick
+        ? {
+            ...(tick === 'day' ? { month: 'short', day: 'numeric' } : {}),
+            ...TIME,
+            second: clock === 2 ? '2-digit' : undefined,
+          }
+        : clock
+          ? { dateStyle: 'medium', timeStyle: clock === 2 ? 'medium' : 'short' }
+          : { year: 'numeric', month: 'short', day: 'numeric' }
+    );
     dateFormats.set(key, format);
   }
   return format.format(value);

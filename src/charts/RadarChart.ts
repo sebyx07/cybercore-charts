@@ -3,8 +3,8 @@
  * SVG radar (spider) chart: one or many series over named axes
  */
 
-import { fitLabel, textWidth } from '../utils/format';
-import { clamp, cssEasing, degToRad, pointOnCircle, round } from '../utils/math';
+import { fitLabel, formatNumber, textWidth } from '../utils/format';
+import { clamp, degToRad, pointOnCircle, round } from '../utils/math';
 import {
   createCircle,
   createGroup,
@@ -13,22 +13,22 @@ import {
   createText,
   pointsToPath,
 } from '../utils/svg';
-import { prefersHighContrast, safeColor, uiColors } from '../utils/theme';
+import { prefersHighContrast, uiColors } from '../utils/theme';
 import { dataPointContent } from '../utils/Tooltip';
 
 import { BaseChart } from './BaseChart';
+import { GROWN, playEntry, SHRUNK } from './motion';
 import { mergeOptions } from './options';
 import {
   bindArrowKeys,
   createMarkerLegend,
   createReticle,
-  formatQuantity,
   markerPath,
   seriesMarker,
-  softenGlow,
 } from './markers';
 import {
   formatX,
+  hasPlace,
   hasValue,
   isPresent,
   normalizeSeries,
@@ -235,13 +235,11 @@ export class RadarChart extends BaseChart<ResolvedRadarOptions, DataPoint[] | Da
   }
 
   private colorOf(index: number): string {
-    return safeColor(
-      seriesPaint(this.series[index], index, this.series.length, this.options.theme)
-    );
+    return seriesPaint(this.series[index], index, this.series.length, this.options.theme);
   }
 
   private formatValue(value: number): string {
-    return this.options.formatValue?.(value) ?? formatQuantity(value, this.options.locale);
+    return this.options.formatValue?.(value) ?? formatNumber(value, this.options.locale);
   }
 
   /** Matches the points to the axes and gives every axis its scale and angle */
@@ -260,7 +258,7 @@ export class RadarChart extends BaseChart<ResolvedRadarOptions, DataPoint[] | Da
         return row;
       }
       for (const point of series.data) {
-        if (!isPresent(point) || !isPresent(point.x)) {
+        if (!isPresent(point) || !hasPlace(point.x)) {
           continue;
         }
         const name = formatX(point.x, this.options.locale);
@@ -364,7 +362,6 @@ export class RadarChart extends BaseChart<ResolvedRadarOptions, DataPoint[] | Da
       return;
     }
     this.addEffectDefinitions(this.options.glow, this.scanlinesEnabled());
-    softenGlow(this.defs);
     this.series.forEach((_, index) => {
       const color = this.colorOf(index);
       const { areaOpacity } = this.options;
@@ -872,17 +869,9 @@ export class RadarChart extends BaseChart<ResolvedRadarOptions, DataPoint[] | Da
   }
 
   private growFromCenter(groups: SVGGElement[], index: number, count: number): void {
-    const { duration, easing } = this.options.animation;
-    const delay = `${this.staggerDelay(index, count)}ms`;
+    const delay = this.staggerDelay(index, count);
     for (const group of groups) {
-      group.style.opacity = '0';
-      group.style.transform = 'scale(0)';
-      group.style.transition = `opacity ${duration}ms, transform ${duration}ms ${cssEasing(easing)}`;
-      group.style.transitionDelay = delay;
-      this.nextFrame(() => {
-        group.style.opacity = '1';
-        group.style.transform = 'scale(1)';
-      });
+      playEntry(group, SHRUNK, GROWN, this.options.animation, delay, (run) => this.nextFrame(run));
     }
   }
 

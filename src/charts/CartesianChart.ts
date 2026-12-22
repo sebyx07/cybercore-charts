@@ -4,19 +4,29 @@
  * tooltip content, annotations and the cursor of a `syncGroup`.
  */
 
-import { annotationSummary, drawAnnotations } from '../features/annotations';
+import { annotationSummary, drawAnnotations, MARK } from '../features/annotations';
 import { joinGroup, shareX } from '../features/sync';
-import { formatNumber, textWidth } from '../utils/format';
+import { dateText, formatNumber, textWidth } from '../utils/format';
 import { safeColor, uiColors } from '../utils/theme';
 import { dataPointContent } from '../utils/Tooltip';
 
 import { BaseChart } from './BaseChart';
-import { LEGEND_FONT_SIZE, LEGEND_ICON, legendInset } from './legend';
-import { hasValue, isPresent, pointLabel, seriesPaint, seriesSummary, xKey } from './series';
+import { LEGEND_FONT_SIZE, LEGEND_ICON, LEGEND_ROW, legendInset } from './legend';
+import type { clockOf } from './series';
+import {
+  formatX,
+  hasValue,
+  isPresent,
+  seriesPaint,
+  seriesSummary,
+  seriesTable,
+  xKey,
+} from './series';
 
 import type { ChartItem } from './BaseChart';
 import type { LabelSpot, PlotFrame } from '../features/annotations';
 import type {
+  AxisConfig,
   BaseChartOptions,
   ChartAnnotation,
   ChartPadding,
@@ -24,11 +34,14 @@ import type {
   DataSeries,
   LegendConfig,
 } from '../types';
+import type { ChartDataTable } from '../utils/a11y';
 
 interface CartesianOptions extends BaseChartOptions {
   annotations?: ChartAnnotation[];
   syncGroup?: string;
   legend?: LegendConfig;
+  xAxis?: AxisConfig;
+  yAxis?: AxisConfig;
 }
 
 /**
@@ -49,6 +62,9 @@ export abstract class CartesianChart<TOptions extends CartesianOptions> extends 
   /** Whether the marks are bars: sets the tooltip swatch and the cursor's shape */
   protected readonly bars: boolean = false;
 
+  /** Time shown with the dates of the current render, when several share a day */
+  protected dates: ReturnType<typeof clockOf> = { clock: 0, oneDay: false };
+
   private linkedX: DataPoint['x'] | null = null;
   private cursor: SVGGElement[] = [];
   private group: string | undefined;
@@ -61,8 +77,12 @@ export abstract class CartesianChart<TOptions extends CartesianOptions> extends 
   /** The padding, and the room of a legend that does not fit into it */
   protected override getPadding(): ChartPadding {
     const padding = super.getPadding();
-    const { legend } = this.options;
+    const { legend, yAxis, annotations } = this.options;
     if (legend?.show && this.series.length > 1) {
+      if (legend.position === 'top') {
+        // The title of the axis goes under the legend, and so do marks at the top of the plot
+        padding.top += yAxis?.show && yAxis.label ? LEGEND_ROW : annotations?.length ? MARK : 0;
+      }
       const names = this.series.map((series) => series.name);
       const inset = legendInset(names, legend, this.options);
       for (const side of ['top', 'right', 'bottom', 'left'] as const) {
@@ -77,6 +97,31 @@ export abstract class CartesianChart<TOptions extends CartesianOptions> extends 
     return point.color ? safeColor(point.color, seriesColor) : seriesColor;
   }
 
+  /** Name of a point: its own label or its x value */
+  protected nameOf(point: DataPoint): string {
+    return point.label || formatX(point.x, this.options.locale, this.dates.clock);
+  }
+
+  /** Text of an x value on the axis. Dates that share a day read as times */
+  protected tickText(x: DataPoint['x']): string {
+    const { clock, oneDay } = this.dates;
+    const { locale } = this.options;
+    return clock && x instanceof Date
+      ? dateText(x, locale, clock, oneDay ? 'time' : 'day')
+      : formatX(x, locale);
+  }
+
+  protected dataTableOf(name: string, xLabel?: string): ChartDataTable {
+    const { ariaLabel, locale } = this.options;
+    return seriesTable(
+      this.series,
+      ariaLabel || name,
+      (point) => this.nameOf(point),
+      locale,
+      xLabel
+    );
+  }
+
   protected tooltipContent(
     point: DataPoint,
     series: DataSeries,
@@ -88,7 +133,7 @@ export abstract class CartesianChart<TOptions extends CartesianOptions> extends 
       : dataPointContent(
           series.name,
           color,
-          pointLabel(point, locale),
+          this.nameOf(point),
           formatNumber(point.y, locale),
           this.bars ? 'square' : 'circle'
         );

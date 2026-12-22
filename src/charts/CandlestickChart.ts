@@ -3,8 +3,7 @@
  * SVG open/high/low/close chart with volume bars and gaps for missing sessions
  */
 
-import { LEGEND } from '../constants';
-import { fitLabel, formatNumber, textWidth } from '../utils/format';
+import { dateText, fitLabel, formatNumber, textWidth } from '../utils/format';
 import {
   clamp,
   createInvertedScale,
@@ -15,7 +14,6 @@ import {
   sum,
 } from '../utils/math';
 import {
-  createGlowFilter,
   createGroup,
   createLine,
   createPath,
@@ -26,9 +24,13 @@ import {
 import { themeColor, uiColors } from '../utils/theme';
 import { coloredContent } from '../utils/Tooltip';
 
+import { axisTitles } from './axes';
 import { BaseChart } from './BaseChart';
+import { drawLegend, layoutLegend, LEGEND_ROW } from './legend';
+import { HIDDEN, playEntry, SHOWN } from './motion';
 import { mergeOptions } from './options';
 import { formatX, isPresent } from './series';
+import { tickLabels } from './ticks';
 
 import type {
   CandlestickChartOptions,
@@ -37,6 +39,7 @@ import type {
   ScaleFunction,
 } from '../types';
 import type { ChartDataTable } from '../utils/a11y';
+import type { LegendLayout } from './legend';
 import type { UndefaultedOptionKeys } from './series';
 
 // ============================================================================
@@ -79,7 +82,6 @@ const DEFAULT_OPTIONS: CandlestickDefaults = {
   animation: {
     enabled: true,
     duration: 600,
-    easing: 'easeOutCubic',
     delay: 0,
     stagger: 20,
   },
@@ -129,8 +131,6 @@ const VOLUME_SHARE = 0.2;
 const VOLUME_GAP = 16;
 /** Fill opacity of a rising body, next to 1 for a falling one */
 const HOLLOW = 0.12;
-/** Keeps the blurred colours and dims them: a soft halo */
-const BLOOM_MATRIX = '1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 0.4 0';
 
 // ============================================================================
 // Sessions
@@ -323,15 +323,7 @@ export class CandlestickChart extends BaseChart<ResolvedCandlestickOptions, Cand
     if (!this.defs) {
       return;
     }
-    const { glow, theme } = this.options;
-    this.addEffectDefinitions(glow, this.scanlinesEnabled());
-    if (this.glowEnabled()) {
-      // The shared glow has a hard edge, which would close the space between candles
-      const config = typeof glow === 'object' ? glow : {};
-      const bloom = createGlowFilter(this.ref('bloom'), theme, config);
-      bloom.querySelector('feColorMatrix')?.setAttribute('values', BLOOM_MATRIX);
-      this.defs.appendChild(bloom);
-    }
+    this.addEffectDefinitions(this.options.glow, this.scanlinesEnabled());
     const hatch = createSVGElement('pattern', {
       id: this.ref('gap'),
       patternUnits: 'userSpaceOnUse',
@@ -358,15 +350,15 @@ export class CandlestickChart extends BaseChart<ResolvedCandlestickOptions, Cand
     this.svg.appendChild(this.chartArea);
 
     const padding = this.options.padding as ChartPadding;
-    const width = Math.max(0, this.options.width - padding.left - padding.right);
-    const height = Math.max(0, this.options.height - padding.top - padding.bottom);
+    const legend = this.directionLegend();
+    const left = padding.left + legend.inset.left;
+    const top = padding.top + legend.inset.top;
+    const width = Math.max(0, this.options.width - left - padding.right - legend.inset.right);
+    const height = Math.max(0, this.options.height - top - padding.bottom - legend.inset.bottom);
     const candles = this.candles(width);
     const layout = this.layOut(candles, width, height);
 
-    const plot = createGroup(
-      `${this.options.classPrefix}__plot`,
-      `translate(${padding.left}, ${padding.top})`
-    );
+    const plot = createGroup(`${this.options.classPrefix}__plot`, `translate(${left}, ${top})`);
     this.chartArea.appendChild(plot);
     this.renderAxes(plot, candles, layout);
     this.renderGaps(plot, candles, layout);
@@ -377,8 +369,8 @@ export class CandlestickChart extends BaseChart<ResolvedCandlestickOptions, Cand
       plot.appendChild(this.marker);
     }
     this.renderCandles(plot, candles, layout, animate);
-    if (this.options.legend.show && this.sessions.length > 0) {
-      this.renderDirectionLegend();
+    if (legend.slots.length > 0) {
+      this.renderDirectionLegend(legend);
     }
     if (this.scanlinesEnabled()) {
       this.chartArea.appendChild(this.createScanlinesOverlay());
@@ -453,7 +445,10 @@ export class CandlestickChart extends BaseChart<ResolvedCandlestickOptions, Cand
 
     if (yAxis.show) {
       group.appendChild(createLine(0, 0, 0, height, { stroke: uiColors.axis }));
-      for (const tick of layout.ticks) {
+      const texts = this.options.formatValue
+        ? layout.ticks.map((tick) => this.formatPrice(tick))
+        : tickLabels(layout.ticks, padding.left - 12, this.options.locale);
+      layout.ticks.forEach((tick, i) => {
         const y = layout.price(tick);
         if (yAxis.showGrid) {
           group.appendChild(
@@ -461,11 +456,9 @@ export class CandlestickChart extends BaseChart<ResolvedCandlestickOptions, Cand
           );
         }
         if (yAxis.showLabels) {
-          group.appendChild(
-            label(-10, y, yAxis.formatLabel?.(tick) ?? this.formatPrice(tick), 'end')
-          );
+          group.appendChild(label(-10, y, yAxis.formatLabel?.(tick) ?? texts[i], 'end'));
         }
-      }
+      });
       if (volumeHeight > 0 && yAxis.showLabels) {
         const top = priceHeight + VOLUME_GAP;
         group.append(
@@ -490,6 +483,7 @@ export class CandlestickChart extends BaseChart<ResolvedCandlestickOptions, Cand
         }
       });
     }
+    group.append(...axisTitles(xAxis, yAxis, width, height, prefix));
     plot.appendChild(group);
   }
 
@@ -549,10 +543,7 @@ export class CandlestickChart extends BaseChart<ResolvedCandlestickOptions, Cand
       return point.label;
     }
     return point.x instanceof Date && this.isIntraday()
-      ? new Intl.DateTimeFormat(this.options.locale, {
-          dateStyle: 'medium',
-          timeStyle: 'short',
-        }).format(point.x)
+      ? dateText(point.x, this.options.locale, 1)
       : formatX(point.x, this.options.locale);
   }
 
@@ -609,9 +600,7 @@ export class CandlestickChart extends BaseChart<ResolvedCandlestickOptions, Cand
   ): void {
     const prefix = this.options.classPrefix;
     const group = createGroup(`${prefix}__candles`);
-    if (this.glowEnabled()) {
-      group.setAttribute('filter', this.url('bloom'));
-    }
+    this.applyGlow(group);
 
     candles.forEach((candle, index) => {
       if (!candle) {
@@ -693,13 +682,7 @@ export class CandlestickChart extends BaseChart<ResolvedCandlestickOptions, Cand
   }
 
   private fadeIn(element: SVGElement, delay: number): void {
-    const { duration } = this.options.animation;
-    element.style.opacity = '0';
-    element.style.transition = `opacity ${duration}ms`;
-    element.style.transitionDelay = `${delay}ms`;
-    this.nextFrame(() => {
-      element.style.opacity = '1';
-    });
+    playEntry(element, HIDDEN, SHOWN, this.options.animation, delay, (run) => this.nextFrame(run));
   }
 
   /** Change from open to close: "▲ +1.5%". The arrow says it without the colour */
@@ -829,39 +812,38 @@ export class CandlestickChart extends BaseChart<ResolvedCandlestickOptions, Cand
   // Legend
   // ==========================================================================
 
-  /** Up and down as they are drawn: hollow and solid */
-  private renderDirectionLegend(): void {
-    const { classPrefix: prefix, width, upTheme, downTheme } = this.options;
-    const group = createGroup(`${prefix}__legend`);
-    group.setAttribute('aria-hidden', 'true');
-    const y = LEGEND.TOP_MARGIN;
+  /** Up and down as they are drawn: hollow and solid. Without sessions there is no legend */
+  private directionLegend(): LegendLayout {
+    const { legend, yAxis } = this.options;
+    const names = legend.show && this.sessions.length > 0 ? ['Up', 'Down'] : [];
+    const layout = layoutLegend(names, legend, this.options);
+    if (!yAxis.show || !yAxis.label) {
+      // A row along the top has its place in the padding, unless the title of the axis is there
+      layout.inset.top = Math.max(0, layout.inset.top - LEGEND_ROW);
+    }
+    return layout;
+  }
+
+  private renderDirectionLegend(layout: LegendLayout): void {
+    const { classPrefix: prefix, upTheme, downTheme } = this.options;
     const entries = [
       { name: 'Up', color: themeColor(upTheme), opacity: HOLLOW },
       { name: 'Down', color: themeColor(downTheme), opacity: 1 },
     ];
-    let x = width - (this.options.padding.right ?? 0);
-    for (const { name, color, opacity } of entries.reverse()) {
-      x -= textWidth(name, TICK_FONT_SIZE);
-      const text = createText(x, y, name, {
-        fill: uiColors.text,
-        fontSize: TICK_FONT_SIZE,
-        textAnchor: 'start',
-        className: `${prefix}__legend-text`,
-      });
-      x -= 12;
-      const icon = createPath(`M${x} ${y - 7}v3m0 8v3M${x - 3} ${y - 4}h6v8h-6z`, {
-        stroke: color,
-        strokeWidth: 1.5,
-        strokeLinecap: 'butt',
-        strokeLinejoin: 'miter',
-        fill: color,
-        className: `${prefix}__legend-icon`,
-      });
-      icon.setAttribute('fill-opacity', String(opacity));
-      x -= 20;
-      group.append(icon, text);
-    }
-    this.chartArea?.appendChild(group);
+    this.chartArea?.appendChild(
+      drawLegend(layout, entries, prefix, ({ color, opacity }, x, y) => {
+        const icon = createPath(`M${x + 8} ${y - 7}v3m0 8v3M${x + 5} ${y - 4}h6v8h-6z`, {
+          stroke: color,
+          strokeWidth: 1.5,
+          strokeLinecap: 'butt',
+          strokeLinejoin: 'miter',
+          fill: color,
+          className: `${prefix}__legend-icon`,
+        });
+        icon.setAttribute('fill-opacity', String(opacity));
+        return icon;
+      })
+    );
   }
 
   // ==========================================================================

@@ -19,6 +19,11 @@ const VISUALLY_HIDDEN =
   'position:absolute;width:1px;height:1px;margin:-1px;padding:0;border:0;' +
   'overflow:hidden;clip:rect(0 0 0 0);clip-path:inset(50%);white-space:nowrap;';
 
+/** Whether a key press belongs to the browser or the system: Alt+Left goes back in history */
+export function isShortcut(event: KeyboardEvent): boolean {
+  return event.altKey || event.ctrlKey || event.metaKey;
+}
+
 /** Adds a row of cells; `scope` tells which of them are headers */
 function addRow(
   section: HTMLTableSectionElement,

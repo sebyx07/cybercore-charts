@@ -10,6 +10,7 @@ import { prefersHighContrast, safeColor, seriesColor, themeColor, uiColors } fro
 import { segmentContent } from '../utils/Tooltip';
 
 import { BaseChart } from './BaseChart';
+import { HIDDEN, playEntry, SHOWN } from './motion';
 import { mergeOptions } from './options';
 import { isPresent } from './series';
 
@@ -52,7 +53,6 @@ const DEFAULT_OPTIONS: TreemapDefaults = {
   animation: {
     enabled: true,
     duration: 600,
-    easing: 'easeOutCubic',
     delay: 0,
     stagger: 30,
   },
@@ -168,8 +168,9 @@ function cutOf({ width, height }: BoundingBox): number {
   return Math.min(MAX_CUT, width / 5, height / 5);
 }
 
+/** Whether a value gets a tile; sums of values beyond these limits are no numbers any more */
 function hasArea(item: TreemapItem | null | undefined): item is TreemapItem {
-  return isPresent(item) && Number.isFinite(item.value) && item.value > 0;
+  return typeof item?.value === 'number' && item.value > 1e-300 && item.value < 1e300;
 }
 
 function isGroup(entry: TreemapItem | TreemapGroup): entry is TreemapGroup {
@@ -490,15 +491,10 @@ export class TreemapChart extends BaseChart<
   }
 
   private animateTiles(tiles: SVGGElement, labels: SVGGElement): void {
-    const { duration } = this.options.animation;
-    const fade = (element: SVGElement, delay: number) => {
-      element.style.opacity = '0';
-      element.style.transition = `opacity ${duration}ms`;
-      element.style.transitionDelay = `${delay}ms`;
-      this.nextFrame(() => {
-        element.style.opacity = '1';
-      });
-    };
+    const fade = (element: SVGElement, delay: number) =>
+      playEntry(element, HIDDEN, SHOWN, this.options.animation, delay, (run) =>
+        this.nextFrame(run)
+      );
     if (this.items.length > MAX_STAGGERED) {
       fade(tiles, 0);
     } else {
