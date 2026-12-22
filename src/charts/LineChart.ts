@@ -5,12 +5,11 @@
 
 import { annotationValues } from '../features/annotations';
 import { appendWindow } from '../features/stream';
-import { fitLabel, formatNumber, textWidth } from '../utils/format';
+import { fitLabel, formatNumber, textWidth, widestText } from '../utils/format';
 import {
   clamp,
   createBandScale,
   createLinearScale,
-  generateTicks,
   niceExtent,
   simplifyIndices,
   smoothPath,
@@ -35,7 +34,7 @@ import { CartesianChart } from './CartesianChart';
 import { GROWN, playEntry, SHRUNK } from './motion';
 import { mergeOptions } from './options';
 import { clockOf, hasPlace, hasValue, isPresent, normalizeSeries, xKey } from './series';
-import { tickLabels } from './ticks';
+import { NAME_GAP, TICK_FONT_SIZE, ticksOn } from './ticks';
 
 import type { ChartItem } from './BaseChart';
 import type { UndefaultedOptionKeys } from './series';
@@ -85,6 +84,7 @@ interface LineScales {
   xPos: (x: DataPoint['x']) => number | null;
   yScale: (value: number) => number;
   yTicks: number[];
+  yNames: string[];
   yMin: number;
   yMax: number;
   xTicks: Array<{ x: number; text: string }>;
@@ -142,7 +142,6 @@ const DEFAULT_OPTIONS: LineDefaults = {
   simplifyTolerance: 1,
 };
 
-const TICK_FONT_SIZE = 11;
 /** Rounding error a point on the edge of the plot may have */
 const EDGE = 0.01;
 
@@ -173,10 +172,8 @@ function visiblePoints<T extends Point>(run: T[]): T[] {
 const ENTRY_STYLES = ['transition', 'stroke-dasharray', 'opacity', 'transform'];
 
 function linePath(points: Point[], interpolation: LineInterpolation): string {
-  if (points.length < 2) {
-    return points.length === 1 ? `M ${points[0].x} ${points[0].y}` : '';
-  }
-  switch (interpolation) {
+  // A lone point has no curve
+  switch (points.length > 1 ? interpolation : 'linear') {
     case 'smooth':
       return smoothPath(points, 0.5);
     case 'step':
@@ -215,9 +212,8 @@ export class LineChart extends CartesianChart<ResolvedLineOptions> {
   // ==========================================================================
 
   private applyDimensions(): void {
-    const dims = this.validateDimensions(this.options.width, this.options.height, 'LineChart');
-    this.options.width = dims.width;
-    this.options.height = dims.height;
+    const { width, height } = this.options;
+    Object.assign(this.options, this.validateDimensions(width, height, 'LineChart'));
   }
 
   // ==========================================================================
@@ -314,9 +310,6 @@ export class LineChart extends CartesianChart<ResolvedLineOptions> {
 
   private calculateScales(): LineScales {
     const { yAxis, xAxis, annotations } = this.options;
-    const padding = this.getPadding();
-    const width = Math.max(0, this.options.width - padding.left - padding.right);
-    const height = Math.max(0, this.options.height - padding.top - padding.bottom);
     const marked = annotationValues(annotations);
     let dataMin = Math.min(...marked);
     let dataMax = Math.max(...marked);
@@ -347,10 +340,13 @@ export class LineChart extends CartesianChart<ResolvedLineOptions> {
     );
     const yMin = yAxis.min ?? niceMin;
     const yMax = yAxis.max ?? niceMax;
+    const yTicks = ticksOn(yMin, yMax, yAxis.ticks);
+    const yNames = this.fitNames(yAxis, this.tickTexts(yAxis, yTicks));
+
+    const padding = this.getPadding();
+    const width = Math.max(0, this.options.width - padding.left - padding.right);
+    const height = Math.max(0, this.options.height - padding.top - padding.bottom);
     const yScale = createLinearScale(yMin, yMax, height, 0);
-    const yTicks = generateTicks(yMin, yMax, yAxis.ticks).filter(
-      (tick) => tick >= yMin - 1e-9 && tick <= yMax + 1e-9
-    );
 
     const xValues = [...xs.values()];
     const first = xValues[0];
@@ -398,30 +394,37 @@ export class LineChart extends CartesianChart<ResolvedLineOptions> {
       },
     };
 
-    let count = xAxis.ticks || 5;
-    if (this.dates.clock && !xAxis.formatLabel) {
-      // Times are only told apart when they are written in full
-      count = Math.min(count, width / (textWidth(this.tickText(first), TICK_FONT_SIZE) + 8));
+    const ticksOf = (count: number) => {
+      const step = Math.max(1, Math.ceil(xValues.length / count));
+      return xValues
+        .filter((_, i) => i % step === 0)
+        .map((x) => ({
+          x: xPos(x) ?? 0,
+          text: xAxis.formatLabel?.(x as number | string) ?? this.tickText(x),
+        }));
+    };
+    const count = xAxis.ticks || 5;
+    let xTicks = ticksOf(count);
+    if (first instanceof Date && !xAxis.formatLabel) {
+      // Dates are only told apart when they are written in full
+      const widest = widestText(
+        xTicks.map(({ text }) => text),
+        TICK_FONT_SIZE
+      );
+      xTicks = ticksOf(Math.min(count, Math.max(1, Math.floor(width / (widest + 4)))));
     }
-    const step = Math.max(1, Math.ceil(xValues.length / count));
-    const xTicks = xValues
-      .filter((_, i) => i % step === 0)
-      .map((x) => ({
-        x: xPos(x) ?? 0,
-        text: xAxis.formatLabel ? xAxis.formatLabel(x as number | string) : this.tickText(x),
-      }));
     const xLabelWidth = xTicks.length > 0 ? width / xTicks.length - 4 : width;
 
-    return { width, height, xPos, yScale, yTicks, yMin, yMax, xTicks, xLabelWidth };
+    return { width, height, xPos, yScale, yTicks, yNames, yMin, yMax, xTicks, xLabelWidth };
   }
 
   private renderAxes(scales: LineScales): SVGGElement[] {
-    const { classPrefix: prefix, locale, xAxis, yAxis } = this.options;
+    const { classPrefix: prefix, xAxis, yAxis } = this.options;
     if (!xAxis.show && !yAxis.show) {
       return [];
     }
     const { width, height } = scales;
-    const { left, top } = this.getPadding();
+    const { left, top, right } = this.getPadding();
     const axes = createGroup(`${prefix}__axes`, `translate(${left}, ${top})`);
     axes.setAttribute('aria-hidden', 'true');
     let axis = axes;
@@ -453,14 +456,13 @@ export class LineChart extends CartesianChart<ResolvedLineOptions> {
     if (yAxis.show) {
       axis = axes.appendChild(createGroup(`${prefix}__y-axis`));
       line('axis', 0, 0, 0, height);
-      const texts = tickLabels(scales.yTicks, left - 12, locale);
       scales.yTicks.forEach((tick, i) => {
         const y = scales.yScale(tick);
         if (yAxis.showGrid) {
           line('grid', 0, y, width, y);
         }
         if (yAxis.showLabels) {
-          label(-10, y, yAxis.formatLabel?.(tick) ?? texts[i], left - 12, 'end');
+          label(-10, y, scales.yNames[i], this.nameRoom - NAME_GAP, 'end');
         }
       });
     }
@@ -473,7 +475,10 @@ export class LineChart extends CartesianChart<ResolvedLineOptions> {
           line('grid', x, 0, x, height);
         }
         if (xAxis.showLabels) {
-          label(x, height + 20, text, scales.xLabelWidth, 'middle');
+          // A name at the end of the axis moves in rather than leave the chart
+          const half = Math.min(textWidth(text, TICK_FONT_SIZE), scales.xLabelWidth) / 2;
+          const inside = clamp(x, half - left, width + right - half);
+          label(inside, height + 20, text, scales.xLabelWidth, 'middle');
         }
       }
     }
@@ -536,7 +541,7 @@ export class LineChart extends CartesianChart<ResolvedLineOptions> {
 
     this.series.forEach((series, seriesIndex) => {
       const plot = (this.plots[seriesIndex] ??= {
-        group: createGroup(`${prefix}__series`, `translate(${left}, ${top})`),
+        group: createGroup(`${prefix}__series`),
         marks: [],
       });
       if (series.visible === false) {
@@ -544,6 +549,7 @@ export class LineChart extends CartesianChart<ResolvedLineOptions> {
       }
       const { group, marks } = plot;
       group.setAttribute('data-series-id', series.id);
+      group.setAttribute('transform', `translate(${left}, ${top})`);
       const color = this.colorOf(series, seriesIndex);
       const runs = this.reduceRuns(this.plotRuns(series, scales));
       const paths = runs.map((run) => linePath(run, this.options.interpolation));

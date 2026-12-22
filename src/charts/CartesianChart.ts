@@ -22,6 +22,7 @@ import {
   seriesTable,
   xKey,
 } from './series';
+import { leftPadding, NAME_GAP, tickLabels } from './ticks';
 
 import type { ChartItem } from './BaseChart';
 import type { LabelSpot, PlotFrame } from '../features/annotations';
@@ -65,6 +66,9 @@ export abstract class CartesianChart<TOptions extends CartesianOptions> extends 
   /** Time shown with the dates of the current render, when several share a day */
   protected dates: ReturnType<typeof clockOf> = { clock: 0, oneDay: false };
 
+  /** Left padding that the names on the axis need */
+  protected nameRoom = 0;
+
   private linkedX: DataPoint['x'] | null = null;
   private cursor: SVGGElement[] = [];
   private group: string | undefined;
@@ -74,9 +78,25 @@ export abstract class CartesianChart<TOptions extends CartesianOptions> extends 
     return seriesPaint(series, index, this.series.length, this.options.theme ?? 'accent');
   }
 
-  /** The padding, and the room of a legend that does not fit into it */
+  /** Makes room for the names left of the plot; call before the first getPadding() of a render */
+  protected fitNames(axis: AxisConfig, names: string[]): string[] {
+    this.nameRoom = leftPadding(axis, names, this.options);
+    return names;
+  }
+
+  /** Texts of the value ticks; `room` when they are not left of the plot */
+  protected tickTexts(
+    axis: AxisConfig,
+    ticks: number[],
+    room = super.getPadding().left - NAME_GAP
+  ): string[] {
+    return tickLabels(ticks, room, this.options.locale, (tick) => axis.formatLabel?.(tick));
+  }
+
+  /** The padding, and the room of names and of a legend that do not fit into it */
   protected override getPadding(): ChartPadding {
     const padding = super.getPadding();
+    padding.left = Math.max(padding.left, this.nameRoom);
     const { legend, yAxis, annotations } = this.options;
     if (legend?.show && this.series.length > 1) {
       if (legend.position === 'top') {

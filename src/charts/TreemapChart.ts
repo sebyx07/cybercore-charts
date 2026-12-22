@@ -3,6 +3,7 @@
  * SVG treemap with a squarified layout and one level of grouping
  */
 
+import { counted } from '../utils/a11y';
 import { formatNumber, textWidth } from '../utils/format';
 import { round, sum } from '../utils/math';
 import { createGroup, createPath, createText } from '../utils/svg';
@@ -204,9 +205,8 @@ export class TreemapChart extends BaseChart<
   // ==========================================================================
 
   private applyDimensions(): void {
-    const dims = this.validateDimensions(this.options.width, this.options.height, 'TreemapChart');
-    this.options.width = dims.width;
-    this.options.height = dims.height;
+    const { width, height } = this.options;
+    Object.assign(this.options, this.validateDimensions(width, height, 'TreemapChart'));
   }
 
   /**
@@ -558,7 +558,7 @@ export class TreemapChart extends BaseChart<
     const groups = this.blocks.filter((block) => block.grouped).length;
     const largest = tiles.reduce((best, tile) => (tile.item.value > best.item.value ? tile : best));
     return (
-      `${tiles.length} tiles${groups > 0 ? ` in ${groups} groups` : ''}, ` +
+      `${counted(tiles.length, 'tile')}${groups > 0 ? ` in ${counted(groups, 'group')}` : ''}, ` +
       `total ${this.formatValue(this.getTotal())}. Largest: ${largest.item.label} ` +
       `(${this.percentage(largest.item.value)}).`
     );

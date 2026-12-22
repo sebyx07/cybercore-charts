@@ -11,10 +11,12 @@ import { DonutChart } from '../src/charts/DonutChart';
 import { GaugeChart } from '../src/charts/GaugeChart';
 import { LineChart } from '../src/charts/LineChart';
 import { Sparkline } from '../src/charts/Sparkline';
+import { createChart } from '../src/index';
 import { SERIES_PALETTE } from '../src/utils/theme';
 
 import { mount, press, resetDocument } from './helpers/dom';
 
+import type { ChartType } from '../src/index';
 import type { DataPoint, DataSeries } from '../src/types';
 
 const quiet = { animate: false } as const;
@@ -69,6 +71,30 @@ describe('accessible name and description', () => {
     expect(desc).toContain('3 points');
     expect(desc).toContain('10');
     expect(desc).toContain('25');
+  });
+
+  it.each<[ChartType, object, string]>([
+    ['line', { data: data.slice(0, 1) }, '1 series, 1 point.'],
+    ['bar', { data: data.slice(0, 1) }, '1 series, 1 point.'],
+    ['radar', { data: data.slice(0, 1) }, '1 series, 1 point. Series 1: min 10, max 10. 1 axis: '],
+    ['scatter', { data: [{ x: 1, y: 2 }] }, '1 series, 1 point.'],
+    ['donut', { data: [{ label: 'a', value: 4 }] }, '1 segment, total 4.'],
+    ['treemap', { data: [{ label: 'a', value: 4 }] }, '1 tile, total 4.'],
+    [
+      'treemap',
+      { data: [{ label: 'g', children: [{ label: 'a', value: 4 }] }] },
+      '1 tile in 1 group,',
+    ],
+    ['heatmap', { data: [{ x: 'a', y: 'b', value: 4 }] }, '1 row by 1 column, 1 value, 0 missing.'],
+    [
+      'candlestick',
+      { data: [{ x: 'a', open: 1, high: 4, low: 1, close: 2 }] },
+      '1 session, a to a.',
+    ],
+  ])('counts one of a kind in the singular (%s)', (type, options, text) => {
+    const el = mount();
+    createChart(type, el, { ...quiet, locale: 'en-US', ...options } as never);
+    expect(el.querySelector('svg desc')!.textContent).toContain(text);
   });
 
   it('describes a gauge by its value and keeps it current', () => {

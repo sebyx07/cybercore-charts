@@ -23,7 +23,7 @@ export class ChartEventEmitter {
     }
     const handlers = this.eventHandlers.get(event);
     if (handlers) {
-      handlers.add(handler as ChartEventHandler);
+      handlers.add(handler);
     }
   }
 

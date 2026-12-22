@@ -9,12 +9,12 @@ import { createDataTable, hideTable, isShortcut } from '../utils/a11y';
 import { standaloneSVG } from '../utils/export';
 import { ResponsiveManager } from '../utils/ResponsiveManager';
 import {
-  clearElement,
   createGlowFilter,
   createLine,
   createRect,
   createSVGElement,
   createScanlinesPattern,
+  setAttributes,
 } from '../utils/svg';
 import {
   applySystemColors,
@@ -25,6 +25,7 @@ import {
 import { Tooltip } from '../utils/Tooltip';
 
 import { drawLegend, layoutSeriesLegend } from './legend';
+import { definedOptions } from './options';
 
 import type {
   BaseChartOptions,
@@ -92,6 +93,16 @@ function chartId(): string {
 const charts = new WeakMap<Element, { destroy(): void }>();
 
 const ITEM_ATTRIBUTE = 'data-item';
+
+/** How far a key moves the focus between marks; it stops at the first and the last one */
+const MOVES: Record<string, number> = {
+  ArrowRight: 1,
+  ArrowDown: 1,
+  ArrowLeft: -1,
+  ArrowUp: -1,
+  Home: -Infinity,
+  End: Infinity,
+};
 
 /** Milliseconds between updates of the accessible text while data streams in */
 const LIVE_TEXT_INTERVAL = 5000;
@@ -169,6 +180,8 @@ export abstract class BaseChart<
   private animateOnRender = true;
   private itemOf = new WeakMap<Element, ChartItem>();
   private liveTextTimer: ReturnType<typeof setTimeout> | null = null;
+  /** Writes the text that waits for the timer */
+  private writeLiveText: (() => void) | null = null;
   /** Hidden box holding the data table */
   private dataTable: HTMLElement | null = null;
   private titleElement: SVGTitleElement | null = null;
@@ -277,15 +290,12 @@ export abstract class BaseChart<
   protected createRoot(className: string, width: number, height: number): SVGSVGElement {
     charts.get(this.container)?.destroy();
     charts.set(this.container, this);
-    clearElement(this.container);
+    this.container.replaceChildren();
     this.dataTable = null;
     this.rootClass = [className, this.classPrefix()];
 
     const [titleId, descId] = [this.ref('title'), this.ref('desc')];
-    const svg = createSVGElement('svg', {
-      width,
-      height,
-      viewBox: `0 0 ${width} ${height}`,
+    const svg = (this.svg = createSVGElement('svg', {
       class: className,
       role: 'img',
       // Geometry is computed left-to-right; keep text anchors stable in RTL pages
@@ -296,7 +306,8 @@ export abstract class BaseChart<
       tabindex: -1,
       'aria-labelledby': titleId,
       'aria-describedby': descId,
-    });
+    }));
+    this.updateSVGDimensions(width, height);
     svg.style.display = 'block';
     svg.style.fontFamily = uiColors.font;
     applySystemColors(svg);
@@ -307,7 +318,6 @@ export abstract class BaseChart<
 
     this.bindInteractions(svg);
     this.container.appendChild(svg);
-    this.svg = svg;
     return svg;
   }
 
@@ -327,7 +337,7 @@ export abstract class BaseChart<
   /** Empties <defs> and lets the chart refill it (after option changes) */
   protected rebuildDefinitions(): void {
     if (this.defs) {
-      clearElement(this.defs);
+      this.defs.replaceChildren();
       this.createDefinitions();
     }
   }
@@ -479,7 +489,7 @@ export abstract class BaseChart<
     if (!this.eventHandlers.has(event)) {
       this.eventHandlers.set(event, new Set());
     }
-    this.eventHandlers.get(event)?.add(handler as ChartEventHandler);
+    this.eventHandlers.get(event)?.add(handler);
   }
 
   /**
@@ -569,9 +579,11 @@ export abstract class BaseChart<
     this.itemOf.set(item.element, item);
     item.element.setAttribute(ITEM_ATTRIBUTE, String(index));
     if (this.keyboardEnabled()) {
-      item.element.setAttribute('tabindex', index === 0 ? '0' : '-1');
-      item.element.setAttribute('role', 'img');
-      item.element.setAttribute('aria-label', item.label);
+      setAttributes(item.element, {
+        tabindex: index === 0 ? 0 : -1,
+        role: 'img',
+        'aria-label': item.label,
+      });
     }
   }
 
@@ -617,18 +629,14 @@ export abstract class BaseChart<
   }
 
   private setFocusRing(element: SVGElement, on: boolean): void {
+    const { style } = element;
+    let ring = [uiColors.focus, '2'];
     if (on) {
-      this.savedFocusStroke.set(element, [
-        element.style.getPropertyValue('stroke'),
-        element.style.getPropertyValue('stroke-width'),
-      ]);
-      element.style.setProperty('stroke', uiColors.focus);
-      element.style.setProperty('stroke-width', '2');
-      return;
+      this.savedFocusStroke.set(element, [style.stroke, style.strokeWidth]);
+    } else {
+      ring = this.savedFocusStroke.get(element) ?? ['', ''];
     }
-    const [stroke, width] = this.savedFocusStroke.get(element) ?? ['', ''];
-    element.style.setProperty('stroke', stroke);
-    element.style.setProperty('stroke-width', width);
+    [style.stroke, style.strokeWidth] = ring;
   }
 
   private handleKey(event: KeyboardEvent): void {
@@ -636,18 +644,9 @@ export abstract class BaseChart<
     if (!item || isShortcut(event)) {
       return;
     }
-    const index = this.items.indexOf(item);
-    const moves: Record<string, number> = {
-      ArrowRight: index + 1,
-      ArrowDown: index + 1,
-      ArrowLeft: index - 1,
-      ArrowUp: index - 1,
-      Home: 0,
-      End: this.items.length - 1,
-    };
-    if (event.key in moves) {
+    if (event.key in MOVES) {
       event.preventDefault();
-      this.focusItem(moves[event.key]);
+      this.focusItem(this.items.indexOf(item) + MOVES[event.key]);
     } else if (event.key === 'Enter' || event.key === ' ') {
       event.preventDefault();
       item.activate();
@@ -740,13 +739,19 @@ export abstract class BaseChart<
    * the data table on every frame would flood a screen reader.
    */
   protected describeLive(describe: () => void): void {
-    this.liveTextTimer ??= setTimeout(() => {
-      this.liveTextTimer = null;
+    this.writeLiveText = () => {
+      this.dropLiveText();
       if (this.keyboardEnabled()) {
         this.items.forEach((item) => item.element.setAttribute('aria-label', item.label));
       }
       describe();
-    }, LIVE_TEXT_INTERVAL);
+    };
+    this.liveTextTimer ??= setTimeout(() => this.writeLiveText?.(), LIVE_TEXT_INTERVAL);
+  }
+
+  private dropLiveText(): void {
+    clearTimeout(this.liveTextTimer ?? undefined);
+    this.liveTextTimer = this.writeLiveText = null;
   }
 
   private renderDataTable(): void {
@@ -780,12 +785,12 @@ export abstract class BaseChart<
     }
     this.shownContent = content;
     const pointer = event ?? (this.options.tooltip?.followCursor ? this.activeEvent : undefined);
-    if (pointer) {
-      this.tooltipManager.show(content, pointer.clientX, pointer.clientY);
-      return;
-    }
     const rect = anchor.getBoundingClientRect();
-    this.tooltipManager.show(content, rect.left + rect.width / 2, rect.top);
+    this.tooltipManager.show(
+      content,
+      pointer ? pointer.clientX : rect.left + rect.width / 2,
+      pointer ? pointer.clientY : rect.top
+    );
   }
 
   /** Hides the tooltip */
@@ -844,6 +849,7 @@ export abstract class BaseChart<
    */
   toSVG(): string {
     this.settle();
+    this.writeLiveText?.();
     return standaloneSVG(this.getSVG());
   }
 
@@ -926,8 +932,7 @@ export abstract class BaseChart<
     }
     this.animationFrame = this.queuedFrame = null;
     this.frameQueue = [];
-    clearTimeout(this.liveTextTimer ?? undefined);
-    this.liveTextTimer = null;
+    this.dropLiveText();
 
     this.responsiveManager?.destroy();
     this.responsiveManager = null;
@@ -940,12 +945,8 @@ export abstract class BaseChart<
       charts.delete(this.container);
     }
 
-    this.svg = null;
-    this.defs = null;
-    this.chartArea = null;
-    this.dataTable = null;
-    this.titleElement = null;
-    this.descElement = null;
+    this.svg = this.defs = this.chartArea = this.dataTable = null;
+    this.titleElement = this.descElement = null;
     this.resetItems();
     this.eventHandlers.clear();
   }
@@ -964,13 +965,7 @@ export abstract class BaseChart<
    * @returns The padding object with all sides defined
    */
   protected getPadding(): ChartPadding {
-    const padding = (this.options as BaseChartOptions).padding;
-    return {
-      top: padding?.top ?? DEFAULT_PADDING.top,
-      right: padding?.right ?? DEFAULT_PADDING.right,
-      bottom: padding?.bottom ?? DEFAULT_PADDING.bottom,
-      left: padding?.left ?? DEFAULT_PADDING.left,
-    };
+    return { ...DEFAULT_PADDING, ...definedOptions(this.options.padding ?? {}) };
   }
 
   /**
@@ -980,9 +975,7 @@ export abstract class BaseChart<
    */
   protected updateSVGDimensions(width: number, height: number): void {
     if (this.svg) {
-      this.svg.setAttribute('width', String(width));
-      this.svg.setAttribute('height', String(height));
-      this.svg.setAttribute('viewBox', `0 0 ${width} ${height}`);
+      setAttributes(this.svg, { width, height, viewBox: `0 0 ${width} ${height}` });
     }
   }
 

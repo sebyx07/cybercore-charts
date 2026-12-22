@@ -36,6 +36,9 @@ Save this as an `.html` file and open it:
 </body>
 ```
 
+The charts are made for dark pages: their text is light and cannot be read on
+white.
+
 **[Live demo and playgrounds](https://sebyx07.github.io/cybercore-charts/)** ·
 [Docs](https://sebyx07.github.io/cybercore-charts/docs/) ·
 [Dashboard example](https://sebyx07.github.io/cybercore-charts/dashboard/) ·

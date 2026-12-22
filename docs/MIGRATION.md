@@ -61,6 +61,22 @@ The glow is a soft halo behind each mark. In 0.3 it also thickened the marks and
 bent the edges of bars. If you made lines thinner or bars narrower to make up
 for that, undo it.
 
+## Names on the axes
+
+Names that were cut are written in full now, so some charts look different:
+
+- The default left padding of line and bar charts grows to fit the names on the
+  y axis, up to a third of the chart. To line up the plots of several charts,
+  give them the same `padding.left`, other than the default 50.
+- Large numbers are shortened: "2.5M" instead of "2,50…".
+- A line chart shows fewer dates, each in full. A bar chart with many categories
+  names every nth one.
+
+## The tooltip element
+
+`.cyber-chart-tooltip` is inside the chart's container. It was at the end of
+`<body>`, so a selector such as `body > .cyber-chart-tooltip` no longer matches.
+
 ## Hidden series
 
 A line chart no longer scales its axis to series with `visible: false`, as bar

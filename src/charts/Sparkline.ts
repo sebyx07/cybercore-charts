@@ -97,9 +97,8 @@ export class Sparkline extends BaseChart<ResolvedSparklineOptions, number[]> {
   }
 
   private applyDimensions(): void {
-    const dims = this.validateDimensions(this.options.width, this.options.height, 'Sparkline');
-    this.options.width = dims.width;
-    this.options.height = dims.height;
+    const { width, height } = this.options;
+    Object.assign(this.options, this.validateDimensions(width, height, 'Sparkline'));
   }
 
   private color(): string {

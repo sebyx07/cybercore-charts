@@ -17,6 +17,7 @@ import { LineChart } from '../../src/charts/LineChart';
 import CyberChartModifier, { cyberChart } from '../../src/ember';
 import { mount, resetDocument } from '../helpers/dom';
 
+import type { CyberChartCallbacks } from '../../src/ember';
 import type { ChartEvent, DataPoint } from '../../src/types';
 
 const POINTS: DataPoint[] = [
@@ -120,6 +121,19 @@ describe('cyberChart modifier', () => {
     expect(first).not.toHaveBeenCalled();
     expect(second).toHaveBeenCalledOnce();
     expect(second.mock.calls[0]?.[0].type).toBe('resize');
+  });
+
+  it('takes a handler that names the data of its event', () => {
+    const picked: DataPoint[] = [];
+    // tsc checks this assignment as Glint does in a template
+    const callbacks: CyberChartCallbacks<'line'> = {
+      onPointClick: (event: ChartEvent<{ point: DataPoint }>) => picked.push(event.data.point),
+    };
+    const { element } = install('line', { data: POINTS, animate: false, ...callbacks });
+    element
+      .querySelector('.cyber-chart__point')
+      ?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    expect(picked).toEqual([POINTS[0]]);
   });
 
   it('destroys the chart with the element and reports it first', () => {

@@ -26,6 +26,20 @@ export interface TooltipOptions {
 
 type RequiredTooltipOptions = Required<TooltipOptions>;
 
+/**
+ * Start of the tooltip along one axis of the viewport: at an offset from its mark, or before the
+ * mark when the far edge is too close
+ */
+function place(mark: number, offset: number, size: number, viewport: number): number {
+  let start = mark + offset;
+  if (start + size > viewport - TOOLTIP.BOUNDARY_THRESHOLD) {
+    start = mark - size - Math.abs(offset);
+  }
+  // A small screen may have room on neither side. A mark that is scrolled out of view keeps its
+  // tooltip there.
+  return mark >= 0 && mark <= viewport ? Math.max(TOOLTIP.BOUNDARY_THRESHOLD, start) : start;
+}
+
 // ============================================================================
 // Tooltip Class
 // ============================================================================
@@ -112,30 +126,10 @@ export class Tooltip {
     // Measured where the whole viewport is free, then positioned with boundary detection
     element.style.left = element.style.top = '0';
     const { width, height } = element.getBoundingClientRect();
-    const { OFFSET_X, OFFSET_Y, BOUNDARY_THRESHOLD } = TOOLTIP;
-    let left = x + OFFSET_X;
-    let top = y - OFFSET_Y;
-
-    // Flip if too close to right edge
-    if (left + width > window.innerWidth - BOUNDARY_THRESHOLD) {
-      left = x - width - OFFSET_X;
-    }
-
-    // Flip if too close to bottom edge
-    if (top + height > window.innerHeight - BOUNDARY_THRESHOLD) {
-      top = y - height - OFFSET_Y;
-    }
-
-    // A small screen may have room on neither side. A mark that is scrolled out of view keeps its
-    // tooltip there.
-    if (x >= 0 && x <= window.innerWidth) {
-      left = Math.max(BOUNDARY_THRESHOLD, left);
-    }
-    if (y >= 0 && y <= window.innerHeight) {
-      top = Math.max(BOUNDARY_THRESHOLD, top);
-    }
-
     const inPage = element.style.position === 'absolute';
+    const { OFFSET_X, OFFSET_Y } = TOOLTIP;
+    const left = place(x, OFFSET_X, width, window.innerWidth);
+    const top = place(y, -OFFSET_Y, height, window.innerHeight);
     element.style.left = `${inPage ? left + window.scrollX : left}px`;
     element.style.top = `${inPage ? top + window.scrollY : top}px`;
     element.style.opacity = '1';

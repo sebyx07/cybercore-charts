@@ -19,23 +19,24 @@ const VISUALLY_HIDDEN =
   'position:absolute;width:1px;height:1px;margin:-1px;padding:0;border:0;' +
   'overflow:hidden;clip:rect(0 0 0 0);clip-path:inset(50%);white-space:nowrap;';
 
+/** "1 point", "2 points" */
+export function counted(count: number, noun: string): string {
+  return `${count} ${noun}${count === 1 ? '' : 's'}`;
+}
+
 /** Whether a key press belongs to the browser or the system: Alt+Left goes back in history */
 export function isShortcut(event: KeyboardEvent): boolean {
   return event.altKey || event.ctrlKey || event.metaKey;
 }
 
-/** Adds a row of cells; `scope` tells which of them are headers */
-function addRow(
-  section: HTMLTableSectionElement,
-  values: string[],
-  scope: (column: number) => 'col' | 'row' | null
-): void {
+/** Adds a row of cells: headers of their columns, or the first one a header of its row */
+function addRow(section: HTMLTableSectionElement, values: string[], scope: 'col' | 'row'): void {
   const row = section.appendChild(document.createElement('tr'));
   values.forEach((value, column) => {
-    const heads = scope(column);
+    const heads = scope === 'col' || column === 0;
     const cell = row.appendChild(document.createElement(heads ? 'th' : 'td'));
     if (heads) {
-      cell.setAttribute('scope', heads);
+      cell.setAttribute('scope', scope);
     }
     cell.textContent = value;
   });
@@ -57,9 +58,9 @@ export function createDataTable(data: ChartDataTable, className: string): HTMLTa
       : data.caption;
 
   const head = table.appendChild(document.createElement('thead'));
-  addRow(head, data.headers, () => 'col');
+  addRow(head, data.headers, 'col');
   const body = table.appendChild(document.createElement('tbody'));
-  shown.forEach((row) => addRow(body, row, (column) => (column === 0 ? 'row' : null)));
+  shown.forEach((row) => addRow(body, row, 'row'));
   return table;
 }
 

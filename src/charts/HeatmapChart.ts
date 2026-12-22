@@ -5,8 +5,8 @@
 
 import { LEGEND } from '../constants';
 import { cyberColors, getThemeColor, hexToRGB, mixColors } from '../utils/colors';
-import { isShortcut } from '../utils/a11y';
-import { fitLabel, formatDate, formatNumber, textWidth } from '../utils/format';
+import { counted, isShortcut } from '../utils/a11y';
+import { fitLabel, formatDate, formatNumber, textWidth, widestText } from '../utils/format';
 import { clamp, round } from '../utils/math';
 import {
   createGroup,
@@ -301,9 +301,8 @@ export class HeatmapChart extends BaseChart<ResolvedHeatmapOptions, HeatmapCell[
   // ==========================================================================
 
   private applyDimensions(): void {
-    const dims = this.validateDimensions(this.options.width, this.options.height, 'HeatmapChart');
-    this.options.width = dims.width;
-    this.options.height = dims.height;
+    const { width, height } = this.options;
+    Object.assign(this.options, this.validateDimensions(width, height, 'HeatmapChart'));
   }
 
   private formatValue(value: number): string {
@@ -600,7 +599,7 @@ export class HeatmapChart extends BaseChart<ResolvedHeatmapOptions, HeatmapCell[
     const legendBottom = legend.show && legend.position === 'bottom' ? LEGEND_SPACE : 0;
     const columnLabels = this.labelsShown(this.options.xAxis) && !calendar ? 20 : 0;
     const rowLabelWidth = this.labelsShown(this.options.yAxis)
-      ? rowLabels.reduce((widest, text) => Math.max(widest, textWidth(text, FONT_SIZE)), 0)
+      ? widestText(rowLabels, FONT_SIZE)
       : 0;
 
     const left =
@@ -726,7 +725,7 @@ export class HeatmapChart extends BaseChart<ResolvedHeatmapOptions, HeatmapCell[
 
   private columnLabelElements(plot: BoundingBox, geometry: GridGeometry): SVGTextElement[] {
     const { columnLabels } = this.grid;
-    const widest = columnLabels.reduce((w, text) => Math.max(w, textWidth(text, FONT_SIZE)), 0);
+    const widest = widestText(columnLabels, FONT_SIZE);
     const interval = labelInterval(Math.min(widest, plot.width / 3) + LABEL_GAP, geometry.pitchX);
     const room = interval * geometry.pitchX - LABEL_GAP / 2;
     return columnLabels.flatMap((text, column) => {
@@ -1091,9 +1090,9 @@ export class HeatmapChart extends BaseChart<ResolvedHeatmapOptions, HeatmapCell[
     const { locale } = this.options;
     const shape = calendar
       ? `${formatDate(dayDate(startDay + first), locale)} to ${formatDate(dayDate(startDay + end - 1), locale)}`
-      : `${rows} rows by ${columns} columns`;
+      : `${counted(rows, 'row')} by ${counted(columns, 'column')}`;
     return (
-      `${shape}, ${cells.size} values, ${this.missingCount()} missing. ` +
+      `${shape}, ${counted(cells.size, 'value')}, ${this.missingCount()} missing. ` +
       `Lowest: ${this.formatValue(lowest.value)} (${lowest.label}). ` +
       `Highest: ${this.formatValue(highest.value)} (${highest.label}).`
     );

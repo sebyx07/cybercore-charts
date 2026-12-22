@@ -59,6 +59,15 @@ Upgrading from 0.3: see [docs/MIGRATION.md](docs/MIGRATION.md).
 - A donut with a legend leaves out the labels around the ring when they would
   make the ring very small.
 - Long line charts draw faster: 100,000 points in about a fifth of the time.
+- Line, bar, scatter and candlestick charts widen their default left padding to
+  fit the names on the y axis, up to a third of the chart. Any other
+  `padding.left` is kept.
+- Large numbers on the y axis of line and bar charts are shortened ("2.5M")
+  where they were cut ("2,50…").
+- A bar chart with many categories names every nth one. It drew "…" under each
+  bar.
+- The tooltip element is inside the chart's container. It was at the end of
+  `<body>`.
 
 ### Deprecated
 
@@ -92,6 +101,15 @@ Upgrading from 0.3: see [docs/MIGRATION.md](docs/MIGRATION.md).
   charts, `ticks` and `showGrid` on the categories of a bar chart, and
   `classPrefix` in `setOptions()`.
 - Points on one day, and very small numbers, all got the same axis label.
+- Dates under a line chart were cut at the default size ("Jan 1, 2…"), and the
+  last name could run out of the chart.
+- Types: a handler that names its data, such as
+  `(event: ChartEvent<{ point: DataPoint }>) => void`, was refused by `off()`,
+  the React props and the Ember arguments.
+- `toSVG()` and `downloadChart()` right after `append()` wrote the previous
+  description.
+- Descriptions said "1 points", "1 segments" and the like.
+- Bars covered the `showValues` numbers of their neighbours.
 - Every option type can be imported from `/react`, `/ember` and `/element`.
 - Entry animations usually did not play, on page load and in responsive charts;
   charts appeared in their final state.

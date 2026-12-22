@@ -158,7 +158,10 @@ export interface BaseChartOptions {
   width?: number;
   /** Chart height in pixels (default: 300) */
   height?: number;
-  /** Chart padding */
+  /**
+   * Chart padding. The default `left` of a chart with a y axis grows to fit the names there, up to a
+   * third of the width; any other value is kept
+   */
   padding?: Partial<ChartPadding>;
   /** Color theme */
   theme?: ChartTheme;
@@ -881,9 +884,13 @@ export interface ChartEvent<T = unknown> {
 }
 
 /**
- * Event handler type
+ * Event handler type. A handler may name the data it expects:
+ * `(event: ChartEvent<{ point: DataPoint }>) => void`
  */
-export type ChartEventHandler<T = unknown> = (event: ChartEvent<T>) => void;
+export type ChartEventHandler<T = unknown> = {
+  // TypeScript compares the parameters of a method, not of a function, in both directions
+  handle(event: ChartEvent<T>): void;
+}['handle'];
 
 // ============================================================================
 // Chart Instance Interface

@@ -229,9 +229,8 @@ export class RadarChart extends BaseChart<ResolvedRadarOptions, DataPoint[] | Da
   // ==========================================================================
 
   private applyDimensions(): void {
-    const dims = this.validateDimensions(this.options.width, this.options.height, 'RadarChart');
-    this.options.width = dims.width;
-    this.options.height = dims.height;
+    const { width, height } = this.options;
+    Object.assign(this.options, this.validateDimensions(width, height, 'RadarChart'));
   }
 
   private colorOf(index: number): string {
@@ -901,7 +900,10 @@ export class RadarChart extends BaseChart<ResolvedRadarOptions, DataPoint[] | Da
     const visible = this.series.filter((series) => series.visible !== false);
     const names = this.spokes.slice(0, 12).map((spoke) => spoke.name);
     const more = this.spokes.length > names.length ? ', …' : '';
-    const axes = names.length > 0 ? ` ${this.spokes.length} axes: ${names.join(', ')}${more}.` : '';
+    const axes =
+      names.length > 0
+        ? ` ${this.spokes.length} ${this.spokes.length === 1 ? 'axis' : 'axes'}: ${names.join(', ')}${more}.`
+        : '';
     return `${seriesSummary(visible, this.options.locale)}${axes}`;
   }
 

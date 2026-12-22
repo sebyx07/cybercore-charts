@@ -5,6 +5,9 @@
 
 import { describe, it, expect } from 'vitest';
 
+import { ChartEventEmitter } from '../src/utils/EventEmitter';
+
+import type { CyberBarChartProps, CyberLineChartProps } from '../src/react';
 // Import types from the actual types file
 import type {
   DataPoint,
@@ -23,6 +26,8 @@ import type {
   DonutChartOptions,
   SparklineOptions,
   ChartInstance,
+  ChartEvent,
+  ChartEventHandler,
   ChartEventType,
   Point,
   BoundingBox,
@@ -337,6 +342,32 @@ describe('ChartInstance Interface', () => {
     expect(typeof mockInstance.toSVG).toBe('function');
     expect(typeof mockInstance.on).toBe('function');
     expect(typeof mockInstance.off).toBe('function');
+  });
+});
+
+describe('ChartEventHandler', () => {
+  // A handler names the data it expects. tsc checks these assignments.
+  const picked: string[] = [];
+  const pick = (event: ChartEvent<{ point: DataPoint }>): void => {
+    picked.push(String(event.data.point.x));
+  };
+
+  it('takes a handler that names its data, in every adapter and in on() and off()', () => {
+    const props: CyberLineChartProps = { data: [], onPointClick: pick };
+    const callbacks: CyberBarChartProps['onBarClick'] = pick;
+    expect([props.onPointClick, callbacks]).toEqual([pick, pick]);
+
+    const emitter = new ChartEventEmitter();
+    emitter.on('pointClick', pick);
+    expect(emitter.hasListeners('pointClick')).toBe(true);
+    emitter.off('pointClick', pick);
+    expect(emitter.hasListeners('pointClick')).toBe(false);
+  });
+
+  it('still gives a handler without types an event', () => {
+    const handler: ChartEventHandler = (event) => picked.push(event.type);
+    handler({ type: 'resize', target: null, data: null });
+    expect(picked).toContain('resize');
   });
 });
 

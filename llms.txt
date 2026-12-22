@@ -19,6 +19,7 @@ Every script in this file is type-checked against the library's sources (`bin/do
 6. Use only the chart types in the table below. An area chart is a line chart with `showArea: true`, a pie is a donut with `innerRadius: 0`, a bubble chart is a scatter chart whose points have a `size`, a calendar is a heatmap whose data has a `date`.
 7. Give each chart an `ariaLabel` that says what it shows.
 8. Sizes are in pixels. To follow the layout, set `responsive: true` and give the container a CSS height.
+9. Put charts on a dark background, such as `#06061a`: their text is light and cannot be read on white.
 
 ## Install
 
@@ -89,7 +90,7 @@ A `NaN`, `null` or infinite value is a missing one: a line and a radar outline b
 |---|---|---|---|
 | `width`, `height` | number | see Chart types | pixels |
 | `responsive` | boolean | false | follow the container's size |
-| `padding` | `{ top, right, bottom, left }`, each optional | per chart | space around the plot |
+| `padding` | `{ top, right, bottom, left }`, each optional | per chart | space around the plot; the default `left` of a chart with a y axis grows to fit the names there, up to a third of the width |
 | `theme` | `ChartTheme` | `'accent'` | chart colour |
 | `animate` | boolean | true | entry animation; always off under reduced motion |
 | `animation` | `AnimationConfig` | | `enabled`, `duration` and `delay` and `stagger` in ms, `easing` |

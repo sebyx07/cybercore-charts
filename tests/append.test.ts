@@ -181,6 +181,22 @@ describe('LineChart.append', () => {
     expect(vi.getTimerCount()).toBe(0);
   });
 
+  it('writes the text of what it exports, without waiting', () => {
+    const el = mount();
+    const chart = new LineChart(el, { ...quiet, data: points(0, 3) });
+    chart.append({ x: 3, y: 90 });
+    const svg = chart.toSVG();
+    expect(svg).toContain('4 points. Series 1: min 0, max 90.');
+    expect(svg).toContain('aria-label="3: 90"');
+    expect(rows(el)).toEqual(['0', '1', '2', '3']);
+    expect(vi.getTimerCount()).toBe(0);
+    // The text goes on following the data
+    chart.append({ x: 4, y: 91 });
+    frame();
+    vi.advanceTimersByTime(10_000);
+    expect(el.querySelector('desc')!.textContent).toContain('5 points');
+  });
+
   it('holds nothing after 10,000 appends or after destroy', () => {
     const el = mount();
     const chart = new LineChart(el, { ...quiet, data: points(0, 20) });
@@ -219,6 +235,12 @@ describe('LineChart.append', () => {
 });
 
 describe('Sparkline.append', () => {
+  it('writes the text of what it exports, without waiting', () => {
+    const chart = new Sparkline(mount(), { ...quiet, data: [1, 2, 3] });
+    chart.append(9);
+    expect(chart.toSVG()).toContain('from 1 to 9');
+  });
+
   it('batches calls, keeps the window and leaves the given array alone', () => {
     const el = mount();
     const data = [1, 2, 3];

@@ -4,7 +4,7 @@
  * cartesian (line and bar) charts.
  */
 
-import { MAX_TABLE_ROWS } from '../utils/a11y';
+import { counted, MAX_TABLE_ROWS } from '../utils/a11y';
 import { dateText, formatNumber } from '../utils/format';
 import { safeColor, seriesColor, themeColor } from '../utils/theme';
 
@@ -156,6 +156,6 @@ export function seriesSummary(series: DataSeries[], locale?: string): string {
       parts.push(`${s.name}: min ${formatNumber(min, locale)}, max ${formatNumber(max, locale)}.`);
     }
   }
-  const head = `${series.length} series, ${total} points.`;
+  const head = `${series.length} series, ${counted(total, 'point')}.`;
   return [head, ...parts].join(' ');
 }

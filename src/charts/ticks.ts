@@ -4,8 +4,15 @@
  * numbers of any magnitude, and calendar steps for dates.
  */
 
-import { textWidth } from '../utils/format';
+import { DEFAULT_PADDING } from '../constants';
+import { widestText } from '../utils/format';
 import { clamp, generateTicks } from '../utils/math';
+
+import type { AxisConfig, BaseChartOptions } from '../types';
+
+export const TICK_FONT_SIZE = 11;
+/** What the names left of a plot keep free: the gap to the axis, and to the edge of the chart */
+export const NAME_GAP = 12;
 
 /**
  * Multiples of a 1/2/5 step inside [min, max], about `count` of them. Unlike the ticks of
@@ -34,18 +41,44 @@ export function ticksWithin(min: number, max: number, count: number): number[] {
   return ticks;
 }
 
+/** Round values of an axis that lie on it */
+export function ticksOn(min: number, max: number, count?: number): number[] {
+  return generateTicks(min, max, count).filter((tick) => tick >= min - 1e-9 && tick <= max + 1e-9);
+}
+
 /**
- * Tick labels with the decimals the step needs. Labels wider than `room` switch to compact
- * ("1.2M") or scientific ("2E-9") notation, as long as no two ticks then read the same.
+ * Padding left of a plot, wide enough for the names drawn there, up to a third of the chart. One
+ * that the page has set stays as it is.
  */
-export function tickLabels(ticks: number[], room: number, locale?: string): string[] {
+export function leftPadding(
+  { show, showLabels }: AxisConfig,
+  names: string[],
+  { padding, width = 0 }: BaseChartOptions,
+  standard: number = DEFAULT_PADDING.left
+): number {
+  const left = padding?.left ?? standard;
+  const needed = show && showLabels ? widestText(names, TICK_FONT_SIZE) + NAME_GAP : 0;
+  return left === standard ? Math.max(left, Math.min(needed, width / 3)) : left;
+}
+
+/**
+ * Tick labels: what `format` returns, else the number with the decimals the step needs. Numbers
+ * wider than `room` switch to compact ("1.2M") or scientific ("2E-9") notation, as long as no two
+ * ticks then read the same.
+ */
+export function tickLabels(
+  ticks: number[],
+  room: number,
+  locale?: string,
+  format?: (tick: number) => string | undefined
+): string[] {
   const step = ticks.length > 1 ? ticks[1] - ticks[0] : Math.abs(ticks[0]) || 1;
   const digits = clamp(Math.ceil(-Math.log10(step) - 1e-9), ticks.length > 1 ? 0 : 2, 20);
   const write = (options: Intl.NumberFormatOptions) => {
-    const format = new Intl.NumberFormat(locale, options);
-    return ticks.map((tick) => format.format(tick));
+    const number = new Intl.NumberFormat(locale, options);
+    return ticks.map((tick) => format?.(tick) ?? number.format(tick));
   };
-  const fits = (labels: string[]) => labels.every((label) => textWidth(label, 11) <= room);
+  const fits = (labels: string[]) => widestText(labels, TICK_FONT_SIZE) <= room;
 
   const plain = write({ maximumFractionDigits: digits });
   if (fits(plain)) {

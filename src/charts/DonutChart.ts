@@ -3,6 +3,7 @@
  * Donut/pie chart with cyberpunk styling and segment interactions
  */
 
+import { counted } from '../utils/a11y';
 import { fitLabel, formatNumber, textWidth } from '../utils/format';
 import { clamp, degToRad, pointOnCircle, sum } from '../utils/math';
 import {
@@ -120,9 +121,8 @@ export class DonutChart extends BaseChart<ResolvedDonutOptions, DonutSegment[]> 
   // ==========================================================================
 
   private applyDimensions(): void {
-    const dims = this.validateDimensions(this.options.width, this.options.height, 'DonutChart');
-    this.options.width = dims.width;
-    this.options.height = dims.height;
+    const { width, height } = this.options;
+    Object.assign(this.options, this.validateDimensions(width, height, 'DonutChart'));
   }
 
   /** Keeps finite, non-negative segments, sorted if asked */
@@ -545,7 +545,7 @@ export class DonutChart extends BaseChart<ResolvedDonutOptions, DonutSegment[]> 
       null
     );
     const total = formatNumber(this.getTotal(), this.options.locale);
-    const head = `${this.segments.length} segments, total ${total}.`;
+    const head = `${counted(this.segments.length, 'segment')}, total ${total}.`;
     return largest && this.getTotal() > 0
       ? `${head} Largest: ${largest.label} (${this.percentage(largest.value, 1)}).`
       : head;
