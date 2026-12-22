@@ -2,11 +2,12 @@
 # Repository guards that need no Node and no node_modules. bin/check runs them (full and fast),
 # and through it the CI gate.
 #
-#   1. Parity: bin/check runs every step of REQUIRED_STEPS below, no more and no less; ci.yml runs
-#      every shard of bin/check once, in jobs that nothing can skip or forgive and that all gate
-#      the aggregate "CI OK" job; release.yml proves the commit before it publishes, uses no npm
-#      token, and neither workflow restores a cache. Otherwise "green locally" stops meaning
-#      "green in CI", or an unproved commit is published to npm.
+#   1. Parity: bin/check runs every step of REQUIRED_STEPS below, no more and no less, and the
+#      package.json scripts behind them are the ones pinned in GATE_SCRIPTS; ci.yml runs every
+#      shard of bin/check once, in jobs that nothing can skip or forgive and that all gate the
+#      aggregate "CI OK" job; in release.yml only a job that waits for that same workflow
+#      publishes, without an npm token, and neither workflow restores a cache. Otherwise "green
+#      locally" stops meaning "green in CI", or an unproved commit is published to npm.
 #   2. Agent surface: the files an agent reads as instructions (CLAUDE.md, AGENTS.md, .claude/,
 #      .dz/, llms.txt, .mcp.json) carry no zero-width or bidi control characters and no HTML
 #      comments (both invisible in review, both read by the model); committed settings set
@@ -47,6 +48,9 @@ uncommented() { [ -f "$1" ] && grep -vE '^[[:space:]]*#' "$1"; }
 # and trips pipefail: true when a line matches the extended regex $1.
 matches() { [ "$(grep -cE "$1")" -gt 0 ]; }
 
+# job <file> <job id> — that job's block of a workflow (jobs are the keys two spaces deep).
+job() { uncommented "$1" | awk -v start="  $2:" '/^  [^ ]/ { on = ($0 == start) } on'; }
+
 # 1. Parity.
 # The gate, step by step. bin/check holds the same rows with their shards; a step leaves the gate
 # only by being removed in both places, in a diff a reviewer reads.
@@ -64,48 +68,79 @@ check:package|bun run --silent check:package
 build:demo|bun run --silent build:demo
 test:visual|bun run --silent test:visual'
 
+# What those steps run, as package.json writes it: a step whose script does nothing checks nothing.
+# A script that calls others: those too.
+read -r -d '' GATE_SCRIPTS <<'TXT'
+lint|eslint .
+format:check|prettier --check \"**/*.{ts,tsx,js,mjs,cjs,scss,json,md,yml,yaml}\"
+lint:workflows|scripts/lint-workflows.sh
+audit|bun audit --audit-level=low
+typecheck|bun run --parallel --no-exit-on-error 'typecheck:*'
+typecheck:src|tsc -p tsconfig.json
+typecheck:ember|tsc -p tsconfig.ember.json
+typecheck:test|tsc -p tsconfig.test.json
+typecheck:node|tsc -p tsconfig.node.json
+typecheck:demo|tsc -p demo/tsconfig.json
+typecheck:demo-node|tsc -p demo/tsconfig.node.json
+test|vitest run
+build|bun run --silent build:lib && bun run --silent build:umd && bun run --silent build:umd:min
+build:lib|vite build && node scripts/build-types.ts
+build:umd|vite build --mode umd
+build:umd:min|vite build --mode umd-min
+check:size|node scripts/check-size.ts
+check:package|node scripts/check-package.ts
+build:demo|vite build --config demo/vite.config.ts
+test:visual|scripts/visual.sh
+TXT
+
 plan=$(bin/check --list) || fail "bin/check --list failed" "It prints the steps of the gate, one per line."
 while IFS='|' read -r step command; do
   awk -F '\t' -v step="$step" -v command="$command" '$1 == step && $4 == command { found = 1 } END { exit !found }' <<<"$plan" ||
     fail "bin/check does not run the step '$step'" "Restore its row in STEPS, with the command: $command"
-  script=${command#bun run --silent }
-  [ "$script" = "$command" ] || grep -qE "^[[:space:]]*\"$script\"[[:space:]]*:" package.json ||
-    fail "bin/check runs '$command' but package.json has no such script" "Add the script, or fix the row in bin/check."
 done <<<"$REQUIRED_STEPS"
+scripts=$(sed -n '/^  "scripts": {$/,/^  }/p' package.json)
+while IFS='|' read -r script body; do
+  # Defined twice, it is two lines here and matches neither.
+  [ "$(sed -nE "s/^    \"$script\": \"(.*)\",?\$/\\1/p" <<<"$scripts")" = "$body" ] ||
+    fail "package.json's \"$script\" script is not what the gate pins" "The gate runs it. Restore: \"$script\": \"$body\"
+Or, when the change is meant, change the same text in bin/repo-guards."
+done <<<"$GATE_SCRIPTS"
 hits=$(cut -f 1 <<<"$plan" | sort | uniq -c | awk '$1 > 1 { print $2 }')
 [ -z "$hits" ] || fail "bin/check lists a step twice" "$hits"
 hits=$(cut -f 1 <<<"$plan" | grep -vxF -f <(cut -d '|' -f 1 <<<"$REQUIRED_STEPS"))
 [ -z "$hits" ] || fail "bin/check runs a step REQUIRED_STEPS does not know" "$hits
 Add it to REQUIRED_STEPS in bin/repo-guards, so that it cannot be dropped later without a trace."
+hits=$(awk -F '\t' '$2 == "visual" && $1 != "test:visual" { print $1 }' <<<"$plan")
+[ -z "$hits" ] || fail "a docs-only change would skip more than the screenshots" "$hits
+CI skips the visual shard on a change to prose only: put the step in another shard. The visual shard still runs it when test:visual needs it."
 grep -qE '^[[:space:]]*"check"[[:space:]]*:[[:space:]]*"bin/check",?$' package.json ||
   fail 'package.json "check" is not "bin/check"' "One gate: bun run check must be bin/check, not a second list of steps."
 
-# ci_jobs — one line per job of ci.yml, tab separated: job, shards it runs, what weakens it.
+# ci_jobs — one line per job of ci.yml, tab separated: job, shards it runs, lines that name bin/check
+# in another way.
 ci_jobs() {
   uncommented "$ci" | awk '
-    function end_step() {
-      if (shard != "") {
-        shards = shards (shards == "" ? "" : " ") shard
-        # The docs-only skip: the visual shard, on the verdict of its own first step.
-        if (cond != "" && !(shard == "visual" && cond == "steps.changes.outputs.code == '"'true'"'"))
-          weak = weak " step-if(" cond ")"
-      }
-      shard = ""; cond = ""
-    }
-    function end_job() { end_step(); if (job != "") printf "%s\t%s\t%s\n", job, shards, weak; shards = ""; weak = "" }
+    function end_job() { if (job != "") printf "%s\t%s\t%s\n", job, shards, inexact; shards = ""; inexact = "" }
     /^jobs:/ { injobs = 1; next }
     !injobs { next }
     /^  [A-Za-z0-9_-]+:[[:space:]]*$/ { end_job(); job = $1; sub(/:$/, "", job); next }
-    /^    if:/ { cond_job = $0; sub(/^    if:[[:space:]]*/, "", cond_job); if (job != "ci-ok") weak = weak " job-if(" cond_job ")" }
-    /continue-on-error/ { weak = weak " continue-on-error" }
-    /^      - / { end_step() }
-    /^      (- |  )if:/ { cond = $0; sub(/^      (- |  )if:[[:space:]]*/, "", cond) }
     /bin\/check/ {
-      if ($0 ~ /^      (- |  )run: bin\/check --shard [a-z]+[[:space:]]*$/) { shard = $NF }
-      else weak = weak " inexact(" $0 ")"
+      if ($0 ~ /^      (- |  )run: bin\/check --shard [a-z]+[[:space:]]*$/) shards = shards (shards == "" ? "" : " ") $NF
+      else inexact = inexact $0
     }
     END { end_job() }
   '
+}
+# ci_conditions — every key of ci.yml that can skip, forgive or empty a job or a step, as
+# "<job> / <step> | <key and value>".
+ci_conditions() {
+  uncommented "$ci" | awk '
+    /^[^ ]/ { job = "workflow"; step = "" }
+    /^  [^ ]/ { job = $1; sub(/:$/, "", job); step = "" }
+    /^      - / { step = $0; sub(/^      - (name: )?/, "", step); step = " / " step }
+    /^ *(- )?["\047]?(if|continue-on-error|strategy|defaults|shell|container)["\047]? *:/ {
+      sub(/^ *(- )?/, ""); print job step " | " $0
+    }' | sort
 }
 if [ ! -f "$ci" ]; then
   fail "$ci is missing" "The gate has no CI: restore the workflow."
@@ -119,14 +154,35 @@ else
   hits=$(awk -F '\t' '{ n = split($2, s, " "); for (i = 1; i <= n; i++) print s[i] }' <<<"$jobs" | grep -vxF -f <(cut -f 2 <<<"$plan"))
   [ -z "$hits" ] || fail "$ci runs a shard bin/check does not have" "$hits"
   hits=$(awk -F '\t' '$3 != "" { print $1 ":" $3 }' <<<"$jobs")
-  [ -z "$hits" ] || fail "$ci can skip or forgive a gated job" "$hits
-A gated job has no 'if:' and no 'continue-on-error', and its shard is a bare 'run: bin/check --shard <name>'. The one exception is the docs-only skip of the visual shard."
+  [ -z "$hits" ] || fail "$ci does not run the gate as it is" "$hits
+A shard is a bare 'run: bin/check --shard <name>', with nothing after it."
+
+  # Nothing may skip or forgive a shard: these are all the conditions there are, each on its own job
+  # and step. The skip on a docs-only change takes an explicit 'false': an empty or failed detection
+  # runs the gate. Without always(), CI OK would be skipped after a failure, and GitHub counts a
+  # skipped check as passed.
+  allowed=$(sort <<'TXT'
+visual / Gate | if: steps.changes.outputs.code != 'false'
+visual / Upload the report (diffs) on failure | if: failure()
+ci-ok | if: always()
+TXT
+  )
+  conditions=$(ci_conditions)
+  [ "$conditions" = "$allowed" ] ||
+    fail "$ci has a condition that could skip or forgive a shard" "$(diff <(echo "$allowed") <(echo "$conditions") | sed -n 's/^</must be there:/p; s/^>/is not allowed:/p')
+A change that is meant changes the list in bin/repo-guards too."
+  # What counts as docs only: every path is prose, and the list of paths is complete.
+  while IFS= read -r part; do
+    uncommented "$ci" | grep -cF "$part" | matches '^1$' ||
+      fail "$ci decides in another way what a docs-only change is" "Restore in the visual job: $part"
+  done <<'TXT'
+select((endswith(".md") or startswith("docs/")) | not)
+[ "$files" -lt 300 ] && [ "$other" = 0 ]; then
+TXT
 
   ok_job=$(uncommented "$ci" | sed -n '/^  ci-ok:/,/^  [A-Za-z0-9_-]*:[[:space:]]*$/p')
   matches '^    name:[[:space:]]*"?CI OK"?[[:space:]]*$' <<<"$ok_job" ||
     fail "$ci has no job named 'CI OK'" "The ruleset and .dz/maintainer/maintainer.yml require that check: restore the aggregate job."
-  matches '^    if:[[:space:]]*always\(\)[[:space:]]*$' <<<"$ok_job" ||
-    fail "'CI OK' does not have 'if: always()'" "Without it the job is skipped when another fails, and a skipped required check counts as passed."
   for part in 'needs\.\*\.result' '!= success'; do
     matches "$part" <<<"$ok_job" ||
       fail "'CI OK' does not require every needed job to be 'success'" "Restore the loop over needs.*.result."
@@ -138,8 +194,20 @@ fi
 
 [ -f "$release" ] || fail "$release is missing" "Merging a package.json version bump is the release; without the workflow nothing publishes."
 if [ -f "$release" ]; then
-  uncommented "$release" | matches '(uses:[[:space:]]*\./\.github/workflows/ci\.yml|(^|[[:space:]])bin/check)[[:space:]]*$' ||
-    fail "$release publishes without the gate" "It must call ci.yml (uses: ./.github/workflows/ci.yml) or run bin/check before npm publish."
+  # A job with needs and no always(), failure() or cancelled() in its condition runs only when all of
+  # them succeeded.
+  publish=$(job "$release" publish)
+  if ! grep -qxF '    needs: [version, verify]' <<<"$publish" ||
+    ! grep -qxF "    if: needs.version.outputs.publish == 'true'" <<<"$publish" ||
+    ! grep -qxF '    uses: ./.github/workflows/ci.yml' <<<"$(job "$release" verify)"; then
+    fail "$release can publish without the gate" "The job 'publish' needs: [version, verify] and if: needs.version.outputs.publish == 'true', and the job 'verify' uses: ./.github/workflows/ci.yml."
+  fi
+  [ "$(uncommented "$release" | grep -cE '(npm|bun) publish')" = "$(grep -cE '(npm|bun) publish' <<<"$publish")" ] ||
+    fail "$release can publish without the gate" "Only the job 'publish' may run npm publish: it is the one that waits for verify."
+  # shellcheck disable=SC2016  # $DIST_TAG is the workflow's variable
+  publish_step='        run: npm publish --provenance --access public --tag "$DIST_TAG" --ignore-scripts'
+  { grep -qxF -- "$publish_step" <<<"$publish" && [ "$(grep -cE '^[[:space:]-]*if:' <<<"$publish")" = 1 ]; } ||
+    fail "$release does not publish the package" "The job 'publish' has one condition, its own, none on a step, and runs: ${publish_step#"${publish_step%%[! ]*}"}"
   uncommented "$release" | matches 'NPM_TOKEN|NODE_AUTH_TOKEN' &&
     fail "$release uses an npm token" "Publishing is npm trusted publishing (OIDC, id-token: write): no token secret."
 fi

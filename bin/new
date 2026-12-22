@@ -4,7 +4,7 @@
 #
 #   bin/new chart <name>     one lower-case word, the type users pass to createChart: bin/new chart funnel
 #
-# Refuses to overwrite: a name that exists already changes nothing.
+# All or nothing: a name that is taken, or a file that cannot be written, changes nothing.
 # Exit: 0 written · 1 nothing written, the message says why · 75 environment missing.
 set -euo pipefail
 # shellcheck source-path=SCRIPTDIR source=_dx.sh

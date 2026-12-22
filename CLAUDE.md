@@ -49,7 +49,7 @@ PORT=5199 bin/dev --detach     # background server for browser tools; bin/stop e
 bin/check [fast|files <paths>|--shard <name>]   # the gate; --list prints its steps
 bin/new chart <name>           # scaffold a chart: class, registrations, test, playground
 bin/api-diff [version]         # public API removed/changed/added vs the published package
-bin/docs-check                 # README and llms.txt: snippets type-check, named options exist
+bin/docs-check                 # README, llms.txt, MIGRATION: snippets type-check, named options exist
 bin/repo-guards                # CI runs the whole gate, agent-read files, package invariants
 bun run build                  # dist/: ESM, CJS, .d.ts, UMD and UMD min
 bunx vitest run tests/charts.test.ts   # one file (-t "<name>" for one test). Never `bun test`

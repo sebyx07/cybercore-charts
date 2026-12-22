@@ -1,6 +1,17 @@
 // bin/new: a scaffolded chart must type-check in every registry and pass its own test, untouched.
 import { execFile } from 'node:child_process';
-import { cpSync, existsSync, mkdtempSync, readFileSync, rmSync, symlinkSync } from 'node:fs';
+import {
+  appendFileSync,
+  chmodSync,
+  cpSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 
@@ -18,9 +29,20 @@ function run(command: string, ...args: string[]): Promise<{ code: number; output
   });
 }
 const scaffold = (name: string) => run(process.execPath, 'bin/_new-chart.mjs', name);
+/** Every file of the copy with its content, to show that a failed run left no trace. */
+function snapshot(): Record<string, string> {
+  return Object.fromEntries(
+    ['demo/src', 'src', 'tests']
+      .flatMap((path) =>
+        readdirSync(join(dir, path), { recursive: true }).map((file) => join(path, String(file)))
+      )
+      .filter((file) => statSync(join(dir, file)).isFile())
+      .map((file) => [file, readFileSync(join(dir, file), 'utf8')])
+  );
+}
 const bin = (tool: string, ...args: string[]) => run(join('node_modules/.bin', tool), ...args);
 
-beforeAll(async () => {
+beforeAll(() => {
   for (const path of [
     '.prettierrc',
     'bin/_new-chart.mjs',
@@ -37,9 +59,37 @@ beforeAll(async () => {
     cpSync(join(ROOT, path), join(dir, path), { recursive: true });
   }
   symlinkSync(join(ROOT, 'node_modules'), join(dir, 'node_modules'));
-  expect(await scaffold('funnel')).toMatchObject({ code: 0 });
+  writeFileSync(join(dir, 'tests/theme.test.ts'), '// a test that is not about a chart\n');
+  appendFileSync(
+    join(dir, 'src/types.ts'),
+    '\nexport type TakenChartOptions = BaseChartOptions;\n'
+  );
 });
 afterAll(() => rmSync(dir, { recursive: true, force: true }));
+
+// In order, and before the checks below: they grade the two charts written here.
+describe('bin/new chart writes', () => {
+  // The last registry it writes: everything before it has to be undone.
+  it('takes back what it wrote when a file cannot be written, and works once it can', async () => {
+    const before = snapshot();
+    const last = join(dir, 'src/react/index.ts');
+    chmodSync(last, 0o444);
+    const { code, output } = await scaffold('funnel');
+    chmodSync(last, 0o644);
+    expect(output).toContain('Nothing was written');
+    expect(output).toContain('src/react/index.ts');
+    expect(code).toBe(1);
+    expect(snapshot()).toEqual(before);
+
+    expect(await scaffold('funnel')).toMatchObject({ code: 0 });
+  });
+
+  it('adds a second chart next to the first', async () => {
+    const { code, output } = await scaffold('orbit');
+    expect(output).toContain('OrbitChart is scaffolded');
+    expect(code).toBe(0);
+  });
+});
 
 describe.concurrent('bin/new chart', () => {
   it.each(['tsconfig.json', 'tsconfig.ember.json', 'demo/tsconfig.json'])(
@@ -49,18 +99,28 @@ describe.concurrent('bin/new chart', () => {
     }
   );
 
-  it('passes the test it writes', async () => {
-    expect(await bin('vitest', 'run', 'tests/funnel.test.ts')).toMatchObject({ code: 0 });
+  it('passes the tests it writes', async () => {
+    const tests = ['tests/funnel.test.ts', 'tests/orbit.test.ts'];
+    expect(await bin('vitest', 'run', ...tests)).toMatchObject({ code: 0 });
   });
 
-  it('refuses a name that is taken or malformed, and writes nothing', async () => {
-    const before = readFileSync(join(dir, 'src/index.ts'), 'utf8');
-    for (const name of ['funnel', 'sparkline', 'Box Plot', '']) {
-      const { code, output } = await scaffold(name);
-      expect(code).toBe(1);
-      expect(output).toContain('Nothing was written');
-    }
-    expect(readFileSync(join(dir, 'src/index.ts'), 'utf8')).toBe(before);
-    expect(existsSync(join(dir, 'src/charts/SparklineChart.ts'))).toBe(false);
+  it.each([
+    ['is a chart already', 'funnel', 'a chart named "funnel" exists'],
+    ['is Sparkline, the one without the suffix', 'sparkline', 'a chart named "sparkline" exists'],
+    ['is the base class', 'base', 'src/charts/BaseChart.ts exists'],
+    ['has a test of its own already', 'theme', 'tests/theme.test.ts exists'],
+    ['names a type the package has', 'taken', 'src/types.ts has a TakenChartOptions already'],
+    ['is a word JavaScript reserves', 'switch', 'reserves'],
+    ['has a digit', 'orbit2', 'is not a chart name'],
+    ['has a hyphen', 'orbit-2', 'is not a chart name'],
+    ['has a space', 'Box Plot', 'is not a chart name'],
+    ['is empty', '', 'is not a chart name'],
+  ])('refuses a name that %s, and writes nothing', async (_why, name, reason) => {
+    const before = snapshot();
+    const { code, output } = await scaffold(name);
+    expect(output).toContain(reason);
+    expect(output).toContain('Nothing was written');
+    expect(code).toBe(1);
+    expect(snapshot()).toEqual(before);
   });
 });

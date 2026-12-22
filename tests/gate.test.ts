@@ -20,8 +20,19 @@ interface Result {
 const { CI: _ci, GITHUB_ACTIONS: _actions, ...env } = process.env;
 
 function run(dir: string, command: string, ...args: string[]): Promise<Result> {
+  return runWith({}, dir, command, ...args);
+}
+
+/** `run` with extra environment variables. A command that hangs is ended and reported as -1. */
+function runWith(
+  extra: Record<string, string>,
+  dir: string,
+  command: string,
+  ...args: string[]
+): Promise<Result> {
   return new Promise((done) => {
-    execFile(join(dir, command), args, { cwd: dir, env }, (error, stdout, stderr) => {
+    const options = { cwd: dir, env: { ...env, ...extra }, timeout: 30_000 };
+    execFile(join(dir, command), args, options, (error, stdout, stderr) => {
       const code = typeof error?.code === 'number' ? error.code : error ? -1 : 0;
       done({ code, output: stdout + stderr });
     });
@@ -68,10 +79,26 @@ async function guards(edits?: Parameters<typeof copy>[0]): Promise<Result> {
 }
 
 const CI = '.github/workflows/ci.yml';
+const RELEASE = '.github/workflows/release.yml';
 const steps = [
   ...readFileSync(join(ROOT, 'bin/check'), 'utf8').matchAll(/^ {2}'([a-z:]+)\|([a-z]+)\|.*'$/gm),
 ].map(([row, name, shard]) => ({ row, name: String(name), shard: String(shard) }));
 const shards = [...new Set(steps.map(({ shard }) => shard))];
+
+const { scripts } = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8')) as {
+  scripts: Record<string, string>;
+};
+/** The scripts a command runs: `bun run --silent x`, `bun run --parallel 'x:*'`, and theirs. */
+function scriptsOf(command: string): string[] {
+  return [...command.matchAll(/bun run (?:--[\w-]+ )+'?([\w:*]+)'?/g)]
+    .flatMap(([, name = '']) =>
+      name.endsWith('*')
+        ? Object.keys(scripts).filter((script) => script.startsWith(name.slice(0, -1)))
+        : [name]
+    )
+    .flatMap((name) => [name, ...scriptsOf(scripts[name] ?? '')]);
+}
+const gateScripts = [...new Set(steps.flatMap(({ row }) => scriptsOf(row)))];
 
 describe.concurrent('bin/repo-guards: CI runs the whole gate', () => {
   it('passes on this repository', async ({ expect }) => {
@@ -83,6 +110,27 @@ describe.concurrent('bin/repo-guards: CI runs the whole gate', () => {
   it.each(steps)('fails when bin/check loses the step $name', async ({ row, name }) => {
     const { code, output } = await guards({ 'bin/check': [`${row}\n`, ''] });
     expect(output).toContain(`does not run the step '${name}'`);
+    expect(code).toBe(1);
+  });
+
+  it.each(gateScripts)('fails when the script %s runs nothing', async (name) => {
+    const { code, output } = await guards({
+      'package.json': [`"${name}": ${JSON.stringify(scripts[name])}`, `"${name}": "true"`],
+    });
+    expect(output).toContain(`package.json's "${name}" script is not what the gate pins`);
+    expect(code).toBe(1);
+  });
+
+  it('knows every script the gate reaches', () => {
+    expect(gateScripts).toEqual(expect.arrayContaining(['test', 'typecheck:src', 'build:umd']));
+  });
+
+  it('fails when a docs-only change would skip more than the screenshots', async () => {
+    const { code, output } = await guards({
+      'bin/check': ["'build:demo|build|", "'build:demo|visual|"],
+    });
+    expect(output).toContain('a docs-only change would skip');
+    expect(output).toContain('build:demo');
     expect(code).toBe(1);
   });
 
@@ -116,21 +164,88 @@ describe.concurrent('bin/repo-guards: CI runs the whole gate', () => {
     [
       'the docs-only skip widens',
       CI,
-      "outputs.code == 'true'",
-      "outputs.code == 'true' && github.event_name == 'push'",
+      "outputs.code != 'false'",
+      "outputs.code != 'false' && github.event_name == 'push'",
+    ],
+    ['more than prose counts as docs', CI, 'endswith(".md")', 'endswith(".ts")'],
+    [
+      'the docs-only skip moves to another shard',
+      CI,
+      '- run: bin/check --shard test',
+      "- if: steps.changes.outputs.code != 'false'\n        run: bin/check --shard test",
+    ],
+    [
+      'the condition of the report moves to a shard',
+      CI,
+      '- run: bin/check --shard test',
+      '- if: failure()\n        run: bin/check --shard test',
+    ],
+    [
+      'the condition is a quoted key',
+      CI,
+      '- run: bin/check --shard test',
+      '- run: bin/check --shard test\n        "if": false',
+    ],
+    [
+      'its step runs in a shell that ignores the command',
+      CI,
+      '- run: bin/check --shard test',
+      '- run: bin/check --shard test\n        shell: "true {0}"',
+    ],
+    ['every step does', CI, 'jobs:\n', 'defaults:\n  run:\n    shell: "true {0}"\njobs:\n'],
+    [
+      'its job runs in no configuration',
+      CI,
+      '  test:\n',
+      '  test:\n    strategy:\n      matrix:\n        exclude: [a]\n',
     ],
     ['its job is conditional', CI, '  test:\n', '  test:\n    if: github.ref_name == github.sha\n'],
     ['its failure is forgiven', CI, '  test:\n', '  test:\n    continue-on-error: true\n'],
     ['it runs twice', CI, '--shard test\n', '--shard test\n      - run: bin/check --shard test\n'],
+    [
+      'the gate of the visual shard has the condition of its report',
+      CI,
+      "if: steps.changes.outputs.code != 'false'",
+      'if: failure()',
+    ],
+    [
+      'an unreadable change counts as docs',
+      CI,
+      "outputs.code != 'false'",
+      "outputs.code == 'true'",
+    ],
     ['CI OK no longer always runs', CI, '    if: always()\n', ''],
     ['CI OK accepts a skipped job', CI, '!= success', '= failure'],
     ['a cache is switched on', CI, 'no-cache: true', 'no-cache: false'],
+    ['the release skips CI', RELEASE, 'uses: ./.github/workflows/ci.yml', ''],
+    ['publishing does not wait for CI', RELEASE, 'needs: [version, verify]', 'needs: [version]'],
+    ['the release publishes nothing', RELEASE, 'run: npm publish', 'run: npm pack'],
+    ['provenance is dropped', RELEASE, ' --provenance', ''],
     [
-      'the release skips CI',
-      '.github/workflows/release.yml',
-      'uses: ./.github/workflows/ci.yml',
-      '',
+      'the publish step is switched off',
+      RELEASE,
+      '- name: Publish\n',
+      '- name: Publish\n        if: false\n',
     ],
+    [
+      'publishing ignores the result of CI',
+      RELEASE,
+      "needs: [version, verify]\n    if: needs.version.outputs.publish == 'true'",
+      "needs: [version, verify]\n    if: always() && needs.version.outputs.publish == 'true'",
+    ],
+    [
+      'another job publishes',
+      RELEASE,
+      '  github-release:\n',
+      '  early:\n    steps:\n      - run: npm publish\n  github-release:\n',
+    ],
+    [
+      'a script is defined twice',
+      'package.json',
+      '"test:watch"',
+      '"test": "true",\n    "test:watch"',
+    ],
+    ['a script is softened', 'package.json', '"vitest run"', '"vitest run || true"'],
     ['bun is not pinned exactly', 'package.json', /"bun@[\d.]+"/, '"bun@latest"'],
     ['a second step list appears', 'package.json', '"bin/check"', '"bun run lint && bun run test"'],
   ])('fails when %s', async (_name, file, find, replacement) => {
@@ -177,8 +292,8 @@ describe.concurrent('bin/check', () => {
     expect(code).toBe(1);
     expect(output).toContain('reason');
     expect(output).toMatch(/✗ bad .*exit 3/);
-    expect(output).toMatch(/– after +not run: bad failed/);
-    expect(output).toMatch(/– later +not run: after failed/);
+    expect(output).toMatch(/– after +not run: bad did not pass/);
+    expect(output).toMatch(/– later +not run: after did not pass/);
     expect(output).not.toMatch(/ran-(after|later)/);
     expect(output).toContain('rerun:           echo reason; exit 3');
     expect(readFileSync(join(dir, 'other.txt'), 'utf8')).toBe('done\n');
@@ -199,10 +314,59 @@ describe.concurrent('bin/check', () => {
     );
     expect((await run(dir, 'bin/check')).code).toBe(0);
     rmSync(join(dir, 'first.txt'));
-    writeFileSync(join(dir, 'bin/serial'), '#!/bin/sh\nCHECK_JOBS=1 exec bin/check\n', {
-      mode: 0o755,
-    });
-    expect((await run(dir, 'bin/serial')).code).toBe(0);
+    const serial = await runWith({ BIN_CHECK_JOBS: '1' }, dir, 'bin/check');
+    expect(serial.output).toContain('up to 1 at once');
+    expect(serial.code).toBe(0);
+  });
+
+  it.each(['0', '-1', '08', '1.5', 'abc', ' ', '99999999999999999999'])(
+    'refuses BIN_CHECK_JOBS=%s instead of starting nothing',
+    async (jobs) => {
+      const dir = runner('one|static||echo x >one.txt');
+      const { code, output } = await runWith({ BIN_CHECK_JOBS: jobs }, dir, 'bin/check');
+      expect(output).toContain(`BIN_CHECK_JOBS must be a number from 1 to 999; it is '${jobs}'`);
+      expect(output).not.toContain(': GREEN');
+      expect(code).toBe(2);
+    }
+  );
+
+  // The step's process group is a bash that records the exit code ($PPID here) and the command.
+  it.each([
+    ['is killed before it reports', 'KILL'],
+    ['is stopped', 'STOP'],
+  ])('fails, and does not wait, when a step %s', async (_name, signal) => {
+    const dir = runner(
+      `gone|static||echo $$ >pid; kill -${signal} $PPID; sleep 50`,
+      'after|static|gone|true',
+      'other|test||true'
+    );
+    const { code, output } = await run(dir, 'bin/check');
+    // What the step had started is gone too.
+    const orphan = Number(readFileSync(join(dir, 'pid'), 'utf8'));
+    expect(() => process.kill(orphan, 0)).toThrow();
+    expect(output).toContain('killed before it could report');
+    expect(output).toMatch(/✗ gone .*exit 137/);
+    expect(output).toMatch(/– after +not run: gone did not pass/);
+    expect(output).not.toContain(': GREEN');
+    expect(code).toBe(1);
+  });
+
+  it.each([
+    ['steps wait for each other', ['a|static|b|true', 'b|static|a|true', 'c|test||true'], 'b'],
+    ['a step waits for itself', ['a|static|a|true', 'c|test||true'], 'a'],
+    ['a step waits for one that does not exist', ['a|static|typo|true', 'c|test||true'], 'typo'],
+  ])('fails when %s', async (_name, rows, need) => {
+    const { code, output } = await run(runner(...rows), 'bin/check');
+    expect(output).toContain(`not run: ${need} did not pass`);
+    expect(output).toMatch(/✔ c /);
+    expect(output).not.toContain(': GREEN');
+    expect(code).toBe(1);
+  });
+
+  it('fails when there is nothing to run', async () => {
+    const { code, output } = await run(runner(), 'bin/check');
+    expect(output).not.toContain(': GREEN');
+    expect(code).toBe(1);
   });
 
   it('--shard runs that shard only, and rejects one that does not exist', async () => {
@@ -213,6 +377,20 @@ describe.concurrent('bin/check', () => {
     expect((await run(dir, 'bin/check', '--shard', 'tests')).code).toBe(2);
   });
 
+  it('--shard also runs the steps its own ones need from another shard', async () => {
+    const dir = runner(
+      'shots|visual|site docker-free|cat site.txt',
+      'docker-free|static||true',
+      'site|build|base|cp base.txt site.txt',
+      'base|build||echo x >base.txt',
+      'other|build||echo x >other.txt'
+    );
+    const { code, output } = await run(dir, 'bin/check', '--shard', 'visual');
+    expect(output).toContain('4 step(s)');
+    expect(code).toBe(0);
+    expect(() => readFileSync(join(dir, 'other.txt'))).toThrow();
+  });
+
   it('exits 75 without grading anything when the environment is missing', async () => {
     const dir = runner('one|static||echo x >one.txt');
     writeFileSync(join(dir, '.nvmrc'), '999\n');
@@ -221,4 +399,16 @@ describe.concurrent('bin/check', () => {
     expect(output).toContain('fix:');
     expect(() => readFileSync(join(dir, 'one.txt'))).toThrow();
   });
+});
+
+it('bin/docs-check reads the migration guide too, when there is one', async () => {
+  const dir = runner();
+  // A stand-in for the checker: it prints the files it is given.
+  writeFileSync(join(dir, 'bin/_docs-check.mjs'), 'console.log(process.argv.slice(2).join());\n');
+  expect((await run(dir, 'bin/docs-check')).output).toContain('README.md,llms.txt\n');
+
+  mkdirSync(join(dir, 'docs'));
+  writeFileSync(join(dir, 'docs/MIGRATION.md'), '');
+  const { output } = await run(dir, 'bin/docs-check');
+  expect(output).toContain('README.md,llms.txt,docs/MIGRATION.md\n');
 });

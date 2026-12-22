@@ -9,7 +9,7 @@ name: CI
 # "CI OK". Reproduce a red job with the command its last step runs.
 #
 # A change that touches only prose (`*.md`, `docs/`) skips the screenshots: the first step of the
-# visual job decides. The other shards always run (they hold the docs check).
+# visual job decides. The other shards always run (test holds the docs check, build the demo build).
 on:
   pull_request:
   push:
@@ -67,7 +67,7 @@ jobs:
       - run: bin/check --shard test
 
   build:
-    name: Build / library, size budgets, package contents
+    name: Build / library, size budgets, package contents, demo
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
@@ -78,13 +78,13 @@ jobs:
       - run: bin/check --shard build
 
   visual:
-    name: Visual / demo build and Playwright screenshots
+    name: Visual / Playwright screenshots
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
       # Decides whether the change can affect a screenshot: a step, because a job of its own would
-      # make this one, the longest, start later. Anything it cannot read (API error, a truncated
-      # file list, a manual run) counts as code.
+      # make this one, the longest, start later. Only a certain "no" skips them: anything unreadable
+      # (API error, a truncated file list, a manual run) counts as code.
       - name: Code or docs only
         id: changes
         env:
@@ -113,7 +113,8 @@ jobs:
       - *install
       # VISUAL_NATIVE: compare on the runner first, and let the pinned Playwright image judge
       # anything that is not green there (scripts/visual.sh).
-      - if: steps.changes.outputs.code == 'true'
+      - name: Gate
+        if: steps.changes.outputs.code != 'false'
         env:
           VISUAL_NATIVE: '1'
         run: bin/check --shard visual
