@@ -1,14 +1,16 @@
 #!/usr/bin/env bash
 # Visual regression against the baselines in tests/visual/__snapshots__/. Build the demo first.
 #
-#   bun run build:demo && scripts/visual.sh                      compare against the baselines
+#   bun run build:demo && scripts/visual.sh                      everything
+#   bun run build:demo && scripts/visual.sh pages                only the screenshots and axe
+#   bun run build:demo && scripts/visual.sh behaviour            only the behaviour tests, two engines
 #   bun run build:demo && scripts/visual.sh --update-snapshots   accept the new rendering
 #
 # The pinned Playwright image is the judge: baselines are rendered in it, so they match on every
 # machine. It uses the host's node_modules (no install in the container). Keep IMAGE in step with
 # @playwright/test in package.json.
 #
-# VISUAL_NATIVE=1 (CI's visual job, Ubuntu 24.04) first compares without the image, whose 1 GB pull
+# VISUAL_NATIVE=1 (CI's visual job, Ubuntu 24.04) first runs `pages` without the image, whose 1 GB pull
 # is most of that job's time: the same browser build and the image's font packages, nothing else.
 # Green there is green. Anything else is judged again in the image, so the runner cannot fail a
 # pull request on its own.
@@ -19,6 +21,16 @@ IMAGE='mcr.microsoft.com/playwright:v1.65.1-noble@sha256:1507cbfc550a63a6b739679
 # What `playwright install-deps` puts in the image for text (playwright-core, nativeDeps.ts).
 FONTS=(fonts-noto-color-emoji fonts-unifont xfonts-cyrillic xfonts-scalable fonts-liberation
   fonts-ipafont-gothic fonts-wqy-zenhei fonts-tlwg-loma-otf fonts-freefont-ttf)
+
+# The halves of the suite. bin/check runs them at the same time: on one machine they share the cores,
+# in CI each has a machine of its own.
+VISUAL_RUN=all workers=100%
+case "${1:-}" in
+  pages) VISUAL_RUN=pages; shift; set -- --project=pages "$@" ;;
+  behaviour) VISUAL_RUN=behaviour; shift; set -- --project=behaviour --project=webkit "$@" ;;
+esac
+if [ "$VISUAL_RUN" != all ] && [ -z "${CI:-}" ]; then workers=50%; fi
+export VISUAL_RUN
 
 [ -f demo/dist/index.html ] || { echo "demo/dist is missing: run bun run build:demo first" >&2; exit 1; }
 
@@ -48,10 +60,11 @@ compare_native() {
   fetch_fonts "$dir" &
   node_modules/.bin/playwright install --only-shell chromium
   wait "$!"
-  FONTCONFIG_FILE="$dir/fonts.conf" node_modules/.bin/playwright test --workers=100% "$@"
+  FONTCONFIG_FILE="$dir/fonts.conf" node_modules/.bin/playwright test --workers="$workers" "$@"
 }
 
-if [ "${VISUAL_NATIVE:-}" = 1 ]; then
+# The runner gets Chromium only, so nothing but the screenshots can pass there.
+if [ "${VISUAL_NATIVE:-}" = 1 ] && [ "$VISUAL_RUN" = pages ]; then
   # A subshell with its own `set -e`: inside an `if`, bash would ignore failures in the function.
   set +e
   (set -e; compare_native "$@")
@@ -63,6 +76,6 @@ fi
 
 command -v docker >/dev/null || { echo "docker is required for visual tests" >&2; exit 75; }
 exec docker run --rm --ipc=host --init \
-  --user "$(id -u):$(id -g)" -e HOME=/tmp -e CI=1 \
+  --user "$(id -u):$(id -g)" -e HOME=/tmp -e CI=1 -e VISUAL_RUN \
   -v "$PWD:/work" -w /work \
-  "$IMAGE" node_modules/.bin/playwright test --workers=100% "$@"
+  "$IMAGE" node_modules/.bin/playwright test --workers="$workers" "$@"

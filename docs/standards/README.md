@@ -20,6 +20,7 @@ rule to guard.
 | `package.json`, `VERSION` and versioned URLs name one version                             | `bin/repo-guards`, `scripts/check-package.ts` |
 | Agent-read files carry no HTML comment or invisible character                             | `bin/repo-guards`                             |
 | Visible changes match the committed screenshots                                           | `bun run test:visual`, CI's visual job        |
+| The site behaves, with a keyboard too, in Chromium and WebKit                             | `bun run test:behaviour`, CI's behaviour job  |
 | Actions pinned to a commit SHA; the release proves the commit first, without caches       | `bin/repo-guards`                             |
 | One pinned bun version, one lockfile                                                      | `bin/repo-guards`                             |
 | Conventional Commits; one concern per pull request                                        | the reviewer (`.dz/maintainer/reviewer.md`)   |

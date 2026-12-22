@@ -5,14 +5,14 @@ description: Use when proving a change in cybercore-charts before a commit or pu
 
 # Verify a change
 
-`bin/check` is the gate. CI runs the same steps as four shards, so green locally is green there (`bin/repo-guards` fails when the two drift).
+`bin/check` is the gate. CI runs the same steps as five shards, so green locally is green there (`bin/repo-guards` fails when the two drift).
 
 | Tier | Command | When |
 |---|---|---|
 | tightest | `bin/check files <paths>` | after each edit; the only tier allowed when agents share the checkout |
 | fast | `bin/check fast` | after a slice works |
 | full | `bin/check` | once, before the pull request |
-| one shard | `bin/check --shard static\|test\|build\|visual` | to reproduce a red CI job; `test` and `build` need no Docker |
+| one shard | `bin/check --shard static\|test\|build\|visual\|behaviour` | to reproduce a red CI job; `test` and `build` need no Docker |
 
 `bin/check --help` lists exactly what each tier runs and what `fast` and `files` do not see.
 
