@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
-# Docs truth check: what README.md and llms.txt say about the API is true of the sources. A doc
+# Docs truth check: what the docs for users say about the API is true of the sources. A doc
 # that names an option the charts do not have sends people (and the AI tools reading llms.txt)
 # to code that throws or silently does nothing.
 #
-#   bin/docs-check            check README.md and llms.txt
+#   bin/docs-check            check README.md, llms.txt and, when there is one, docs/MIGRATION.md
 #   bin/docs-check <file>…    check only these files
 #
 # Every js/ts/jsx/tsx code block (and <script> in an html block) is type-checked against src/:
@@ -32,6 +32,7 @@ if [ "$#" -gt 0 ]; then
   files=("$@")
 else
   files=(README.md llms.txt)
+  [ ! -f docs/MIGRATION.md ] || files+=(docs/MIGRATION.md)
 fi
 for file in "${files[@]}"; do
   [ -f "$file" ] || { echo "bin/docs-check: no such file: $file" >&2; exit 2; }

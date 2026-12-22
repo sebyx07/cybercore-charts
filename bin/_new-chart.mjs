@@ -6,9 +6,13 @@
 // Sparkline is the model for the registrations: wherever a registry (an import, an export, a union,
 // a type map, a switch) has a line for it, the new chart gets one next to it. So a registry that is
 // added later needs no change here, only its file in REGISTRIES.
-import { execFileSync } from 'node:child_process';
-import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+//
+// All or nothing: every file is computed and formatted before the first one is written, and a write
+// that fails undoes the ones before it.
+import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
+
+import { format, resolveConfig } from 'prettier';
 
 const ROOT = resolve(import.meta.dirname, '..');
 const name = process.argv[2] ?? '';
@@ -20,11 +24,17 @@ const fail = (message) => {
 if (!/^[a-z]{3,}$/.test(name)) {
   fail(`"${name}" is not a chart name. Use one lower-case word, like "funnel".`);
 }
+try {
+  // The playground is `export const <name>`, in a module: ask the parser, not a list of words.
+  new Function(`'use strict'; async () => { const ${name} = 0; }`);
+} catch {
+  fail(`"${name}" is a word JavaScript reserves.`);
+}
 const title = name[0].toUpperCase() + name.slice(1);
 const cls = `${title}Chart`;
 const at = (file) => resolve(ROOT, file);
 const read = (file) => readFileSync(at(file), 'utf8');
-if (existsSync(at(`src/charts/${cls}.ts`)) || new RegExp(`'${name}'`).test(read('src/index.ts'))) {
+if (new RegExp(`'${name}'`).test(read('src/index.ts'))) {
   fail(`a chart named "${name}" exists already.`);
 }
 
@@ -77,7 +87,7 @@ function register(text) {
     if (/^export \{.*\bSparkline\b.*\};$/.test(line)) {
       return added(line, `export { ${cls} };`);
     }
-    if (/^export type \w+ = .*'sparkline';$/.test(line)) {
+    if (/^export type \w+ = .*'sparkline'.*;$/.test(line)) {
       return added(line.replace(/;$/, ` | '${name}';`));
     }
     const member = /^( +\| )'sparkline'(;?)$/.exec(line);
@@ -495,6 +505,8 @@ const output = new Map([
   [`tests/${name}.test.ts`, test],
 ]);
 
+const created = [...output.keys()];
+
 const types = read('src/types.ts');
 const events = /\/\/ =+\n\/\/ Event Types\n/.exec(types);
 if (!events) {
@@ -507,6 +519,7 @@ output.set('src/types.ts', types.slice(0, events.index) + optionsType + types.sl
 const hasPlaygrounds = existsSync(at('demo/src/playgrounds/sparkline.ts'));
 if (hasPlaygrounds) {
   output.set(`demo/src/playgrounds/${name}.ts`, playground);
+  created.push(`demo/src/playgrounds/${name}.ts`);
 }
 for (const [file, least] of Object.entries({
   ...REGISTRIES,
@@ -524,13 +537,48 @@ for (const [file, least] of Object.entries({
   output.set(file, file === 'demo/src/routes.ts' ? addRoute(text) : text);
 }
 
-for (const [file, text] of output) {
-  writeFileSync(at(file), text);
+const originals = new Map();
+for (const file of output.keys()) {
+  if (existsSync(at(file))) {
+    originals.set(file, read(file));
+  }
 }
-execFileSync('node_modules/.bin/prettier', ['--write', '--log-level', 'warn', ...output.keys()], {
-  cwd: ROOT,
-  stdio: 'inherit',
-});
+for (const file of created) {
+  if (originals.has(file)) {
+    fail(`${file} exists already.`);
+  }
+}
+const declared = new RegExp(`\\b(${cls}|${cls}Options|Cyber${cls})\\b`);
+for (const [file, text] of originals) {
+  const [taken] = declared.exec(text) ?? [];
+  if (taken) {
+    fail(`${file} has a ${taken} already.`);
+  }
+}
+
+for (const [file, text] of output) {
+  const config = await resolveConfig(at(file), { editorconfig: true });
+  output.set(file, await format(text, { ...config, filepath: at(file) }));
+}
+
+const written = [];
+try {
+  for (const [file, text] of output) {
+    written.push(file);
+    writeFileSync(at(file), text);
+  }
+} catch (error) {
+  for (const file of written) {
+    const original = originals.get(file);
+    if (original === undefined) {
+      rmSync(at(file), { force: true });
+    } else if (read(file) !== original) {
+      // The file that failed may be untouched, and not writable now either.
+      writeFileSync(at(file), original);
+    }
+  }
+  fail(`${error.message}.`);
+}
 
 console.log(`${cls} is scaffolded: createChart('${name}', …), <Cyber${cls}>, {{cyberChart "${name}" …}}.
 

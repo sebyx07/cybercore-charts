@@ -5,9 +5,9 @@ version: 2
 # there is no auto-merge workflow.
 #
 # cooldown: a release must be 14 days old before it is proposed, so broken or compromised
-# releases are usually yanked first. typescript and the typescript-eslint packages skip it (reason
-# at the bun entry); those batch in their own group, so bun can open two minor+patch pull requests
-# a week (bun-typescript and bun-minor), not one.
+# releases are usually yanked first. No package skips it: Dependabot runs bun in a clone of this
+# repository, where bunfig.toml holds every version younger than 13 days back, and an update to
+# one would fail.
 #
 # Security updates: GitHub has them for Actions, not for bun. Advisories against bun.lock are
 # found by `bun audit`, a step of the static shard: every pull request and push to main goes red,
@@ -24,11 +24,6 @@ updates:
       day: monday
     cooldown:
       default-days: 14
-      # typescript-eslint ships weekly and its packages require each other at ^<latest>, so holding
-      # some of them back leaves versions that cannot resolve. Those three skip the cooldown, in
-      # their own group (listed first, so it takes them). bunfig.toml holds back
-      # transitive packages and `bun add` the same way: keep the exceptions of the two equal.
-      exclude: ['typescript', 'typescript-eslint', '@typescript-eslint/*']
     open-pull-requests-limit: 3
     ignore:
       # @types/node tracks the Node major in .nvmrc (24); move both together.
@@ -39,9 +34,6 @@ updates:
       - dependency-name: 'typescript'
         update-types: ['version-update:semver-major']
     groups:
-      bun-typescript:
-        patterns: ['typescript', 'typescript-eslint', '@typescript-eslint/*']
-        update-types: ['minor', 'patch']
       bun-minor:
         update-types: ['minor', 'patch']
 
