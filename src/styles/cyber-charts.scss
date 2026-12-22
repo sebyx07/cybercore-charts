@@ -609,6 +609,38 @@ $animation-easing: cubic-bezier(0.4, 0, 0.2, 1);
 }
 
 // ============================================================================
+// Print
+// Browsers leave the dark page out and would print light text on white paper: dark inks on a
+// white surface instead, the same ones as the print theme of cybercore-css.
+// ============================================================================
+
+@media print {
+  .cyber-chart-container,
+  .cyber-chart,
+  .cyber-sparkline {
+    --color-bg-primary: #fff;
+    --color-text-primary: #000;
+    --color-text-secondary: #333;
+    --color-text-muted: #333;
+    --color-border-strong: #666;
+    --color-border-default: #ccc;
+    --color-accent: #000;
+    --cyber-cyan-500: #00697a;
+    --cyber-magenta-500: #b8003f;
+    --cyber-green-500: #00703f;
+    --cyber-yellow-500: #6b5d00;
+    --cyber-violet-500: #6a35c9;
+    --cyber-amber-500: #8a5300;
+
+    background-color: #fff;
+  }
+
+  .cyber-chart-tooltip {
+    display: none;
+  }
+}
+
+// ============================================================================
 // Container Styles
 // ============================================================================
 

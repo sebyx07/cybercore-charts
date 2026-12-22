@@ -72,6 +72,18 @@ Names that were cut are written in full now, so some charts look different:
 - A line chart shows fewer dates, each in full. A bar chart with many categories
   names every nth one.
 
+## Values on horizontal bars
+
+With `showValues`, a value that does not fit beside its bar is written on the
+bar, in the surface colour. To give it room beside the bar, raise
+`padding.right`.
+
+## Print
+
+With `cybercore-charts/styles`, charts print in dark inks on a white surface. To
+keep your own colours, set the tokens on `.cyber-chart` in a later
+`@media print` rule.
+
 ## The tooltip element
 
 `.cyber-chart-tooltip` is inside the chart's container. It was at the end of

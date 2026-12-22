@@ -7,6 +7,7 @@
 import { ANIMATION, DEFAULT_PADDING, LEGEND } from '../constants';
 import { createDataTable, hideTable, isShortcut } from '../utils/a11y';
 import { standaloneSVG } from '../utils/export';
+import { clamp } from '../utils/math';
 import { ResponsiveManager } from '../utils/ResponsiveManager';
 import {
   createGlowFilter,
@@ -260,11 +261,11 @@ export abstract class BaseChart<
     height: number,
     chartName: string
   ): { width: number; height: number } {
-    if (!isFinite(width) || !isFinite(height) || width <= 0 || height <= 0) {
+    if (!(width > 0 && height > 0 && isFinite(width + height))) {
+      ({ width, height } = this.defaults);
       console.warn(
-        `${chartName}: Invalid dimensions provided, using defaults (${this.defaults.width}x${this.defaults.height})`
+        `${chartName}: Invalid dimensions provided, using defaults (${width}x${height})`
       );
-      return { width: this.defaults.width, height: this.defaults.height };
     }
     return { width, height };
   }
@@ -486,10 +487,7 @@ export abstract class BaseChart<
    * @param handler - The callback function to execute when the event occurs
    */
   on<T = unknown>(event: ChartEventType, handler: ChartEventHandler<T>): void {
-    if (!this.eventHandlers.has(event)) {
-      this.eventHandlers.set(event, new Set());
-    }
-    this.eventHandlers.get(event)?.add(handler);
+    this.eventHandlers.set(event, (this.eventHandlers.get(event) ?? new Set()).add(handler));
   }
 
   /**
@@ -588,14 +586,9 @@ export abstract class BaseChart<
   }
 
   private itemFor(target: EventTarget | null): ChartItem | null {
-    if (!this.svg || !target || typeof (target as Element).closest !== 'function') {
-      return null;
-    }
-    const el = (target as Element).closest(`[${ITEM_ATTRIBUTE}]`);
-    if (!el || !this.svg.contains(el)) {
-      return null;
-    }
-    return this.itemOf.get(el) ?? null;
+    // The page and the document can be a target too, and have no closest()
+    const el = (target as Partial<Element> | null)?.closest?.(`[${ITEM_ATTRIBUTE}]`);
+    return (el && this.svg?.contains(el) && this.itemOf.get(el)) || null;
   }
 
   private enterItem(item: ChartItem, event?: MouseEvent): void {
@@ -609,6 +602,13 @@ export abstract class BaseChart<
     this.activeItemChanged(item);
   }
 
+  /** The pointer is on no mark, wherever on the page */
+  private readonly leaveMark = (event: Event): void => {
+    if (this.activeEvent && !this.itemFor(event.target)) {
+      this.leaveActiveItem();
+    }
+  };
+
   private leaveActiveItem(): void {
     const item = this.activeItem;
     this.activeItem = null;
@@ -618,14 +618,12 @@ export abstract class BaseChart<
   }
 
   private focusItem(index: number, options?: FocusOptions): void {
-    const target = this.items[Math.max(0, Math.min(this.items.length - 1, index))];
-    if (!target) {
-      return;
-    }
+    const target = this.items[clamp(index, 0, this.items.length - 1)];
     this.items.forEach((item) =>
-      item.element.setAttribute('tabindex', item === target ? '0' : '-1')
+      setAttributes(item.element, { tabindex: item === target ? 0 : -1 })
     );
-    target.element.focus(options);
+    // Without marks the chart itself keeps the place of the keyboard on the page
+    (target?.element ?? this.svg)?.focus(options);
   }
 
   private setFocusRing(element: SVGElement, on: boolean): void {
@@ -660,9 +658,9 @@ export abstract class BaseChart<
       const item = this.itemFor(event.target);
       if (item) {
         this.enterItem(item, event);
-      } else if (this.activeEvent) {
+      } else {
         // A mark that went away under the pointer never told that the pointer left
-        this.leaveActiveItem();
+        this.leaveMark(event);
       }
     });
     svg.addEventListener('mousemove', (event) => {
@@ -671,17 +669,22 @@ export abstract class BaseChart<
         this.showTooltip(this.shownContent, svg, event);
       }
     });
-    svg.addEventListener('mouseleave', () => {
-      if (this.activeEvent) {
-        this.leaveActiveItem();
-      }
-    });
+    svg.addEventListener('mouseleave', this.leaveMark);
+    // A tap beside the chart: iOS sends no mouse event for it, and the mark keeps the focus
+    document.addEventListener('pointerdown', this.leaveMark);
     svg.addEventListener('mouseout', (event) => {
       if (this.activeItem && this.itemFor(event.relatedTarget) !== this.activeItem) {
         this.leaveActiveItem();
       }
     });
-    svg.addEventListener('click', (event) => this.itemFor(event.target)?.activate(event));
+    svg.addEventListener('click', (event) => {
+      const item = this.itemFor(event.target);
+      if (item) {
+        // After a tap beside it, iOS does not say again that the pointer is over the mark
+        this.enterItem(item, event);
+        item.activate(event);
+      }
+    });
     svg.addEventListener('focusin', (event) => {
       const item = this.itemFor(event.target);
       if (item) {
@@ -933,6 +936,7 @@ export abstract class BaseChart<
     this.animationFrame = this.queuedFrame = null;
     this.frameQueue = [];
     this.dropLiveText();
+    document.removeEventListener('pointerdown', this.leaveMark);
 
     this.responsiveManager?.destroy();
     this.responsiveManager = null;

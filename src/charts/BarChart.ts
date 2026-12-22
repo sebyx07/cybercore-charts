@@ -322,7 +322,7 @@ export class BarChart extends CartesianChart<ResolvedBarOptions> {
 
   private renderAxes(scales: BarScales): void {
     const { classPrefix: prefix, xAxis, yAxis } = this.options;
-    const { left, top } = this.getPadding();
+    const { left, top, right } = this.getPadding();
     const { width: chartWidth, height: chartHeight } = scales;
     const vertical = this.isVertical();
     const axisGroup = createGroup(`${prefix}__axes`, `translate(${left}, ${top})`);
@@ -336,19 +336,18 @@ export class BarChart extends CartesianChart<ResolvedBarOptions> {
         ? createLine(at, 0, at, chartHeight, style)
         : createLine(0, at, chartWidth, at, style);
     /** The name of a place on the left axis, or on the bottom one */
-    const label = (onLeft: boolean, at: number, text: string, room: number) =>
-      createText(
-        onLeft ? -10 : at,
-        onLeft ? at : chartHeight + 20,
-        fitLabel(text, room, TICK_FONT_SIZE),
-        {
-          fill: uiColors.text,
-          fontSize: TICK_FONT_SIZE,
-          textAnchor: onLeft ? 'end' : 'middle',
-          className: `${prefix}__tick-label`,
-          title: text,
-        }
-      );
+    const label = (onLeft: boolean, at: number, text: string, room: number) => {
+      const fitted = fitLabel(text, room, TICK_FONT_SIZE);
+      // The last one on the bottom axis moves left where the edge of the chart would cut it
+      const last = chartWidth + right - textWidth(fitted, TICK_FONT_SIZE) / 2;
+      return createText(onLeft ? -10 : Math.min(at, last), onLeft ? at : chartHeight + 20, fitted, {
+        fill: uiColors.text,
+        fontSize: TICK_FONT_SIZE,
+        textAnchor: onLeft ? 'end' : 'middle',
+        className: `${prefix}__tick-label`,
+        title: text,
+      });
+    };
 
     const valueAxis = vertical ? yAxis : xAxis;
     if (valueAxis.show) {
@@ -489,8 +488,14 @@ export class BarChart extends CartesianChart<ResolvedBarOptions> {
     const { valuePosition } = this.options;
     const room = vertical ? height : width;
     const needed = (vertical ? size : textWidth(text, size)) + 8;
-    // A bar too short for its value has it outside
-    const outside = valuePosition === 'outside' || room < needed;
+    // Beside a horizontal bar, up to the edge of the chart or the names on the axis
+    const free = vertical
+      ? needed
+      : below
+        ? x
+        : this.options.width - this.getPadding().left - x - width;
+    // A bar too short for its value has it outside, one that leaves no room there has it inside
+    const outside = room < needed || (valuePosition === 'outside' && free >= needed);
     // From the end of the bar, further out or back into it
     let shift = vertical ? (below ? 10 : 6) : 5;
     if (!outside) {

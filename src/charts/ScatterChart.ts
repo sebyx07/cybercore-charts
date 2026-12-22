@@ -771,7 +771,7 @@ export class ScatterChart extends BaseChart<
     );
     chip.append(
       createPath(`M${left} ${top}H${right - 5}L${right} ${top + 5}V${bottom}H${left}Z`, {
-        fill: uiColors.tooltipBg,
+        fill: uiColors.background,
         stroke: color,
         strokeWidth: 1,
         strokeLinejoin: 'miter',

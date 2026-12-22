@@ -12,6 +12,7 @@ import {
   createPath,
   createText,
   describeArc,
+  setAttributes,
 } from '../utils/svg';
 import { safeColor, themeColor, uiColors } from '../utils/theme';
 
@@ -445,11 +446,15 @@ export class GaugeChart extends BaseChart<ResolvedGaugeOptions, number> {
     if (!this.svg) {
       return;
     }
-    this.svg.setAttribute('role', 'meter');
-    this.svg.setAttribute('aria-valuemin', String(this.options.min));
-    this.svg.setAttribute('aria-valuemax', String(this.options.max));
-    this.svg.setAttribute('aria-valuenow', String(this.targetValue));
-    this.svg.setAttribute('aria-valuetext', this.valueText());
+    const { min, max } = this.options;
+    setAttributes(this.svg, {
+      role: 'meter',
+      'aria-valuemin': min,
+      'aria-valuemax': max,
+      // Off the scale it is not valid; the text says the value as it is
+      'aria-valuenow': clamp(this.targetValue, min, max),
+      'aria-valuetext': this.valueText(),
+    });
   }
 
   // ==========================================================================

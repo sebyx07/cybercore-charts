@@ -31,6 +31,13 @@ export default defineConfig({
       name: 'chromium',
       use: { ...devices['Desktop Chrome'], viewport: { width: 1280, height: 800 } },
     },
+    {
+      // Safari's engine loads, scrolls and focuses in its own order, and sends other events for a
+      // tap. No screenshots here.
+      name: 'webkit',
+      testMatch: 'behaviour.spec.ts',
+      use: { ...devices['Desktop Safari'], viewport: { width: 1280, height: 800 } },
+    },
   ],
   webServer: {
     command: `node_modules/.bin/vite preview --config demo/vite.config.ts --port ${PORT} --strictPort`,

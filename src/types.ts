@@ -378,7 +378,10 @@ export interface BarChartOptions extends BaseChartOptions {
   legend?: LegendConfig;
   /** Show value labels on bars */
   showValues?: boolean;
-  /** Value label position. A bar too short for its value has it outside (default: 'outside') */
+  /**
+   * Value label position. A bar too short for its value has it outside, a horizontal bar with no
+   * room beside it has it inside (default: 'outside')
+   */
   valuePosition?: 'inside' | 'outside' | 'center';
   /** Lines, bands and points drawn over the plot: thresholds, target ranges, events */
   annotations?: ChartAnnotation[];

@@ -68,6 +68,8 @@ Upgrading from 0.3: see [docs/MIGRATION.md](docs/MIGRATION.md).
   bar.
 - The tooltip element is inside the chart's container. It was at the end of
   `<body>`.
+- On horizontal bars a value with no room beside its bar is written on the bar,
+  also with `valuePosition: 'outside'`. It ran out of the chart.
 
 ### Deprecated
 
@@ -110,6 +112,13 @@ Upgrading from 0.3: see [docs/MIGRATION.md](docs/MIGRATION.md).
   description.
 - Descriptions said "1 points", "1 segments" and the like.
 - Bars covered the `showValues` numbers of their neighbours.
+- The last tick label of a horizontal bar chart was cut at the right edge.
+- On iOS a tap beside a chart did not hide its tooltip.
+- A chart lost the keyboard focus when an update left it without marks.
+- Scatter charts: the crosshair's axis tags were unreadable in forced colours.
+- Gauge: `aria-valuenow` stays within the scale; `aria-valuetext` says the real
+  value.
+- The optional stylesheet prints charts in dark inks on white.
 - Every option type can be imported from `/react`, `/ember` and `/element`.
 - Entry animations usually did not play, on page load and in responsive charts;
   charts appeared in their final state.

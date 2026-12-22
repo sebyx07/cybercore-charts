@@ -762,6 +762,48 @@ describe('names and values on the marks', () => {
     }
   });
 
+  it('keeps the values and ticks of horizontal bars inside the chart', () => {
+    /** Left and right end of a text in the chart, with the glyph width the charts count on */
+    const reach = (label: Element) => {
+      const size = Number(label.getAttribute('font-size'));
+      const width = (label.lastChild?.textContent ?? '').length * size * 0.6;
+      const [, left] = /translate\((\S+?),/.exec(
+        label.closest('g[transform]')!.getAttribute('transform')!
+      )!;
+      const share = { start: 0, middle: 0.5, end: 1 }[label.getAttribute('text-anchor')!]!;
+      const start = Number(left) + Number(label.getAttribute('x')) - share * width;
+      return [start, start + width];
+    };
+    const cases = [
+      { data: [{ x: 'api', y: 10_000_000 }, { x: 'db', y: 4_000_000 }] }, // prettier-ignore
+      { data: [{ x: 'api', y: -10_000_000 }, { x: 'db', y: 4_000_000 }] }, // prettier-ignore
+      {
+        data: [{ x: 'api', y: 100 }, { x: 'db', y: 50 }], // prettier-ignore
+        xAxis: { formatLabel: (value: number | string) => `${value} requests` },
+      },
+    ];
+    for (const options of cases) {
+      const el = mount();
+      createChart('bar', el, {
+        ...quiet,
+        ...options,
+        orientation: 'horizontal',
+        showValues: true,
+      });
+      const [first, second] = [...el.querySelectorAll('text[aria-hidden]')];
+      for (const label of el.querySelectorAll('.cyber-chart__value-axis text, text[aria-hidden]')) {
+        const [start, end] = reach(label);
+        expect(start, label.textContent).toBeGreaterThanOrEqual(0);
+        expect(end, label.textContent).toBeLessThanOrEqual(400);
+      }
+      // The longest bar has no room beside it, so its value is on it
+      expect(first.getAttribute('style')).toContain('--color-bg-primary');
+      if (options !== cases[1]) {
+        expect(second.getAttribute('style')).toContain('--color-text-secondary');
+      }
+    }
+  });
+
   it('writes the names of donut segments on the ring where they fit', () => {
     const el = mount(400, 300);
     const data = [

@@ -33,8 +33,9 @@ function CommandPalette({ onClose }: CommandPaletteProps) {
   }, [current]);
 
   const onKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
-    // Enter and the arrows belong to the input method while it composes.
-    if (event.nativeEvent.isComposing) {
+    // Enter and the arrows belong to the input method while it composes. In Safari `isComposing`
+    // is already false on the Enter that takes the word: 229 is the only sign.
+    if (event.nativeEvent.isComposing || event.keyCode === 229) {
       return;
     }
     const last = results.length - 1;

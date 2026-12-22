@@ -1,4 +1,4 @@
-import { Suspense, useEffect, useState } from 'react';
+import { Suspense, useEffect, useRef, useState } from 'react';
 
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router';
 
@@ -24,6 +24,8 @@ function Layout() {
   const [menuOpenOn, setMenuOpenOn] = useState<string | null>(null);
   const menuOpen = menuOpenOn === pathname;
   const navigate = useNavigate();
+  const navRef = useRef<HTMLElement>(null);
+  const toggleRef = useRef<HTMLButtonElement>(null);
 
   usePageMeta();
 
@@ -34,6 +36,24 @@ function Layout() {
     }
   }, [hash, navigate]);
 
+  useEffect(() => {
+    if (!menuOpen) {
+      return;
+    }
+    const onKeyDown = (event: KeyboardEvent) => {
+      // An Escape in the search dialog, which opens over the menu, is for the dialog.
+      if (event.key !== 'Escape' || document.querySelector('dialog[open]')) {
+        return;
+      }
+      setMenuOpenOn(null);
+      if (navRef.current?.contains(document.activeElement)) {
+        toggleRef.current?.focus();
+      }
+    };
+    document.addEventListener('keydown', onKeyDown);
+    return () => document.removeEventListener('keydown', onKeyDown);
+  }, [menuOpen]);
+
   const closeMenu = () => setMenuOpenOn(null);
 
   return (
@@ -43,12 +63,17 @@ function Layout() {
       </a>
 
       <header className="site-header">
-        <nav className={menuOpen ? 'cyber-nav cyber-nav--open' : 'cyber-nav'} aria-label="Main">
+        <nav
+          ref={navRef}
+          className={menuOpen ? 'cyber-nav cyber-nav--open' : 'cyber-nav'}
+          aria-label="Main"
+        >
           <Link to="/" className="cyber-nav__brand site-brand" onClick={closeMenu}>
             Cybercore <span className="site-brand__sub">Charts</span>
           </Link>
 
           <button
+            ref={toggleRef}
             type="button"
             className="cyber-nav__toggle"
             aria-expanded={menuOpen}

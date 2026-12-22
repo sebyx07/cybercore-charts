@@ -167,7 +167,7 @@ const bar = new BarChart('#latency', {
 | `showValues` | boolean | false |
 | `xAxis`, `yAxis`, `legend`, `annotations`, `syncGroup` | as for the line chart | |
 
-On horizontal bars `xAxis` is the value axis and `yAxis` the categories.
+On horizontal bars `xAxis` is the value axis and `yAxis` the categories. A value with no room beside its horizontal bar is written on the bar.
 
 ## Donut and pie chart
 
@@ -646,7 +646,7 @@ Colours are CSS custom properties with built-in fallbacks: a chart follows cyber
 
 - With cybercore-css, `data-theme="magenta"` on an ancestor retints every `'accent'` chart inside it. Per chart: `theme`, or `color` on a series, a point, a segment, a tile or a threshold.
 - Helpers: `themeColor(theme, shade)` and `seriesColor(index)` return the `var(--token, fallback)` strings the charts use; `SERIES_PALETTE` is the series order; `uiColors` holds the non-data colours; `cyberColors` is the fallback palette.
-- The stylesheet is optional polish (hover states, tooltip and legend styling): `@use 'cybercore-charts/styles';` in Sass.
+- The stylesheet is optional polish (hover states, tooltip and legend styling, dark inks in print): `@use 'cybercore-charts/styles';` in Sass.
 
 ## Accessibility
 

@@ -108,6 +108,10 @@ describe('accessible name and description', () => {
     expect(svg.getAttribute('aria-valuetext')).toBe('42');
     gauge.update(77);
     expect(svg.getAttribute('aria-valuenow')).toBe('77');
+    // ARIA wants the number within the scale; the text says the real one
+    gauge.update(150);
+    expect(svg.getAttribute('aria-valuenow')).toBe('100');
+    expect(svg.getAttribute('aria-valuetext')).toBe('150');
   });
 
   it('describes a sparkline trend', () => {
@@ -286,6 +290,28 @@ describe('forced colours', () => {
       expect(color).not.toBe(colors[(i + 1) % colors.length]);
       expect(color).not.toBe(style.getPropertyValue('--color-border-default'));
     });
+  });
+
+  it('fills what lies under text with a colour the system replaces', () => {
+    stubMatchMedia(['(forced-colors: active)']);
+    const options: Array<[ChartType, object]> = [
+      ['scatter', { data: [{ x: 1, y: 2 }, { x: 2, y: 3 }] }], // prettier-ignore
+      ['candlestick', { data: [{ x: 'Mon', open: 1, high: 4, low: 1, close: 3 }] }],
+    ];
+    for (const [type, option] of options) {
+      const el = mount();
+      createChart(type, el, { ...quiet, ...option } as never);
+      const svg = el.querySelector('svg')!;
+      const mark = el.querySelector<SVGElement>('[tabindex="0"]')!;
+      mark.focus();
+      mark.dispatchEvent(new FocusEvent('focusin', { bubbles: true }));
+      const tags = svg.querySelectorAll('[class$=readout] path, [class$=crosshair] path');
+      expect(tags.length, type).toBeGreaterThan(0);
+      for (const tag of tags) {
+        const token = /fill:\s*var\((--[\w-]+)/.exec(tag.getAttribute('style') ?? '')?.[1] ?? '';
+        expect(svg.style.getPropertyValue(token), `${type} ${token}`).toBe('Canvas');
+      }
+    }
   });
 
   it('leaves the tokens alone otherwise', () => {

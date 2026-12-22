@@ -4,6 +4,7 @@
  * with the built-in neon palette as fallback.
  */
 
+import { compile } from 'sass';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { BarChart } from '../src/charts/BarChart';
@@ -33,6 +34,31 @@ afterEach(() => {
 function paint(el: Element, prop: 'fill' | 'stroke'): string {
   return (el as SVGElement).style.getPropertyValue(prop) || el.getAttribute(prop) || '';
 }
+
+describe('print', () => {
+  // Browsers leave the dark page out: what is light on the screen would be white on white
+  it('has dark inks in the stylesheet for text and series', () => {
+    const { css } = compile('src/styles/cyber-charts.scss');
+    const print = /@media print \{[^]*?\n\}/.exec(css)?.[0] ?? '';
+    const tokens = [
+      '--color-text-primary',
+      '--color-text-secondary',
+      '--color-text-muted',
+      '--color-accent',
+      ...SERIES_PALETTE.map(({ token }) => token),
+    ];
+    for (const token of tokens) {
+      const hex = new RegExp(`${token}: #([\\da-f]+);`).exec(print)?.[1] ?? 'fff';
+      const full = hex.length === 3 ? hex.replace(/./g, '$&$&') : hex;
+      const [r, g, b] = [0, 2, 4].map((at) => {
+        const value = parseInt(full.slice(at, at + 2), 16) / 255;
+        return value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4;
+      });
+      // WCAG contrast with the white surface
+      expect(1.05 / (0.2126 * r + 0.7152 * g + 0.0722 * b + 0.05), token).toBeGreaterThan(4.5);
+    }
+  });
+});
 
 describe('themeColor', () => {
   it('follows the cybercore-css accent by default', () => {
