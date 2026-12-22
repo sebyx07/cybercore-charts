@@ -7,6 +7,7 @@
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { LineChart } from '../src/charts/LineChart';
 import { seriesTable } from '../src/charts/series';
 import { defineCyberChart } from '../src/element/index';
 import { createChart, createDataTable } from '../src/index';
@@ -409,6 +410,32 @@ describe('formatLabel on an axis of dates', () => {
   });
 });
 
+describe('the formatter of an axis without names', () => {
+  const hidden = [{ show: false }, { showLabels: false }];
+  const cases: Array<[string, ChartType, 'xAxis' | 'yAxis', object]> = [
+    ['values of a line chart', 'line', 'yAxis', {}],
+    ['values of a bar chart', 'bar', 'yAxis', {}],
+    ['categories of a bar chart', 'bar', 'xAxis', {}],
+    ['values of horizontal bars', 'bar', 'xAxis', { orientation: 'horizontal' }],
+    ['categories of horizontal bars', 'bar', 'yAxis', { orientation: 'horizontal' }],
+    ['prices of a candlestick chart', 'candlestick', 'yAxis', {}],
+    ['values of a scatter chart', 'scatter', 'yAxis', {}],
+  ];
+
+  it.each(cases)('is not called: %s', (_, type, axis, options) => {
+    // As in 0.3, where one that throws without its settings did no harm
+    const formatLabel = vi.fn((): string => {
+      throw new Error('no settings');
+    });
+    for (const off of hidden) {
+      const el = mount();
+      draw(type, el, { ...options, [axis]: { ...off, formatLabel } });
+      expect(marks(el).length).toBeGreaterThan(0);
+    }
+    expect(formatLabel).not.toHaveBeenCalled();
+  });
+});
+
 describe('category names of bars', () => {
   const hours = Array.from({ length: 24 }, (_, i) => ({
     x: `${String(i).padStart(2, '0')}:00`,
@@ -534,6 +561,33 @@ describe('colours from outside', () => {
 });
 
 describe('a render under the pointer or the focus', () => {
+  it('reports a click for the mark that a hover handler has just drawn', () => {
+    const el = mount();
+    const chart = draw('bar', el);
+    const clicked = vi.fn();
+    chart.on('barHover', () => chart.update(points.map((point) => ({ ...point, y: 77 }))));
+    chart.on('barClick', clicked);
+    marks(el)[1].dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    expect(clicked).toHaveBeenCalledTimes(1);
+    const [event] = clicked.mock.calls[0] as [{ target: Element; data: { point: DataPoint } }];
+    expect(event.data.point.y).toBe(77);
+    expect(event.target).toBe(marks(el)[1]);
+  });
+
+  it('leaves the keyboard to the chart when the marks give it up', () => {
+    const [el, partner] = [mount(), mount()];
+    const chart = draw('bar', el, { syncGroup: 'g' });
+    draw('bar', partner, { syncGroup: 'g' });
+    marks(el)[0].focus();
+    expect(partner.querySelector('.cyber-chart__cursor')).not.toBeNull();
+    chart.setOptions({ keyboard: false });
+    expect(document.activeElement).toBe(el.querySelector('svg'));
+    expect(el.querySelector('svg')!.getAttribute('role')).toBe('img');
+    expect(marks(el).filter((mark) => mark.hasAttribute('tabindex'))).toHaveLength(0);
+    expect(tooltips()).toHaveLength(0);
+    expect(partner.querySelector('.cyber-chart__cursor')).toBeNull();
+  });
+
   it.each(MARKED)('%s keeps focus and tooltip on the mark, without telling again', (type) => {
     const el = mount();
     const chart = draw(type, el);
@@ -680,6 +734,32 @@ describe('the container', () => {
     expect(el.childNodes).toHaveLength(0);
   });
 
+  it('leaves nothing on the page when the first render throws', () => {
+    const added = vi.spyOn(document, 'addEventListener');
+    const formatLabel = () => {
+      throw new Error('broken');
+    };
+    expect(() => draw('bar', mount(), { yAxis: { formatLabel } })).toThrow('broken');
+    // The document would keep the chart, and all of its data, for good
+    expect(added).not.toHaveBeenCalled();
+  });
+
+  it('sizes the root without calling a subclass that is not ready', () => {
+    class Zoomed extends LineChart {
+      readonly #zoom = 2;
+      protected override updateSVGDimensions(width: number, height: number): void {
+        super.updateSVGDimensions(width * this.#zoom, height);
+      }
+    }
+    const el = mount();
+    const chart = new Zoomed(el, { ...quiet, data: points, width: 300, height: 200 });
+    const svg = el.querySelector('svg')!;
+    expect(svg.getAttribute('viewBox')).toBe('0 0 300 200');
+    expect(svg.getAttribute('width')).toBe('300');
+    chart.resize(400, 200);
+    expect(svg.getAttribute('width')).toBe('800');
+  });
+
   it('lets a responsive chart shrink with a grid or flex cell', () => {
     const el = mount();
     const chart = draw('line', el, { responsive: true });
@@ -722,6 +802,20 @@ describe('the container', () => {
     expect(auto(200, 300)).toBe(200);
     expect(auto(500, 200)).toBe(300);
     expect(auto(260, 300)).toBe(260);
+
+    // A least height the shrunken gauge does not reach
+    const least = gauge((svg) =>
+      Math.max(250, parseFloat(svg.style.height || svg.getAttribute('height')!))
+    );
+    expect(least(200, 300)).toBe(200);
+    expect(least(500, 250)).toBe(300);
+
+    // A greatest height below the one asked for
+    const most = gauge((svg) =>
+      Math.min(250, parseFloat(svg.style.height || svg.getAttribute('height')!))
+    );
+    expect(most(200, 250)).toBe(200);
+    expect(most(500, 200)).toBe(250);
 
     // A height of its own is the limit, also when the chart fills it
     const fixed = gauge(() => 300);
@@ -966,6 +1060,28 @@ describe('names and values on the marks', () => {
       if (options !== cases[1]) {
         expect(second.getAttribute('style')).toContain('--color-text-secondary');
       }
+    }
+  });
+
+  it('leaves out a value that fits neither on its bar nor beside it', () => {
+    const stack = [99, 1].map((y) => ({ id: `s${y}`, name: `S${y}`, data: [{ x: 'a', y }] }));
+    const values = (el: Element) => texts(el, '.cyber-chart__bars > text');
+    for (const sign of [1, -1]) {
+      const el = mount();
+      draw('bar', el, {
+        orientation: 'horizontal',
+        groupMode: 'stacked',
+        showValues: true,
+        xAxis: {
+          formatLabel: (value: number) => `${Math.abs(value)} requests`,
+          [sign > 0 ? 'max' : 'min']: sign * 100,
+        },
+        data: stack.map((s) => ({ ...s, data: [{ x: 'a', y: s.data[0].y * sign }] })),
+      });
+      expect(values(el)).toEqual(['99 requests']);
+      hover(marks(el)[1]);
+      expect(tooltips()[0].textContent).toContain('1');
+      resetDocument();
     }
   });
 

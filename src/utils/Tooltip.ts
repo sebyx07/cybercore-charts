@@ -126,12 +126,10 @@ export class Tooltip {
     // Measured where the whole viewport is free, then positioned with boundary detection
     element.style.left = element.style.top = '0';
     const { width, height } = element.getBoundingClientRect();
-    const inPage = element.style.position === 'absolute';
-    const { OFFSET_X, OFFSET_Y } = TOOLTIP;
-    const left = place(x, OFFSET_X, width, window.innerWidth);
-    const top = place(y, -OFFSET_Y, height, window.innerHeight);
-    element.style.left = `${inPage ? left + window.scrollX : left}px`;
-    element.style.top = `${inPage ? top + window.scrollY : top}px`;
+    const [scrollX, scrollY] =
+      element.style.position === 'absolute' ? [window.scrollX, window.scrollY] : [0, 0];
+    element.style.left = `${place(x, TOOLTIP.OFFSET_X, width, window.innerWidth) + scrollX}px`;
+    element.style.top = `${place(y, -TOOLTIP.OFFSET_Y, height, window.innerHeight) + scrollY}px`;
     element.style.opacity = '1';
   }
 

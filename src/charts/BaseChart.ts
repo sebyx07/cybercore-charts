@@ -205,10 +205,8 @@ export abstract class BaseChart<
   // ==========================================================================
 
   /**
-   * Creates a new chart instance
-   * @param container - HTMLElement or CSS selector string for the container
-   * @param options - Chart configuration options
-   * @param defaults - Default dimensions for this chart type
+   * @param container - The element, or a CSS selector for it
+   * @param defaults - Size of a chart whose own size cannot be drawn
    */
   constructor(
     container: HTMLElement | string,
@@ -225,9 +223,7 @@ export abstract class BaseChart<
   // ==========================================================================
 
   /**
-   * Resolves a container from either an HTMLElement or a CSS selector string
-   * @param container - HTMLElement or CSS selector string
-   * @returns The resolved HTMLElement
+   * Finds the container of an element or a CSS selector
    * @throws Error if there is no DOM or the selector doesn't match any element
    */
   protected resolveContainer(container: HTMLElement | string): HTMLElement {
@@ -251,11 +247,7 @@ export abstract class BaseChart<
   // ==========================================================================
 
   /**
-   * Validates and normalizes chart dimensions
-   * @param width - The width to validate
-   * @param height - The height to validate
-   * @param chartName - The chart type name for warning messages
-   * @returns Validated dimensions object
+   * The size, or the default one with a warning when it cannot be drawn
    */
   protected validateDimensions(
     width: number,
@@ -303,13 +295,16 @@ export abstract class BaseChart<
       // Geometry is computed left-to-right; keep text anchors stable in RTL pages
       direction: 'ltr',
       xmlns: 'http://www.w3.org/2000/svg',
+      // Not by updateSVGDimensions(): a subclass that overrides it is not ready yet
+      width,
+      height,
+      viewBox: `0 0 ${width} ${height}`,
       // Chrome treats the overflow-clipped SVG root as a tab stop; the marks
       // inside carry keyboard focus instead
       tabindex: -1,
       'aria-labelledby': titleId,
       'aria-describedby': descId,
     }));
-    this.updateSVGDimensions(width, height);
     svg.style.display = 'block';
     svg.style.fontFamily = uiColors.font;
     applySystemColors(svg);
@@ -482,8 +477,6 @@ export abstract class BaseChart<
 
   /**
    * Registers an event handler for a specific chart event type
-   * @param event - The event type to listen for
-   * @param handler - The callback function to execute when the event occurs
    */
   on<T = unknown>(event: ChartEventType, handler: ChartEventHandler<T>): void {
     this.eventHandlers.set(event, (this.eventHandlers.get(event) ?? new Set()).add(handler));
@@ -491,8 +484,7 @@ export abstract class BaseChart<
 
   /**
    * Removes an event handler for a specific chart event type
-   * @param event - The event type to stop listening for
-   * @param handler - The specific handler to remove. If omitted, all handlers for the event are removed.
+   * @param handler - The one to remove; without it, all handlers for the event are removed
    */
   off(event: ChartEventType, handler?: ChartEventHandler): void {
     if (!handler) {
@@ -504,8 +496,6 @@ export abstract class BaseChart<
 
   /**
    * Emits an event to all registered handlers
-   * @param event - The event type to emit
-   * @param data - The event data to pass to handlers
    */
   protected emit<T = unknown>(event: ChartEventType, data: ChartEvent<T>): void {
     if (!this.resuming) {
@@ -546,10 +536,10 @@ export abstract class BaseChart<
       this.focusItem(resume.focused, { preventScroll: true });
     }
     const active = this.items[resume.active];
-    if (!active) {
-      this.leaveActiveItem();
-    } else if (resume.active !== resume.focused) {
+    if (active && resume.active !== resume.focused) {
       this.enterItem(active, activeEvent);
+    } else if (!active || !this.activeItem) {
+      this.leaveActiveItem();
     }
     this.resuming = false;
   }
@@ -597,6 +587,9 @@ export abstract class BaseChart<
     this.activeItem?.leave();
     this.activeItem = item;
     this.activeEvent = event;
+    // A tap beside the chart: iOS sends no mouse event for it, and the mark keeps the focus.
+    // The document holds the chart only while a mark is active
+    document.addEventListener('pointerdown', this.leaveMark);
     item.enter(event);
     this.activeItemChanged(item);
   }
@@ -608,7 +601,9 @@ export abstract class BaseChart<
     }
   };
 
-  private leaveActiveItem(): void {
+  /** @internal */
+  protected leaveActiveItem(): void {
+    document.removeEventListener('pointerdown', this.leaveMark);
     const item = this.activeItem;
     this.activeItem = null;
     this.activeEvent = undefined;
@@ -616,13 +611,10 @@ export abstract class BaseChart<
     this.activeItemChanged(null);
   }
 
+  /** Focuses the mark at `index` or the nearest one; without marks for the keyboard, the chart */
   private focusItem(index: number, options?: FocusOptions): void {
-    const target = this.items[clamp(index, 0, this.items.length - 1)];
-    this.items.forEach((item) =>
-      setAttributes(item.element, { tabindex: item === target ? 0 : -1 })
-    );
-    // Without marks the chart itself keeps the place of the keyboard on the page
-    (target?.element ?? this.svg)?.focus(options);
+    const target = this.keyboardEnabled() && this.items[clamp(index, 0, this.items.length - 1)];
+    (target ? target.element : this.svg)?.focus(options);
   }
 
   /** One mark has the focus at a time, and it loses it before the next one gets it */
@@ -666,8 +658,6 @@ export abstract class BaseChart<
       }
     });
     svg.addEventListener('mouseleave', this.leaveMark);
-    // A tap beside the chart: iOS sends no mouse event for it, and the mark keeps the focus
-    document.addEventListener('pointerdown', this.leaveMark);
     svg.addEventListener('mouseout', (event) => {
       if (this.activeItem && this.itemFor(event.relatedTarget) !== this.activeItem) {
         this.leaveActiveItem();
@@ -678,12 +668,17 @@ export abstract class BaseChart<
       if (item) {
         // After a tap beside it, iOS does not say again that the pointer is over the mark
         this.enterItem(item, event);
-        item.activate(event);
+        // A handler may have drawn again: the click is for the mark that is there now
+        this.activeItem?.activate(event);
       }
     });
     svg.addEventListener('focusin', (event) => {
       const item = this.itemFor(event.target);
       if (item) {
+        // Where the keyboard is, it comes back to
+        this.items.forEach((mark) =>
+          setAttributes(mark.element, { tabindex: mark === item ? 0 : -1 })
+        );
         // Streaming moves marks to newer points without rewriting every label
         item.element.setAttribute('aria-label', item.label);
         this.setFocusRing(item.element, true);
@@ -781,9 +776,7 @@ export abstract class BaseChart<
     if (!this.tooltipEnabled() || !anchor.isConnected) {
       return;
     }
-    if (!this.tooltipManager) {
-      this.tooltipManager = new Tooltip(this.container);
-    }
+    this.tooltipManager ??= new Tooltip(this.container);
     this.shownContent = content;
     const pointer = event ?? (this.options.tooltip?.followCursor ? this.activeEvent : undefined);
     const rect = anchor.getBoundingClientRect();
@@ -831,7 +824,6 @@ export abstract class BaseChart<
 
   /**
    * Gets the underlying SVG element
-   * @returns The root SVG element
    * @throws Error if the chart has not been initialized
    */
   getSVG(): SVGSVGElement {
@@ -845,7 +837,6 @@ export abstract class BaseChart<
    * Exports the chart as an SVG string that stands alone: theme colours and
    * stylesheet rules are written into the markup as they look on the page, and
    * animations are at their end.
-   * @returns The complete SVG markup as a string
    * @throws Error if the chart has not been initialized
    */
   toSVG(): string {
@@ -867,7 +858,10 @@ export abstract class BaseChart<
     const wanted = Boolean(this.options.responsive);
     // The fixed width of the SVG would keep a grid or flex cell from shrinking
     this.svg?.style.setProperty('max-width', wanted ? '100%' : '');
-    if (wanted && !this.responsiveManager) {
+    if (!wanted) {
+      this.responsiveManager?.destroy();
+      this.responsiveManager = null;
+    } else if (!this.responsiveManager) {
       this.responsiveManager = new ResponsiveManager(
         this.container,
         (width, height) => {
@@ -879,9 +873,6 @@ export abstract class BaseChart<
         true
       );
       this.responsiveManager.setup();
-    } else if (!wanted && this.responsiveManager) {
-      this.responsiveManager.destroy();
-      this.responsiveManager = null;
     }
   }
 
@@ -893,28 +884,20 @@ export abstract class BaseChart<
   /**
    * Resizes the chart. Omitted or non-positive sizes keep the current value;
    * an unchanged size does nothing.
-   * @param width - New width (optional)
-   * @param height - New height (optional)
    */
-  resize(width?: number, height?: number): void {
-    if (!this.svg) {
+  resize(width = 0, height = 0): void {
+    const { options } = this;
+    const size = {
+      width: width > 0 ? width : (options.width ?? this.defaults.width),
+      height: height > 0 ? height : (options.height ?? this.defaults.height),
+    };
+    if (!this.svg || (size.width === options.width && size.height === options.height)) {
       return;
     }
-    const nextWidth = width && width > 0 ? width : (this.options.width ?? this.defaults.width);
-    const nextHeight =
-      height && height > 0 ? height : (this.options.height ?? this.defaults.height);
-    if (nextWidth === this.options.width && nextHeight === this.options.height) {
-      return;
-    }
-    this.options.width = nextWidth;
-    this.options.height = nextHeight;
-    this.updateSVGDimensions(nextWidth, nextHeight);
+    Object.assign(options, size);
+    this.updateSVGDimensions(size.width, size.height);
     this.render();
-    this.emit('resize', {
-      type: 'resize',
-      target: null,
-      data: { width: nextWidth, height: nextHeight },
-    });
+    this.emit('resize', { type: 'resize', target: null, data: size });
   }
 
   // ==========================================================================
@@ -964,7 +947,6 @@ export abstract class BaseChart<
 
   /**
    * Gets the chart padding from options, with defaults
-   * @returns The padding object with all sides defined
    */
   protected getPadding(): ChartPadding {
     return { ...DEFAULT_PADDING, ...definedOptions(this.options.padding ?? {}) };
@@ -972,8 +954,6 @@ export abstract class BaseChart<
 
   /**
    * Updates the SVG size and viewBox
-   * @param width - New width
-   * @param height - New height
    */
   protected updateSVGDimensions(width: number, height: number): void {
     if (this.svg) {
@@ -994,7 +974,6 @@ export abstract class BaseChart<
   /**
    * Updates the chart with new data.
    * Must be implemented by each chart type to handle their specific data format.
-   * @param data - The new data to display
    */
   abstract update(data: TData): void;
 

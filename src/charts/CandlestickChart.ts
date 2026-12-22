@@ -348,9 +348,6 @@ export class CandlestickChart extends BaseChart<ResolvedCandlestickOptions, Cand
 
   /** Glow filter, scanlines pattern and the hatch of missing sessions */
   protected createDefinitions(): void {
-    if (!this.defs) {
-      return;
-    }
     this.addEffectDefinitions(this.options.glow, this.scanlinesEnabled());
     const hatch = createSVGElement('pattern', {
       id: this.ref('gap'),
@@ -360,7 +357,7 @@ export class CandlestickChart extends BaseChart<ResolvedCandlestickOptions, Cand
       patternTransform: 'rotate(45)',
     });
     hatch.appendChild(createLine(0, 0, 0, 6, { stroke: uiColors.axis, strokeWidth: 1.5 }));
-    this.defs.appendChild(hatch);
+    this.defs?.appendChild(hatch);
   }
 
   // ==========================================================================
@@ -418,8 +415,8 @@ export class CandlestickChart extends BaseChart<ResolvedCandlestickOptions, Cand
     const max = yAxis.max ?? niceHigh;
     const ticks = ticksOn(min, max, yAxis.ticks);
     const format = (tick: number) => yAxis.formatLabel?.(tick) ?? formatValue?.(tick);
-    const names = leftLabels(ticks, this.options, format, LEFT);
-    this.nameRoom = leftPadding(yAxis, names, this.options, LEFT);
+    const names = leftLabels(ticks, yAxis, this.options, LEFT, format);
+    this.nameRoom = leftPadding(names, this.options, LEFT);
     return { min, max, ticks, names };
   }
 

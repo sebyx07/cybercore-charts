@@ -89,9 +89,7 @@ export class ResponsiveManager {
       this.stop = () => window.removeEventListener('resize', onResize);
       return;
     }
-    const observer = new ResizeObserver((entries) => {
-      entries.slice(0, 1).forEach((entry) => this.report(entry.contentRect));
-    });
+    const observer = new ResizeObserver(([entry]) => this.report(entry.contentRect));
     observer.observe(this.container);
     this.stop = () => observer.disconnect();
   }

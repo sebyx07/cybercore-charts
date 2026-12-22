@@ -65,9 +65,9 @@ export interface DataSeries {
 }
 
 /**
- * Axis configuration
+ * Axis configuration. `T` is the type of the values that `formatLabel` gets
  */
-export interface AxisConfig {
+export interface AxisConfig<T = number | string> {
   /** Show axis line */
   show?: boolean;
   /**
@@ -88,10 +88,11 @@ export interface AxisConfig {
   ticks?: number;
   /**
    * Text of a tick. It gets the number or the name on the axis, and the `Date` on an axis of
-   * dates. A bar chart names its categories first: there it gets the text of a date or a number
+   * dates. A bar chart names its categories first: there it gets the text of a date or a number.
+   * On the x axis of a line chart, write the type for dates: `(value: number | string | Date)`
    */
   // A method, not a function type: a formatter that takes fewer types of value stays valid
-  formatLabel?(value: number | string | Date): string;
+  formatLabel?(value: T): string;
   /** Name of the axis, drawn at its end */
   label?: string;
 }
@@ -659,7 +660,7 @@ export interface ScatterChartOptions extends BaseChartOptions {
   /** Project the active point onto both axes (default: true) */
   crosshair?: boolean;
   /** X-axis configuration. With dates, `min` and `max` are epoch milliseconds */
-  xAxis?: AxisConfig;
+  xAxis?: AxisConfig<number | string | Date>;
   /** Y-axis configuration */
   yAxis?: AxisConfig;
   /** Legend configuration (default: shown for several series, top right) */
@@ -750,9 +751,9 @@ export interface HeatmapChartOptions extends BaseChartOptions {
   /** Last day of a calendar (default: the last day in the data) */
   to?: Date;
   /** Column labels: `show`, `showLabels`, `formatLabel` and `label` apply */
-  xAxis?: AxisConfig;
+  xAxis?: AxisConfig<number | string | Date>;
   /** Row labels: `show`, `showLabels`, `formatLabel` and `label` apply */
-  yAxis?: AxisConfig;
+  yAxis?: AxisConfig<number | string | Date>;
   /** Colour scale legend: `show`, `position` 'top' or 'bottom', `align` (default: top end) */
   legend?: LegendConfig;
 }
@@ -812,7 +813,7 @@ export interface CandlestickChartOptions extends BaseChartOptions {
   /** Price formatter for the axis, tooltip, mark labels and the data table */
   formatValue?: (value: number) => string;
   /** X-axis configuration */
-  xAxis?: AxisConfig;
+  xAxis?: AxisConfig<number | string | Date>;
   /** Price axis configuration */
   yAxis?: AxisConfig;
   /** Legend configuration (default: shown, top right) */

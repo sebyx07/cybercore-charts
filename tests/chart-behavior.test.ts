@@ -569,10 +569,10 @@ describe('lifecycle', () => {
     }
     const added = vi.spyOn(document, 'addEventListener');
     const removed = vi.spyOn(document, 'removeEventListener');
-    const other = new BarChart(mount(), { ...quiet, data: months([1]) });
-    other.destroy();
-    expect(removed.mock.calls).toEqual(added.mock.calls);
+    hover();
     chart.destroy();
+    expect(added).toHaveBeenCalledTimes(1);
+    expect(removed.mock.calls).toContainEqual(added.mock.calls[0]);
   });
 
   it('cancels queued animation frames on destroy', () => {

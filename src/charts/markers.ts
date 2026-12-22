@@ -142,12 +142,7 @@ export function bindArrowKeys(
       }
       event.preventDefault();
       event.stopPropagation();
-      const target = marks[pick(index, event.key)]?.element;
-      if (target && target !== event.target) {
-        marks[index].element.setAttribute('tabindex', '-1');
-        target.setAttribute('tabindex', '0');
-        target.focus();
-      }
+      marks[pick(index, event.key)]?.element.focus();
     },
     true
   );

@@ -23,6 +23,7 @@ import {
 } from './markers';
 import { hasValue, normalizeSeries, seriesPaint } from './series';
 import {
+  apart,
   leftLabels,
   leftPadding,
   NAME_GAP,
@@ -344,15 +345,13 @@ export class ScatterChart extends BaseChart<
         const value = this.timeFormat ? new Date(tick.value) : tick.value;
         tick.text = xAxis.formatLabel?.(value) ?? tick.text;
       }
-      const clear = ticks.every((tick, i) => {
-        const next = ticks[i + 1];
-        return (
-          !next ||
-          scale(next.value) - scale(tick.value) >=
-            (textWidth(tick.text, TICK_FONT_SIZE) + textWidth(next.text, TICK_FONT_SIZE)) / 2 + 6
-        );
-      });
-      if (clear) {
+      const clear = apart(
+        ticks,
+        (a, b) =>
+          scale(b.value) - scale(a.value) >=
+          (textWidth(a.text, TICK_FONT_SIZE) + textWidth(b.text, TICK_FONT_SIZE)) / 2 + 6
+      );
+      if (clear.length === ticks.length) {
         break;
       }
     }
@@ -368,8 +367,8 @@ export class ScatterChart extends BaseChart<
       margin
     );
     const values = ticksWithin(min, max, Math.max(1, yAxis.ticks ?? 5));
-    const labels = leftLabels(values, this.options, (tick) => yAxis.formatLabel?.(tick));
-    this.nameRoom = leftPadding(yAxis, labels, this.options);
+    const labels = leftLabels(values, yAxis, this.options);
+    this.nameRoom = leftPadding(labels, this.options);
     return {
       min,
       max,
@@ -891,6 +890,7 @@ export class ScatterChart extends BaseChart<
    * Update chart options. Data, axes, theme, size and effects may all change.
    */
   setOptions(options: Partial<ScatterChartOptions>): void {
+    const { locale } = this.options;
     this.options = mergeOptions(DEFAULT_OPTIONS, { ...this.options, ...options });
     if (!this.svg) {
       return;
@@ -899,7 +899,9 @@ export class ScatterChart extends BaseChart<
     if (options.data) {
       this.requestEntryAnimation();
     }
-    this.setData(this.options.data);
+    if (options.data || this.options.locale !== locale) {
+      this.setData(this.options.data);
+    }
     this.refresh();
   }
 

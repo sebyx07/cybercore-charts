@@ -60,6 +60,15 @@ describe('print', () => {
   });
 });
 
+describe('print of a sparkline', () => {
+  it('has dark inks for its lowest and highest point', () => {
+    const { css } = compile('src/styles/cyber-charts.scss');
+    const print = /@media print \{[^]*?\n\}/.exec(css)?.[0] ?? '';
+    expect(print).toMatch(/\.cyber-sparkline__point--min \{\s*fill: var\(--cyber-magenta-500\);/);
+    expect(print).toMatch(/\.cyber-sparkline__point--max \{\s*fill: var\(--cyber-green-500\);/);
+  });
+});
+
 describe('themeColor', () => {
   it('follows the cybercore-css accent by default', () => {
     expect(themeColor('accent')).toBe('var(--color-accent, #00f0ff)');

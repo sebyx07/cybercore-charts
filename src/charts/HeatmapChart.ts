@@ -333,7 +333,7 @@ export class HeatmapChart extends BaseChart<ResolvedHeatmapOptions, HeatmapCell[
     const ys = categories(data.map((cell) => cell.y));
     const columnOf = new Map(xs.map((x, index) => [xKey(x), index]));
     const rowOf = new Map(ys.map((y, index) => [xKey(y), index]));
-    const namesOf = (values: Array<HeatmapCell['x']>, axis: AxisConfig) => {
+    const namesOf = (values: Array<HeatmapCell['x']>, axis: AxisConfig<HeatmapCell['x']>) => {
       const { clock } = clockOf(values);
       return values.map((value) => {
         const text = formatX(value, locale, clock);

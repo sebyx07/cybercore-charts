@@ -387,7 +387,7 @@ export class GaugeChart extends BaseChart<ResolvedGaugeOptions, number> {
           createText(
             centerX + labelRadius * cos,
             centerY + labelRadius * sin,
-            formatNumber(whole ? Math.round(value) : value, this.options.locale),
+            this.scaleText(whole ? Math.round(value) : value),
             {
               fill: uiColors.textMuted,
               fontSize: TICK_LABEL_SIZE,
@@ -399,6 +399,15 @@ export class GaugeChart extends BaseChart<ResolvedGaugeOptions, number> {
     }
 
     group.appendChild(tickGroup);
+  }
+
+  /** A number on the scale: a short one takes the decimals that tell its ticks apart */
+  private scaleText(value: number): string {
+    const { min, max, locale } = this.options;
+    const digits = Math.min(Math.ceil(2 - Math.log10(max - min)), 20);
+    return digits > 2
+      ? new Intl.NumberFormat(locale, { maximumFractionDigits: digits }).format(value)
+      : formatNumber(value, locale);
   }
 
   private renderMinMaxLabels(
@@ -421,7 +430,7 @@ export class GaugeChart extends BaseChart<ResolvedGaugeOptions, number> {
         createText(
           centerX + labelRadius * Math.cos(rad),
           centerY + labelRadius * Math.sin(rad),
-          formatNumber(value, this.options.locale),
+          this.scaleText(value),
           {
             fill: uiColors.textMuted,
             fontSize: 12,
@@ -535,7 +544,7 @@ export class GaugeChart extends BaseChart<ResolvedGaugeOptions, number> {
   }
 
   /**
-   * Keeps the gauge square inside its container. A container as tall as the chart makes it sets no
+   * Keeps the gauge square inside its container. A container that grows with the chart sets no
    * limit: a gauge that shrank with its width could never grow back.
    */
   protected override handleContainerResize(width: number, height: number): void {
@@ -543,9 +552,9 @@ export class GaugeChart extends BaseChart<ResolvedGaugeOptions, number> {
     const { style } = this.getSVG();
     this.askedHeight ||= this.options.height;
     const before = container.clientHeight;
-    // Tried with one pixel more, taken back before anything is drawn
-    style.height = `${this.options.height + 1}px`;
-    const room = container.clientHeight > before ? this.askedHeight : height;
+    // Tried at the height that was asked for, taken back before anything is drawn
+    style.height = `${this.askedHeight}px`;
+    const room = height + container.clientHeight - before;
     style.height = '';
     const size = Math.round(Math.min(width, room));
     this.resize(size, size);
