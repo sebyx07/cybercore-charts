@@ -4,7 +4,7 @@
 
 Every script in this file is type-checked against the library's sources (`bin/docs-check`). The source of truth is `src/types.ts`.
 
-- npm: `cybercore-charts` (version 0.3.0 in this file's CDN URLs)
+- npm: `cybercore-charts` (version 1.0.0 in this file's CDN URLs)
 - Demo and playgrounds: https://sebyx07.github.io/cybercore-charts/
 - Repository: https://github.com/sebyx07/cybercore-charts (upgrading from 0.3: `docs/MIGRATION.md`)
 - Companion CSS framework: https://github.com/sebyx07/cybercore-css
@@ -578,7 +578,7 @@ The first argument is the chart type. Every named argument is an option of that 
 ## Custom element (plain HTML, Vue, Svelte, Angular, Astro)
 
 ```html
-<script type="module" src="https://cdn.jsdelivr.net/npm/cybercore-charts@0.3.0/dist/element/auto.js"></script>
+<script type="module" src="https://cdn.jsdelivr.net/npm/cybercore-charts@1.0.0/dist/element/auto.js"></script>
 <cyber-chart
   type="line"
   data='[{"x":"Jan","y":4},{"x":"Feb","y":9}]'
@@ -613,7 +613,7 @@ element.chart?.append({ x: 'Feb', y: 9 });
 
 ```html
 <div id="chart"></div>
-<script src="https://cdn.jsdelivr.net/npm/cybercore-charts@0.3.0/dist/cybercore-charts.umd.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/cybercore-charts@1.0.0/dist/cybercore-charts.umd.min.js"></script>
 <script>
   CyberCharts.createChart('gauge', '#chart', { value: 72, label: 'CPU load', ariaLabel: 'CPU load' });
 </script>
