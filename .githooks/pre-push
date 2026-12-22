@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# pre-push gate — established by the developerz.ai maintainer agent for the maintainers of this repository. Runs the SAME
-# `bin/check` CI runs, so a push that would fail CI fails here first.
+# Runs `bin/check` against the current working tree, not the outgoing commits.
+# Uncommitted changes can therefore make its result differ from CI on the push.
 # ACTIVATE IT (once, per clone): git config core.hooksPath .githooks
 set -euo pipefail
 cd "$(dirname "$0")/.."
