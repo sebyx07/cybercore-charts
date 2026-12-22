@@ -37,12 +37,12 @@
     {
       "name": "ScatterChart",
       "data": "200 points",
-      "ms": 8.7
+      "ms": 8.9
     },
     {
       "name": "HeatmapChart",
       "data": "a year of days",
-      "ms": 12.6
+      "ms": 12.8
     },
     {
       "name": "CandlestickChart",
@@ -58,23 +58,23 @@
   "points": [
     {
       "points": 100,
-      "ms": 2.4
+      "ms": 2.5
     },
     {
       "points": 1000,
-      "ms": 9.2
+      "ms": 9.1
     },
     {
       "points": 10000,
-      "ms": 12.8
+      "ms": 13.7
     },
     {
       "points": 100000,
-      "ms": 52.9
+      "ms": 59
     }
   ],
   "append": 1.5,
-  "update": 9.3,
+  "update": 9.4,
   "sizes": [
     {
       "name": "LineChart",
@@ -94,7 +94,7 @@
     },
     {
       "name": "Sparkline",
-      "kb": 10.2
+      "kb": 10.1
     },
     {
       "name": "CandlestickChart",
@@ -106,7 +106,7 @@
     },
     {
       "name": "RadarChart",
-      "kb": 15
+      "kb": 14.9
     },
     {
       "name": "ScatterChart",
