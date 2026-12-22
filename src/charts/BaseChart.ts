@@ -226,9 +226,7 @@ export abstract class BaseChart<
    */
   protected resolveContainer(container: HTMLElement | string): HTMLElement {
     if (typeof document === 'undefined') {
-      throw new Error(
-        'CyberCharts requires a DOM; create charts after mount, not during server rendering'
-      );
+      throw new Error('CyberCharts requires a DOM');
     }
     if (typeof container === 'string') {
       const el = document.querySelector(container);
