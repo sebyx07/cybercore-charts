@@ -17,7 +17,7 @@ export const MAX_TABLE_ROWS = 500;
 
 const VISUALLY_HIDDEN =
   'position:absolute;width:1px;height:1px;margin:-1px;padding:0;border:0;' +
-  'overflow:hidden;clip:rect(0 0 0 0);clip-path:inset(50%);white-space:nowrap;';
+  'overflow:hidden;clip-path:inset(50%);white-space:nowrap;';
 
 /** "1 point", "2 points" */
 export function counted(count: number, noun: string): string {

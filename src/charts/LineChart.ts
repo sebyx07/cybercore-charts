@@ -77,11 +77,10 @@ interface SeriesPlot {
   marks: PointMark[];
 }
 
-/** A value on the x axis: its place, and the name with its centre, half its width and its room */
+/** A value on the x axis: its place, and the name with its centre and its room */
 interface XTick {
   x: number;
   at: number;
-  half: number;
   room: number;
   text: string;
 }
@@ -200,8 +199,12 @@ export class LineChart extends CartesianChart<ResolvedLineOptions> {
   /** Drawn series by index; streaming updates them in place */
   private plots: SeriesPlot[] = [];
   private entryAnimated = false;
-  /** Marks that still have the styles of an entry animation are built again */
-  private readonly drawLive = (): void => this.draw(!this.entryAnimated);
+  /**
+   * Marks that still have the styles of an entry animation are built again. The first marks come
+   * with a full render: the role of the chart changes, and it may hold the focus for them.
+   */
+  private readonly drawLive = (): void =>
+    this.draw(!this.entryAnimated && (this.items.length > 0 || !this.options.showPoints));
 
   constructor(container: HTMLElement | string, options: LineChartOptions) {
     super(container, mergeOptions(DEFAULT_OPTIONS, options), { width: 400, height: 300 });
@@ -407,21 +410,24 @@ export class LineChart extends CartesianChart<ResolvedLineOptions> {
     const span = Math.abs(shown[shown.length - 1]?.x - shown[0]?.x);
     const gap = shown.length > count ? span / count + EDGE : 0;
     const spread = apart(shown, (a, b) => Math.abs(b.x - a.x) > gap);
+    const named = xAxis.show && xAxis.showLabels;
     // Dates and numbers are only told apart when they are written in full
     const room = isNumeric && !xAxis.formatLabel ? Infinity : width / spread.length - 4;
+    // How far names reach to the right and to the left of their place
+    let [right, left] = [0, 0];
     const names = spread.map(({ value, x }) => {
       // The type is that of 0.3, which left out the dates
-      const text = xAxis.formatLabel?.(value as number | string) ?? this.tickText(value);
+      const text =
+        (named ? xAxis.formatLabel?.(value as number | string) : undefined) ?? this.tickText(value);
       const half = Math.min(textWidth(text, TICK_FONT_SIZE), room) / 2;
       // A name at the end of the axis moves in rather than leave the chart
       const at = clamp(x, half - padding.left, width + padding.right - half);
-      return { x, at, half, room, text };
+      right = Math.max(right, at + half - x);
+      left = Math.max(left, x + half - at);
+      return { x, at, room, text };
     });
-    // The same distance for all: as far as names reach to the right and the left of their place
-    const most = (of: (name: XTick) => number) => Math.max(...names.map(of));
-    const clear =
-      most(({ x, at, half }) => at + half - x) + most(({ x, at, half }) => x + half - at);
-    const xTicks = apart(names, (a, b) => Math.abs(b.x - a.x) > clear + 4 - EDGE);
+    // The same distance for all
+    const xTicks = apart(names, (a, b) => Math.abs(b.x - a.x) > right + left + 4 - EDGE);
 
     return { width, height, xPos, yScale, yTicks, yNames, yMin, yMax, xTicks };
   }

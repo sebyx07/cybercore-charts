@@ -81,6 +81,11 @@ export interface LegendEntry {
 
 let instanceCount = 0;
 
+/** What a mark is, whatever its value: the label up to that, and the place on the x axis */
+function nameOf({ label, x }: ChartItem): string {
+  return [...label.split(': ').slice(0, -1), x].join();
+}
+
 /** An id that no chart on the page has, also none of another copy of the library */
 function chartId(): string {
   let id: string;
@@ -185,8 +190,8 @@ export abstract class BaseChart<
   private writeLiveText: (() => void) | null = null;
   /** Hidden box holding the data table */
   private dataTable: HTMLElement | null = null;
-  private titleElement: SVGTitleElement | null = null;
-  private descElement: SVGDescElement | null = null;
+  private titleElement!: SVGTitleElement;
+  private descElement!: SVGDescElement;
   /** Classes of the root, and the prefix they were made with */
   private rootClass = ['', ''];
   /** What the tooltip shows, to show it again where the pointer goes */
@@ -194,7 +199,7 @@ export abstract class BaseChart<
   /** Pointer on the active mark; undefined for keyboard focus */
   private activeEvent: MouseEvent | undefined;
   /** Marks to bring back after a render: the focused and the active one, by index */
-  private resume: { focused: number; active: number } | null = null;
+  private resume = [-1, -1];
   /** Marks are entered again after a render: the page heard about them before */
   private resuming = false;
   /** Stroke that the focus ring replaces on the focused mark */
@@ -229,7 +234,7 @@ export abstract class BaseChart<
   protected resolveContainer(container: HTMLElement | string): HTMLElement {
     if (typeof document === 'undefined') {
       throw new Error(
-        'CyberCharts requires a DOM; create charts in the browser (e.g. after mount), not during server rendering'
+        'CyberCharts requires a DOM; create charts after mount, not during server rendering'
       );
     }
     if (typeof container === 'string') {
@@ -341,17 +346,14 @@ export abstract class BaseChart<
 
   /** Adds the shared glow filter (and scanlines pattern) to <defs> */
   protected addEffectDefinitions(glow: boolean | GlowConfig | undefined, scanlines = false): void {
-    if (!this.defs) {
-      return;
-    }
     if (this.glowEnabled()) {
       const config = typeof glow === 'object' ? glow : {};
-      this.defs.appendChild(
+      this.defs?.appendChild(
         createGlowFilter(this.ref('glow'), this.options.theme ?? 'accent', config)
       );
     }
     if (scanlines) {
-      this.defs.appendChild(createScanlinesPattern(this.ref('scanlines')));
+      this.defs?.appendChild(createScanlinesPattern(this.ref('scanlines')));
     }
   }
 
@@ -509,13 +511,14 @@ export abstract class BaseChart<
 
   /** Forgets the marks of the previous render; call at the start of render() */
   protected resetItems(): void {
-    const focused = this.itemFor(this.svg?.querySelector(':focus') ?? null);
+    const { items } = this;
     // Null is no mark, so it is at -1
-    const indexOf = (item: ChartItem | null) => this.items.indexOf(item as ChartItem);
-    this.resume =
-      focused || this.activeItem
-        ? { focused: indexOf(focused), active: indexOf(this.activeItem) }
-        : null;
+    const indexOf = (item: ChartItem | null) => items.indexOf(item as ChartItem);
+    const focus = this.container.querySelector(':focus');
+    // A chart without marks holds the focus for the first one that comes
+    const waiting = focus === this.svg && items.length === 0;
+    const focused = waiting ? 0 : indexOf(this.itemFor(focus));
+    this.resume = [focused, indexOf(this.activeItem)];
     this.items = [];
     this.activeItem = null;
   }
@@ -525,20 +528,21 @@ export abstract class BaseChart<
    * No event is emitted: a handler that changes the chart would run without end.
    */
   private resumeItems(): void {
-    const { resume, activeEvent } = this;
-    this.resume = null;
-    if (!resume) {
+    const { activeEvent } = this;
+    const [focused, active] = this.resume;
+    this.resume = [-1, -1];
+    if (focused < 0 && active < 0) {
       return;
     }
     this.resuming = true;
     this.hideTooltip();
-    if (resume.focused >= 0) {
-      this.focusItem(resume.focused, { preventScroll: true });
+    if (focused >= 0) {
+      this.focusItem(focused, { preventScroll: true });
     }
-    const active = this.items[resume.active];
-    if (active && resume.active !== resume.focused) {
-      this.enterItem(active, activeEvent);
-    } else if (!active || !this.activeItem) {
+    const item = this.items[active];
+    if (item && active !== focused) {
+      this.enterItem(item, activeEvent);
+    } else if (!item || !this.activeItem) {
       this.leaveActiveItem();
     }
     this.resuming = false;
@@ -658,27 +662,26 @@ export abstract class BaseChart<
       }
     });
     svg.addEventListener('mouseleave', this.leaveMark);
-    svg.addEventListener('mouseout', (event) => {
-      if (this.activeItem && this.itemFor(event.relatedTarget) !== this.activeItem) {
-        this.leaveActiveItem();
-      }
-    });
     svg.addEventListener('click', (event) => {
       const item = this.itemFor(event.target);
       if (item) {
+        const name = nameOf(item);
         // After a tap beside it, iOS does not say again that the pointer is over the mark
         this.enterItem(item, event);
-        // A handler may have drawn again: the click is for the mark that is there now
-        this.activeItem?.activate(event);
+        // A handler may have drawn again: then it is the mark with the same name, first the one at
+        // the same place, as names can repeat
+        const now =
+          this.itemFor(item.element) ??
+          [this.activeItem, ...this.items].find((mark) => mark && nameOf(mark) === name);
+        now?.activate(event);
       }
     });
     svg.addEventListener('focusin', (event) => {
       const item = this.itemFor(event.target);
       if (item) {
         // Where the keyboard is, it comes back to
-        this.items.forEach((mark) =>
-          setAttributes(mark.element, { tabindex: mark === item ? 0 : -1 })
-        );
+        svg.querySelector('[tabindex="0"]')?.setAttribute('tabindex', '-1');
+        item.element.setAttribute('tabindex', '0');
         // Streaming moves marks to newer points without rewriting every label
         item.element.setAttribute('aria-label', item.label);
         this.setFocusRing(item.element, true);
@@ -715,7 +718,7 @@ export abstract class BaseChart<
    * @param extra - Added to the description even when the `description` option replaces the summary
    */
   protected updateAccessibility(name: string, summary: string, extra = ''): void {
-    if (!this.svg || !this.titleElement || !this.descElement) {
+    if (!this.svg) {
       return;
     }
     const opts = this.options as BaseChartOptions;
@@ -931,7 +934,6 @@ export abstract class BaseChart<
     }
 
     this.svg = this.defs = this.chartArea = this.dataTable = null;
-    this.titleElement = this.descElement = null;
     this.resetItems();
     this.eventHandlers.clear();
   }

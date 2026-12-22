@@ -162,12 +162,15 @@ export class Sparkline extends BaseChart<ResolvedSparklineOptions, number[]> {
     // Non-finite values break the line into runs
     const runs: Point[][] = [[]];
     const points: Array<Point | null> = this.options.data.map((value, index) => {
+      const run = runs[runs.length - 1];
       if (!Number.isFinite(value)) {
-        runs.push([]);
+        if (run.length > 0) {
+          runs.push([]);
+        }
         return null;
       }
       const point = { x: PADDING + xScale(index), y: PADDING + yScale(value) };
-      runs[runs.length - 1].push(point);
+      run.push(point);
       return point;
     });
     const drawable = runs.filter((run) => run.length > 1);

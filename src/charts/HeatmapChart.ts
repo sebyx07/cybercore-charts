@@ -1067,8 +1067,6 @@ export class HeatmapChart extends BaseChart<ResolvedHeatmapOptions, HeatmapCell[
     while (column >= 0 && column < columns && row >= 0 && row < rows) {
       const target = this.itemOfSlot.get(column * rows + row);
       if (target !== undefined) {
-        this.items[index].element.setAttribute('tabindex', '-1');
-        this.items[target].element.setAttribute('tabindex', '0');
         this.items[target].element.focus();
         return;
       }

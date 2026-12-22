@@ -190,7 +190,7 @@ describe('LineChart.append', () => {
     expect(document.activeElement).toBe(document.body);
   });
 
-  it('keeps the focus on the chart while it has no marks', () => {
+  it('keeps the focus on the chart while it has no marks, and gives it to those that come', () => {
     const el = mount();
     const chart = new LineChart(el, { ...quiet, data: points(0, 2) });
     circles(el)[1].focus();
@@ -202,9 +202,19 @@ describe('LineChart.append', () => {
     chart.append(points(3, 3));
     frame();
     expect(circles(el).map((mark) => mark.getAttribute('tabindex'))).toEqual(['0', '-1', '-1']);
-    circles(el)[0].focus();
-    circles(el)[0].dispatchEvent(new KeyboardEvent('keydown', { key: 'End', bubbles: true }));
+    expect(el.querySelector('svg')!.getAttribute('role')).toBe('group');
+    const end = new KeyboardEvent('keydown', { key: 'End', bubbles: true });
+    document.activeElement!.dispatchEvent(end);
     expect(document.activeElement).toBe(circles(el)[2]);
+  });
+
+  it('streams a line without points without describing it on every frame', () => {
+    const el = mount();
+    const chart = new LineChart(el, { ...quiet, data: points(0, 3), showPoints: false });
+    const table = el.querySelector('table');
+    chart.append(points(3, 2));
+    frame();
+    expect(el.querySelector('table')).toBe(table);
   });
 
   it('follows the colour of the points that arrive', () => {
