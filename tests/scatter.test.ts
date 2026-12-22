@@ -471,6 +471,10 @@ describe('keyboard and pointer', () => {
     press(markers(el)[0], 'Escape');
     expect(el.querySelector('.cyber-chart__cursor')).toBeNull();
     chart.setOptions({ crosshair: false });
+    // The focus stayed on the mark, dismissed as it was
+    expect(document.activeElement).toBe(markers(el)[0]);
+    expect(el.querySelector('.cyber-chart__cursor')).toBeNull();
+    markers(el)[0].blur();
     markers(el)[0].focus();
     expect(el.querySelector('.cyber-chart__readout')).toBeNull();
     expect(el.querySelector('.cyber-chart__reticle')).not.toBeNull();

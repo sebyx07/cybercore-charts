@@ -171,24 +171,11 @@ $animation-easing: cubic-bezier(0.4, 0, 0.2, 1);
 
 .cyber-chart__bar {
   cursor: pointer;
-  transition:
-    filter $animation-duration $animation-easing,
-    transform $animation-duration $animation-easing;
-  transform-origin: center bottom;
-  transform-box: fill-box;
+  transition: filter $animation-duration $animation-easing;
 
+  // Its length is the value: a bar never grows under the pointer
   &:hover {
     filter: brightness(1.2);
-    transform: scaleY(1.02);
-  }
-}
-
-// Horizontal bars
-.cyber-chart--horizontal .cyber-chart__bar {
-  transform-origin: left center;
-
-  &:hover {
-    transform: scaleX(1.02);
   }
 }
 

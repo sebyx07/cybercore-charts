@@ -31,6 +31,9 @@ type Span = [number, number];
 /** Place of a label: centre and width, in plot coordinates */
 export type LabelSpot = [x: number, y: number, width: number];
 
+/** Half the size of a point's diamond */
+export const MARK = 7;
+
 const FONT_SIZE = 11;
 /** Height of a label, and the room it keeps from other things */
 const ROW = 16;
@@ -120,7 +123,7 @@ export function drawAnnotations(
       : createPath(
           type === 'line'
             ? `M ${x1} ${y1} L ${x2} ${y2}`
-            : `M ${x1} ${y1 - 7} l 7 7 l -7 7 l -7 -7 Z`,
+            : `M ${x1} ${y1 - MARK} l ${MARK} ${MARK} l -${MARK} ${MARK} l -${MARK} -${MARK} Z`,
           { stroke }
         );
     setAttributes(mark, {

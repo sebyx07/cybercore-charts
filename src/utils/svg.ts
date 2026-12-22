@@ -3,8 +3,10 @@
  * Helper functions for creating and manipulating SVG elements
  */
 
+import { definedOptions } from '../charts/options';
+
 import { getThemeColor } from './colors';
-import { safeColor } from './theme';
+import { safeColor, themeColor } from './theme';
 
 import type { ChartTheme, Point, GlowConfig } from '../types';
 
@@ -31,6 +33,10 @@ export function createSVGElement<K extends keyof SVGElementTagNameMap>(
   }
   return element;
 }
+
+/** Strength of the glow close to a mark, and of the wide one around it */
+const GLOW_EDGE = 0.9;
+const GLOW_WIDE = 0.6;
 
 /** Paint properties that may carry CSS custom properties */
 const PAINT_PROPERTIES = new Set(['fill', 'stroke', 'stop-color', 'flood-color']);
@@ -119,44 +125,69 @@ export function pointsToPath(points: Point[], close: boolean = false): string {
   return path;
 }
 
+/** Look of a shape, by the names of the options */
+interface ShapeStyle {
+  fill?: string;
+  stroke?: string;
+  strokeWidth?: number;
+  strokeLinecap?: 'butt' | 'round' | 'square';
+  strokeLinejoin?: 'miter' | 'round' | 'bevel';
+  strokeDasharray?: string;
+  rx?: number;
+  ry?: number;
+  fontSize?: number | string;
+  fontFamily?: string;
+  fontWeight?: string | number;
+  textAnchor?: 'start' | 'middle' | 'end';
+  dominantBaseline?: 'auto' | 'middle' | 'hanging' | 'alphabetic';
+  className?: string;
+  opacity?: number;
+}
+
+/** Creates an element from its geometry and its look: `strokeWidth` becomes `stroke-width` */
+function createShape<K extends 'path' | 'circle' | 'rect' | 'line' | 'text'>(
+  tagName: K,
+  geometry: Record<string, string | number>,
+  defaults: ShapeStyle,
+  style: ShapeStyle
+): SVGElementTagNameMap[K] {
+  const element = createSVGElement(tagName, geometry);
+  for (const [name, value] of Object.entries({ ...defaults, ...definedOptions(style) })) {
+    const attribute = name.replace(/[A-Z]/, (letter) => `-${letter.toLowerCase()}`);
+    setAttributes(element, { [name === 'className' ? 'class' : attribute]: value });
+  }
+  return element;
+}
+
 /**
  * Create a path element from a path string
  */
 export function createPath(
   d: string,
-  options: {
-    stroke?: string;
-    strokeWidth?: number;
-    fill?: string;
-    className?: string;
-    strokeLinecap?: 'butt' | 'round' | 'square';
-    strokeLinejoin?: 'miter' | 'round' | 'bevel';
-    strokeDasharray?: string;
-    opacity?: number;
-  } = {}
+  options: Pick<
+    ShapeStyle,
+    | 'stroke'
+    | 'strokeWidth'
+    | 'fill'
+    | 'className'
+    | 'strokeLinecap'
+    | 'strokeLinejoin'
+    | 'strokeDasharray'
+    | 'opacity'
+  > = {}
 ): SVGPathElement {
-  const {
-    stroke = 'currentColor',
-    strokeWidth = 2,
-    fill = 'none',
-    className,
-    strokeLinecap = 'round',
-    strokeLinejoin = 'round',
-    strokeDasharray,
-    opacity,
-  } = options;
-
-  return createSVGElement('path', {
-    d,
-    stroke,
-    'stroke-width': strokeWidth,
-    fill,
-    class: className,
-    'stroke-linecap': strokeLinecap,
-    'stroke-linejoin': strokeLinejoin,
-    'stroke-dasharray': strokeDasharray,
-    opacity,
-  });
+  return createShape(
+    'path',
+    { d },
+    {
+      stroke: 'currentColor',
+      strokeWidth: 2,
+      fill: 'none',
+      strokeLinecap: 'round',
+      strokeLinejoin: 'round',
+    },
+    options
+  );
 }
 
 /**
@@ -219,18 +250,7 @@ export function createCircle(
     opacity?: number;
   } = {}
 ): SVGCircleElement {
-  const { fill = 'currentColor', stroke, strokeWidth, className, opacity } = options;
-
-  return createSVGElement('circle', {
-    cx,
-    cy,
-    r,
-    fill,
-    stroke,
-    'stroke-width': strokeWidth,
-    class: className,
-    opacity,
-  });
+  return createShape('circle', { cx, cy, r }, { fill: 'currentColor' }, options);
 }
 
 /**
@@ -251,21 +271,7 @@ export function createRect(
     opacity?: number;
   } = {}
 ): SVGRectElement {
-  const { fill = 'currentColor', stroke, strokeWidth, rx, ry, className, opacity } = options;
-
-  return createSVGElement('rect', {
-    x,
-    y,
-    width,
-    height,
-    fill,
-    stroke,
-    'stroke-width': strokeWidth,
-    rx,
-    ry,
-    class: className,
-    opacity,
-  });
+  return createShape('rect', { x, y, width, height }, { fill: 'currentColor' }, options);
 }
 
 /**
@@ -284,19 +290,12 @@ export function createLine(
     opacity?: number;
   } = {}
 ): SVGLineElement {
-  const { stroke = 'currentColor', strokeWidth = 1, strokeDasharray, className, opacity } = options;
-
-  return createSVGElement('line', {
-    x1,
-    y1,
-    x2,
-    y2,
-    stroke,
-    'stroke-width': strokeWidth,
-    'stroke-dasharray': strokeDasharray,
-    class: className,
-    opacity,
-  });
+  return createShape(
+    'line',
+    { x1, y1, x2, y2 },
+    { stroke: 'currentColor', strokeWidth: 1 },
+    options
+  );
 }
 
 /**
@@ -319,30 +318,13 @@ export function createText(
     title?: string;
   } = {}
 ): SVGTextElement {
-  const {
-    fill = 'currentColor',
-    fontSize = 12,
-    fontFamily,
-    fontWeight,
-    textAnchor = 'middle',
-    dominantBaseline = 'middle',
-    className,
-    opacity,
-    title,
-  } = options;
-
-  const text = createSVGElement('text', {
-    x,
-    y,
-    fill,
-    'font-size': fontSize,
-    'font-family': fontFamily,
-    'font-weight': fontWeight,
-    'text-anchor': textAnchor,
-    'dominant-baseline': dominantBaseline,
-    class: className,
-    opacity,
-  });
+  const { title, ...style } = options;
+  const text = createShape(
+    'text',
+    { x, y },
+    { fill: 'currentColor', fontSize: 12, textAnchor: 'middle', dominantBaseline: 'middle' },
+    style
+  );
 
   if (title !== undefined && title !== content) {
     const titleEl = createSVGElement('title');
@@ -493,52 +475,53 @@ export function createRadialGradient(
 }
 
 /**
- * Create a cyberpunk glow filter. The glow takes the colour of the element
- * it is applied to, so one filter serves every theme; the theme parameter
- * is kept for API compatibility.
+ * Create a cyberpunk glow filter: a soft halo behind the marks it is applied to, bright at the
+ * edge and wide around it. The marks themselves are drawn last and untouched, so their edges stay
+ * sharp and their size exact.
+ *
+ * The region is the whole chart, so one filter can light a group of marks, and a straight line,
+ * whose bounding box has no area.
+ * @param theme - Colour of the halo with `useThemeColor`; otherwise each mark glows in its own
+ * @param config - `blur` sets how far the halo reaches, `intensity` how bright it is
  */
 export function createGlowFilter(
   id: string,
-  _theme: ChartTheme,
+  theme: ChartTheme,
   config: GlowConfig = {}
 ): SVGFilterElement {
-  const { intensity = 1, blur = 4 } = config;
-
+  const { intensity = 1, blur = 4, useThemeColor } = config;
+  const mark = 'SourceGraphic';
   const filter = createSVGElement('filter', {
     id,
     x: '-50%',
     y: '-50%',
     width: '200%',
     height: '200%',
+    filterUnits: 'userSpaceOnUse',
+    // The default converts every colour to linear light and back
+    'color-interpolation-filters': 'sRGB',
   });
+  const add = (
+    tag: 'feGaussianBlur' | 'feComposite' | 'feFlood',
+    attributes: Record<string, string | number>
+  ) => filter.appendChild(createSVGElement(tag, attributes));
 
-  // Gaussian blur for the glow
-  const feGaussianBlur = createSVGElement('feGaussianBlur', {
-    in: 'SourceGraphic',
-    stdDeviation: blur * intensity,
-    result: 'blur',
+  add('feGaussianBlur', { in: mark, stdDeviation: blur / 2, result: 'edge' });
+  add('feGaussianBlur', { in: mark, stdDeviation: blur * 2 });
+  add('feComposite', {
+    in2: 'edge',
+    operator: 'arithmetic',
+    k2: GLOW_WIDE * intensity,
+    k3: GLOW_EDGE * intensity,
+    result: 'halo',
   });
-
-  // Color matrix to tint the blur
-  const feColorMatrix = createSVGElement('feColorMatrix', {
-    in: 'blur',
-    type: 'matrix',
-    values: '1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 18 -7',
-    result: 'glow',
-  });
-
-  // Merge the glow with the original
-  const feMerge = createSVGElement('feMerge');
-  const feMergeNode1 = createSVGElement('feMergeNode', { in: 'glow' });
-  const feMergeNode2 = createSVGElement('feMergeNode', { in: 'SourceGraphic' });
-
-  feMerge.appendChild(feMergeNode1);
-  feMerge.appendChild(feMergeNode2);
-
-  filter.appendChild(feGaussianBlur);
-  filter.appendChild(feColorMatrix);
-  filter.appendChild(feMerge);
-
+  if (useThemeColor) {
+    add('feFlood', { 'flood-color': themeColor(theme) });
+    add('feComposite', { in2: 'halo', operator: 'in' });
+  }
+  // Nothing of it shows through a translucent mark
+  add('feComposite', { in2: mark, operator: 'out', result: 'halo' });
+  add('feComposite', { in: mark, in2: 'halo' });
   return filter;
 }
 
@@ -695,7 +678,10 @@ export function getBBox(element: SVGGraphicsElement): DOMRect {
  */
 export function svgToString(svg: SVGElement): string {
   const serializer = new XMLSerializer();
-  return serializer.serializeToString(svg);
+  // Control characters and halves of a surrogate pair make the whole file unreadable
+  return serializer
+    .serializeToString(svg)
+    .replace(/[^\t\n\r -\uD7FF\uE000-\uFFFD\u{10000}-\u{10FFFF}]/gu, '');
 }
 
 /**

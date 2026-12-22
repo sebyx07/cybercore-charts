@@ -5,28 +5,21 @@
 
 import { MAX_TABLE_ROWS } from '../utils/a11y';
 import { fitLabel, formatNumber, textWidth } from '../utils/format';
-import {
-  clamp,
-  createInvertedScale,
-  createLinearScale,
-  cssEasing,
-  extent,
-  round,
-} from '../utils/math';
+import { clamp, createInvertedScale, createLinearScale, extent, round } from '../utils/math';
 import { createGroup, createLine, createPath, createText } from '../utils/svg';
 import { safeColor, uiColors } from '../utils/theme';
 import { dataPointContent } from '../utils/Tooltip';
 
+import { axisTitles } from './axes';
 import { BaseChart } from './BaseChart';
+import { GROWN, playEntry, SHRUNK } from './motion';
 import { mergeOptions } from './options';
 import {
   bindArrowKeys,
   createMarkerLegend,
   createReticle,
-  formatQuantity,
   markerPath,
   seriesMarker,
-  softenGlow,
 } from './markers';
 import { hasValue, normalizeSeries, seriesPaint } from './series';
 import { tickLabels, ticksWithin, timeTicks } from './ticks';
@@ -130,12 +123,12 @@ const DEFAULT_OPTIONS: ScatterDefaults = {
 };
 
 const TICK_FONT_SIZE = 11;
-const TITLE_FONT_SIZE = 12;
 /** Smallest marker a `size` can produce: a zero stays findable */
 const MIN_RADIUS = 2;
 /** Space between the outermost marker and the plot edge */
 const EDGE_GAP = 6;
 const DAY_MS = 864e5;
+const MAX_TIME = 864e13;
 /** Paths per series that points without an own mark are spread over */
 const CROWD_LAYERS = 8;
 
@@ -245,9 +238,7 @@ export class ScatterChart extends BaseChart<
   }
 
   private colorOf(index: number): string {
-    return safeColor(
-      seriesPaint(this.series[index], index, this.series.length, this.options.theme)
-    );
+    return seriesPaint(this.series[index], index, this.series.length, this.options.theme);
   }
 
   private shapeOf(index: number): MarkerShape {
@@ -255,7 +246,10 @@ export class ScatterChart extends BaseChart<
   }
 
   private formatXValue(value: number): string {
-    return this.timeFormat?.format(value) ?? formatQuantity(value, this.options.locale);
+    // Numbers mixed into the dates can lie beyond the last one there is
+    return this.timeFormat && Math.abs(value) <= MAX_TIME
+      ? this.timeFormat.format(value)
+      : formatNumber(value, this.options.locale);
   }
 
   // ==========================================================================
@@ -264,7 +258,6 @@ export class ScatterChart extends BaseChart<
 
   protected createDefinitions(): void {
     this.addEffectDefinitions(this.options.glow, this.scanlinesEnabled());
-    softenGlow(this.defs);
   }
 
   // ==========================================================================
@@ -475,9 +468,6 @@ export class ScatterChart extends BaseChart<
           group.appendChild(label(-10, y, text, this.labelRoom(), 'end'));
         }
       }
-      if (yConfig.label) {
-        group.appendChild(this.createAxisTitle(yConfig.label, 0, -10, width, 'start'));
-      }
       axes.appendChild(group);
     }
     if (xConfig.show) {
@@ -496,11 +486,9 @@ export class ScatterChart extends BaseChart<
           group.appendChild(label(inside, height + 16, text, width + left + right, 'middle'));
         }
       }
-      if (xConfig.label) {
-        group.appendChild(this.createAxisTitle(xConfig.label, width, height + 32, width, 'end'));
-      }
       axes.appendChild(group);
     }
+    axes.append(...axisTitles(xConfig, yConfig, width, height, prefix));
     if (xConfig.show || yConfig.show) {
       axes.appendChild(this.createFrame(width, height));
     }
@@ -524,22 +512,6 @@ export class ScatterChart extends BaseChart<
         className: `${classPrefix}__axis-line`,
       }
     );
-  }
-
-  private createAxisTitle(
-    text: string,
-    x: number,
-    y: number,
-    room: number,
-    textAnchor: 'start' | 'end'
-  ): SVGTextElement {
-    return createText(x, y, fitLabel(text, room, TITLE_FONT_SIZE), {
-      fill: uiColors.text,
-      fontSize: TITLE_FONT_SIZE,
-      textAnchor,
-      className: `${this.options.classPrefix}__axis-label`,
-      title: text,
-    });
   }
 
   /**
@@ -601,7 +573,10 @@ export class ScatterChart extends BaseChart<
     const elements = new Map<Plotted, SVGPathElement>();
     this.marks = [...marks].sort((a, b) => a.x - b.x || b.y - a.y);
     this.marks.forEach((point, index) => {
-      const color = safeColor(point.datum.color ?? this.colorOf(point.series));
+      const color = safeColor(
+        point.datum.color ?? this.colorOf(point.series),
+        this.colorOf(point.series)
+      );
       const element = this.createMarker(point, color);
       element.setAttribute('data-series-id', this.series[point.series].id);
       this.addPointItem(element, point, color);
@@ -635,10 +610,10 @@ export class ScatterChart extends BaseChart<
     const series = this.series[plotted.series];
     const rows: Array<[string, string]> = [
       [xAxis.label || 'x', this.formatXValue(plotted.xValue)],
-      [yAxis.label || 'y', formatQuantity(point.y, locale)],
+      [yAxis.label || 'y', formatNumber(point.y, locale)],
     ];
     if (Number.isFinite(point.size)) {
-      rows.push([sizeLabel, formatQuantity(point.size ?? 0, locale)]);
+      rows.push([sizeLabel, formatNumber(point.size ?? 0, locale)]);
     }
     const name = [this.series.length > 1 ? series.name : '', point.label ?? '']
       .filter(Boolean)
@@ -694,17 +669,10 @@ export class ScatterChart extends BaseChart<
   }
 
   private animateMarker(element: SVGPathElement, index: number): void {
-    const { duration, easing } = this.options.animation;
-    element.style.opacity = '0';
-    element.style.transform = 'scale(0)';
+    const delay = this.staggerDelay(index, this.marks.length);
     element.style.transformBox = 'fill-box';
     element.style.transformOrigin = 'center';
-    element.style.transition = `opacity ${duration}ms, transform ${duration}ms ${cssEasing(easing)}`;
-    element.style.transitionDelay = `${this.staggerDelay(index, this.marks.length)}ms`;
-    this.nextFrame(() => {
-      element.style.opacity = '1';
-      element.style.transform = 'scale(1)';
-    });
+    playEntry(element, SHRUNK, GROWN, this.options.animation, delay, (run) => this.nextFrame(run));
   }
 
   /** Trend per series, over the span of its own points and cut at the plot edges */
@@ -778,7 +746,7 @@ export class ScatterChart extends BaseChart<
         )
       );
       if (yAxis.show && yAxis.showLabels) {
-        const text = formatQuantity(point.datum.y, locale);
+        const text = formatNumber(point.datum.y, locale);
         const chip = readoutWidth(text);
         cursor.appendChild(this.createReadout(text, Math.max(2 - left, -4 - chip), y, color));
       }
@@ -858,7 +826,7 @@ export class ScatterChart extends BaseChart<
       const ys = extent(this.points.map((point) => point.datum.y));
       parts.push(
         `${xAxis.label || 'x'} ${xs.map((x) => this.formatXValue(x)).join(' to ')},`,
-        `${yAxis.label || 'y'} ${ys.map((y) => formatQuantity(y, locale)).join(' to ')}.`
+        `${yAxis.label || 'y'} ${ys.map((y) => formatNumber(y, locale)).join(' to ')}.`
       );
     }
     if (showTrendLine) {
@@ -895,9 +863,9 @@ export class ScatterChart extends BaseChart<
               datum.label || String(i + 1),
               ...(several ? [this.series[series].name] : []),
               this.formatXValue(xValue),
-              formatQuantity(datum.y, locale),
+              formatNumber(datum.y, locale),
               ...(sized
-                ? [Number.isFinite(datum.size) ? formatQuantity(datum.size ?? 0, locale) : '']
+                ? [Number.isFinite(datum.size) ? formatNumber(datum.size ?? 0, locale) : '']
                 : []),
             ]
       ),

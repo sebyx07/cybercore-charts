@@ -68,12 +68,22 @@ export class Tooltip {
     this.element.setAttribute('role', 'tooltip');
     const { options } = this;
     this.element.style.cssText =
-      'position:fixed;pointer-events:none;opacity:0;transition:opacity 0.15s ease;' +
+      'position:fixed;inset:auto;margin:0;pointer-events:none;opacity:0;' +
+      'transition:opacity 0.15s ease;text-align:start;white-space:normal;overflow-wrap:anywhere;' +
       `z-index:${options.zIndex};padding:${options.padding};color:${options.textColor};` +
       `background:${options.backgroundColor};border:1px solid ${options.borderColor};` +
       `border-radius:${options.borderRadius};box-shadow:0 4px 20px rgba(0, 0, 0, 0.5);` +
       `font-family:${uiColors.font};font-size:${options.fontSize};`;
-    document.body.appendChild(this.element);
+    if ('togglePopover' in this.element) {
+      // In the top layer it shows above a modal dialog, whatever clips or transforms the chart. In
+      // the container it has the theme of the chart, and goes away with it.
+      this.element.popover = 'manual';
+      // Of the page there, so it scrolls with its mark
+      this.element.style.position = 'absolute';
+      this.container.appendChild(this.element);
+    } else {
+      document.body.appendChild(this.element);
+    }
   }
 
   /**
@@ -93,8 +103,14 @@ export class Tooltip {
 
     // A string becomes a text node, never markup
     element.replaceChildren(content);
+    if (element.popover && element.isConnected && element.style.opacity !== '1') {
+      // Shown anew each time: a dialog opened since would cover it
+      element.togglePopover(false);
+      element.togglePopover(true);
+    }
 
-    // Position with viewport boundary detection
+    // Measured where the whole viewport is free, then positioned with boundary detection
+    element.style.left = element.style.top = '0';
     const { width, height } = element.getBoundingClientRect();
     const { OFFSET_X, OFFSET_Y, BOUNDARY_THRESHOLD } = TOOLTIP;
     let left = x + OFFSET_X;
@@ -110,8 +126,18 @@ export class Tooltip {
       top = y - height - OFFSET_Y;
     }
 
-    element.style.left = `${left}px`;
-    element.style.top = `${top}px`;
+    // A small screen may have room on neither side. A mark that is scrolled out of view keeps its
+    // tooltip there.
+    if (x >= 0 && x <= window.innerWidth) {
+      left = Math.max(BOUNDARY_THRESHOLD, left);
+    }
+    if (y >= 0 && y <= window.innerHeight) {
+      top = Math.max(BOUNDARY_THRESHOLD, top);
+    }
+
+    const inPage = element.style.position === 'absolute';
+    element.style.left = `${inPage ? left + window.scrollX : left}px`;
+    element.style.top = `${inPage ? top + window.scrollY : top}px`;
     element.style.opacity = '1';
   }
 

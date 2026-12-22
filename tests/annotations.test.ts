@@ -166,6 +166,26 @@ describe('annotations', () => {
     }
   });
 
+  it('draws a mark at the top of the plot below the legend', () => {
+    for (const Chart of [LineChart, BarChart]) {
+      const el = mount();
+      new Chart(el, {
+        ...quiet,
+        data: two,
+        yAxis: { min: 0, max: 81 },
+        annotations: [{ type: 'point', x: 'Apr', y: 81 }],
+      });
+      const mark = el.querySelector('.cyber-chart__annotation--point')!;
+      const [, plotTop] = /, ?([\d.]+)\)/.exec(
+        mark.closest('[transform]')!.getAttribute('transform')!
+      )!;
+      const [, , top] = mark.getAttribute('d')!.split(' ');
+      const [name] = numbers(el, '.cyber-chart__legend-text', 'y');
+      // Half the height of its letters
+      expect(Number(plotTop) + Number(top)).toBeGreaterThanOrEqual(name + 5);
+    }
+  });
+
   it('names them in the description, also next to a custom one', () => {
     const el = mount();
     const annotations: ChartAnnotation[] = [

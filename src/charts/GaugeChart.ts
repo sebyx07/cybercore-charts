@@ -3,7 +3,7 @@
  * Radial gauge with cyberpunk styling and threshold zones
  */
 
-import { formatNumber } from '../utils/format';
+import { fitLabel, formatNumber } from '../utils/format';
 import { clamp, degToRad, getEasing, lerp } from '../utils/math';
 import {
   createCircle,
@@ -13,7 +13,7 @@ import {
   createText,
   describeArc,
 } from '../utils/svg';
-import { themeColor, uiColors } from '../utils/theme';
+import { safeColor, themeColor, uiColors } from '../utils/theme';
 
 import { BaseChart } from './BaseChart';
 import { mergeOptions } from './options';
@@ -39,6 +39,7 @@ const TICK_GAP = 5;
 const TICK_LENGTH = 8;
 const TICK_LABEL_OFFSET = 12;
 const TICK_LABEL_SIZE = 10;
+const ZONE_LABEL_SIZE = 11;
 /** How far past the radius the tick labels reach, a full line of text included for the glyphs' ascent */
 const TICK_LABEL_EXTENT = TICK_GAP + TICK_LENGTH + TICK_LABEL_OFFSET + TICK_LABEL_SIZE;
 
@@ -142,7 +143,7 @@ export class GaugeChart extends BaseChart<ResolvedGaugeOptions, number> {
   // ==========================================================================
 
   protected createDefinitions(): void {
-    this.addEffectDefinitions(this.options.glow);
+    this.addEffectDefinitions(this.options.glow, this.scanlinesEnabled());
   }
 
   // ==========================================================================
@@ -177,11 +178,25 @@ export class GaugeChart extends BaseChart<ResolvedGaugeOptions, number> {
     return [...this.options.thresholds].sort((a, b) => a.value - b.value);
   }
 
+  private paint(zone: GaugeThreshold | undefined, shade?: 'dark'): string {
+    const color = themeColor(zone?.theme ?? this.options.theme, shade);
+    return zone?.color ? safeColor(zone.color, color) : color;
+  }
+
   /** Arc colour: that of the zone the value lies in, as renderThresholds() paints them */
   private colorFor(value: number): string {
+    return this.paint(this.zoneOf(value));
+  }
+
+  private zoneOf(value: number): GaugeThreshold | undefined {
     const sorted = this.sortedThresholds();
-    const zone = sorted.find((threshold) => value <= threshold.value) ?? sorted[sorted.length - 1];
-    return zone?.color || themeColor(zone?.theme ?? this.options.theme);
+    return sorted.find((threshold) => value <= threshold.value) ?? sorted[sorted.length - 1];
+  }
+
+  /** The value in words: with the name of its zone, which the colour alone would tell */
+  private valueText(): string {
+    const label = this.zoneOf(this.targetValue)?.label;
+    return this.options.formatValue(this.targetValue) + (label ? ` (${label})` : '');
   }
 
   // ==========================================================================
@@ -201,13 +216,13 @@ export class GaugeChart extends BaseChart<ResolvedGaugeOptions, number> {
     const staticGroup = createGroup(`${prefix}__static`);
     staticGroup.setAttribute('aria-hidden', 'true');
     this.renderTrack(staticGroup, geometry);
+    const text = this.textSizes(geometry.radius);
     if (this.options.thresholds.length > 0) {
-      this.renderThresholds(staticGroup, geometry);
+      this.renderThresholds(staticGroup, geometry, text.value);
     }
     if (this.options.showTicks) {
       this.renderTicks(staticGroup, geometry);
     }
-    const text = this.textSizes(geometry.radius);
     if (this.options.showMinMax) {
       this.renderMinMaxLabels(staticGroup, geometry, text.value);
     }
@@ -234,9 +249,9 @@ export class GaugeChart extends BaseChart<ResolvedGaugeOptions, number> {
     this.indicatorElement = createCircle(0, 0, this.options.thickness / 2 + 2, {
       className: `${prefix}__indicator`,
     });
-    this.applyGlow(this.valueArcElement);
-    this.applyGlow(this.indicatorElement);
-    dynamicGroup.append(this.valueArcElement, this.indicatorElement);
+    const lit = dynamicGroup.appendChild(createGroup());
+    this.applyGlow(lit);
+    lit.append(this.valueArcElement, this.indicatorElement);
     this.valueTextElement = this.options.showValue
       ? createText(geometry.centerX, geometry.centerY, '', {
           fontSize: text.value,
@@ -248,6 +263,9 @@ export class GaugeChart extends BaseChart<ResolvedGaugeOptions, number> {
       dynamicGroup.appendChild(this.valueTextElement);
     }
     this.chartArea.appendChild(dynamicGroup);
+    if (this.scanlinesEnabled()) {
+      this.chartArea.appendChild(this.createScanlinesOverlay());
+    }
 
     this.drawValue();
     this.updateAccessibility(this.options.label || 'Gauge chart', this.summary());
@@ -293,7 +311,9 @@ export class GaugeChart extends BaseChart<ResolvedGaugeOptions, number> {
     );
   }
 
-  private renderThresholds(group: SVGGElement, { centerX, centerY, radius }: GaugeGeometry): void {
+  private renderThresholds(group: SVGGElement, geometry: GaugeGeometry, valueSize: number): void {
+    const { centerX, centerY, radius } = geometry;
+    const labelRadius = radius - this.options.thickness / 2 - 8;
     const thresholdGroup = createGroup(`${this.options.classPrefix}__thresholds`);
     const sorted = this.sortedThresholds();
     let previous = this.options.startAngle;
@@ -301,13 +321,32 @@ export class GaugeChart extends BaseChart<ResolvedGaugeOptions, number> {
     sorted.forEach((threshold, index) => {
       const angle = this.angleFor(threshold.value);
       const zone = createPath(describeArc(centerX, centerY, radius, previous, angle), {
-        stroke: threshold.color || themeColor(threshold.theme ?? this.options.theme, 'dark'),
+        stroke: this.paint(threshold, 'dark'),
         strokeWidth: this.options.thickness,
         strokeLinecap: index === sorted.length - 1 ? 'round' : 'butt',
         opacity: 0.3,
         className: `${this.options.classPrefix}__threshold`,
       });
       thresholdGroup.appendChild(zone);
+      // Inside the arc, growing towards the value, as long as there is room beside it
+      if (threshold.label && labelRadius > valueSize * 2) {
+        const middle = degToRad((previous + angle) / 2 - 90);
+        const side = Math.cos(middle);
+        thresholdGroup.appendChild(
+          createText(
+            centerX + labelRadius * side,
+            centerY + labelRadius * Math.sin(middle),
+            fitLabel(threshold.label, labelRadius - valueSize, ZONE_LABEL_SIZE),
+            {
+              fill: uiColors.text,
+              fontSize: ZONE_LABEL_SIZE,
+              textAnchor: Math.abs(side) < 0.3 ? 'middle' : side > 0 ? 'end' : 'start',
+              className: `${this.options.classPrefix}__threshold-label`,
+              title: threshold.label,
+            }
+          )
+        );
+      }
       previous = angle;
     });
 
@@ -398,7 +437,7 @@ export class GaugeChart extends BaseChart<ResolvedGaugeOptions, number> {
 
   private summary(): string {
     const { min, max, locale } = this.options;
-    return `${this.options.formatValue(this.targetValue)} on a scale from ${formatNumber(min, locale)} to ${formatNumber(max, locale)}.`;
+    return `${this.valueText()} on a scale from ${formatNumber(min, locale)} to ${formatNumber(max, locale)}.`;
   }
 
   /** The gauge is a meter: expose its target value, not the animated one */
@@ -410,7 +449,7 @@ export class GaugeChart extends BaseChart<ResolvedGaugeOptions, number> {
     this.svg.setAttribute('aria-valuemin', String(this.options.min));
     this.svg.setAttribute('aria-valuemax', String(this.options.max));
     this.svg.setAttribute('aria-valuenow', String(this.targetValue));
-    this.svg.setAttribute('aria-valuetext', this.options.formatValue(this.targetValue));
+    this.svg.setAttribute('aria-valuetext', this.valueText());
   }
 
   // ==========================================================================
@@ -428,19 +467,20 @@ export class GaugeChart extends BaseChart<ResolvedGaugeOptions, number> {
       cancelAnimationFrame(this.animationFrame);
       this.animationFrame = null;
     }
-    if (!this.shouldAnimate()) {
+    if (!this.svg || !this.shouldAnimate()) {
       this.currentValue = value;
       this.drawValue();
       return;
     }
 
     const startValue = this.currentValue;
-    const startTime = performance.now();
+    const startTime = performance.now() + (this.options.animation.delay ?? 0);
     const duration = this.options.animation.duration ?? 1500;
     const ease = getEasing(this.options.animation.easing ?? 'easeOutCubic');
 
     const step = (now: number) => {
-      const progress = Math.min((now - startTime) / duration, 1);
+      // The frame may have started before the call, and there may be no duration to divide by
+      const progress = duration > 0 ? clamp((now - startTime) / duration, 0, 1) : 1;
       this.currentValue = lerp(startValue, value, ease(progress));
       this.drawValue();
       this.animationFrame = progress < 1 ? requestAnimationFrame(step) : null;

@@ -5,40 +5,37 @@
 
 import { annotationValues } from '../features/annotations';
 import { appendWindow } from '../features/stream';
-import { formatNumber, fitLabel } from '../utils/format';
+import { fitLabel, formatNumber, textWidth } from '../utils/format';
 import {
   clamp,
   createBandScale,
   createLinearScale,
-  cssEasing,
   generateTicks,
   niceExtent,
   simplifyIndices,
   smoothPath,
   stepPath,
+  sum,
 } from '../utils/math';
 import {
   createCircle,
+  createClipPath,
   createGroup,
   createLine,
   createLinearGradient,
   createPath,
+  createRect,
   createText,
   pointsToPath,
 } from '../utils/svg';
 import { uiColors } from '../utils/theme';
 
+import { axisTitles } from './axes';
 import { CartesianChart } from './CartesianChart';
+import { GROWN, playEntry, SHRUNK } from './motion';
 import { mergeOptions } from './options';
-import {
-  formatX,
-  hasValue,
-  isPresent,
-  normalizeSeries,
-  pointLabel,
-  seriesTable,
-  xKey,
-} from './series';
+import { clockOf, hasPlace, hasValue, isPresent, normalizeSeries, xKey } from './series';
+import { tickLabels } from './ticks';
 
 import type { ChartItem } from './BaseChart';
 import type { UndefaultedOptionKeys } from './series';
@@ -146,6 +143,31 @@ const DEFAULT_OPTIONS: LineDefaults = {
 };
 
 const TICK_FONT_SIZE = 11;
+/** Rounding error a point on the edge of the plot may have */
+const EDGE = 0.01;
+
+/**
+ * What a pixel column can show of a run: its first, lowest, highest and last point. Simplifying
+ * every point of a long run is slow, and this loses none that stands out.
+ */
+function visiblePoints<T extends Point>(run: T[]): T[] {
+  const visible: T[] = [];
+  let start = 0;
+  while (start < run.length) {
+    const column = Math.round(run[start].x);
+    let low = start;
+    let high = start;
+    let end = start + 1;
+    for (; end < run.length && Math.round(run[end].x) === column; end++) {
+      if (run[end].y < run[low].y) low = end;
+      if (run[end].y > run[high].y) high = end;
+    }
+    const picks = new Set([start, Math.min(low, high), Math.max(low, high), end - 1]);
+    picks.forEach((i) => visible.push(run[i]));
+    start = end;
+  }
+  return visible;
+}
 
 /** Inline styles an entry animation leaves on lines and points */
 const ENTRY_STYLES = ['transition', 'stroke-dasharray', 'opacity', 'transform'];
@@ -209,7 +231,7 @@ export class LineChart extends CartesianChart<ResolvedLineOptions> {
     if (!this.defs) {
       return;
     }
-    this.addEffectDefinitions(this.options.glow, this.scanlinesEnabled(), true);
+    this.addEffectDefinitions(this.options.glow, this.scanlinesEnabled());
     this.series.forEach((series, index) => {
       const color = this.colorOf(series, index);
       this.defs?.appendChild(
@@ -298,14 +320,15 @@ export class LineChart extends CartesianChart<ResolvedLineOptions> {
     const marked = annotationValues(annotations);
     let dataMin = Math.min(...marked);
     let dataMax = Math.max(...marked);
-    const xs = new Map<string, DataPoint['x']>();
+    const xs = new Map<string | number, DataPoint['x']>();
 
     for (const series of this.series) {
       for (const point of series.data) {
-        if (!isPresent(point) || !isPresent(point.x)) {
+        if (!isPresent(point) || !hasPlace(point.x)) {
           continue;
         }
-        if (hasValue(point)) {
+        // Like the bars, a hidden series keeps its categories but not its values
+        if (hasValue(point) && series.visible !== false) {
           dataMin = Math.min(dataMin, point.y);
           dataMax = Math.max(dataMax, point.y);
         }
@@ -339,17 +362,9 @@ export class LineChart extends CartesianChart<ResolvedLineOptions> {
     if (isNumeric) {
       const toNumber = (x: DataPoint['x']): number =>
         x instanceof Date ? x.getTime() : typeof x === 'number' ? x : NaN;
-      let lo = Infinity;
-      let hi = -Infinity;
-      for (const x of xValues) {
-        const n = toNumber(x);
-        if (Number.isFinite(n)) {
-          lo = Math.min(lo, n);
-          hi = Math.max(hi, n);
-        }
-      }
-      lo = xAxis.min ?? lo;
-      hi = xAxis.max ?? hi;
+      const numbers = xValues.map(toNumber).filter(Number.isFinite);
+      let lo = xAxis.min ?? numbers.reduce((low, n) => Math.min(low, n), Infinity);
+      let hi = xAxis.max ?? numbers.reduce((high, n) => Math.max(high, n), -Infinity);
       if (lo === hi) {
         // A single x value sits in the middle of the axis
         lo -= 1;
@@ -371,6 +386,7 @@ export class LineChart extends CartesianChart<ResolvedLineOptions> {
       xPos = (x) => (xs.has(xKey(x)) ? band.scale(xKey(x)) + band.bandwidth / 2 : null);
     }
     this.xValues = xValues;
+    this.dates = clockOf(xValues);
     this.frame = {
       width,
       height,
@@ -382,14 +398,17 @@ export class LineChart extends CartesianChart<ResolvedLineOptions> {
       },
     };
 
-    const step = Math.max(1, Math.ceil(xValues.length / (xAxis.ticks || 5)));
+    let count = xAxis.ticks || 5;
+    if (this.dates.clock && !xAxis.formatLabel) {
+      // Times are only told apart when they are written in full
+      count = Math.min(count, width / (textWidth(this.tickText(first), TICK_FONT_SIZE) + 8));
+    }
+    const step = Math.max(1, Math.ceil(xValues.length / count));
     const xTicks = xValues
       .filter((_, i) => i % step === 0)
       .map((x) => ({
         x: xPos(x) ?? 0,
-        text: xAxis.formatLabel
-          ? xAxis.formatLabel(x as number | string)
-          : formatX(x, this.options.locale),
+        text: xAxis.formatLabel ? xAxis.formatLabel(x as number | string) : this.tickText(x),
       }));
     const xLabelWidth = xTicks.length > 0 ? width / xTicks.length - 4 : width;
 
@@ -434,16 +453,16 @@ export class LineChart extends CartesianChart<ResolvedLineOptions> {
     if (yAxis.show) {
       axis = axes.appendChild(createGroup(`${prefix}__y-axis`));
       line('axis', 0, 0, 0, height);
-      for (const tick of scales.yTicks) {
+      const texts = tickLabels(scales.yTicks, left - 12, locale);
+      scales.yTicks.forEach((tick, i) => {
         const y = scales.yScale(tick);
         if (yAxis.showGrid) {
           line('grid', 0, y, width, y);
         }
         if (yAxis.showLabels) {
-          const text = yAxis.formatLabel?.(tick) ?? formatNumber(tick, locale);
-          label(-10, y, text, left - 12, 'end');
+          label(-10, y, yAxis.formatLabel?.(tick) ?? texts[i], left - 12, 'end');
         }
-      }
+      });
     }
 
     if (xAxis.show) {
@@ -459,6 +478,7 @@ export class LineChart extends CartesianChart<ResolvedLineOptions> {
       }
     }
 
+    axes.append(...axisTitles(xAxis, yAxis, width, height, prefix));
     return [axes];
   }
 
@@ -487,20 +507,21 @@ export class LineChart extends CartesianChart<ResolvedLineOptions> {
   }
 
   /**
-   * Thins runs to at most maxPoints in total: shape-preserving simplification
-   * first, then even sampling if that was not enough.
+   * Thins runs to at most maxPoints in total. The simplification keeps the ends and the points
+   * that stand out, and gets coarser until few enough are left.
    */
   private reduceRuns(runs: Plotted[][]): Plotted[][] {
     const { maxPoints, simplifyTolerance } = this.options;
-    if (!(maxPoints > 0) || runs.flat().length <= maxPoints) {
+    if (!(maxPoints > 0) || sum(runs.map((run) => run.length)) <= maxPoints) {
       return runs;
     }
-    let reduced = runs.map((run) => simplifyIndices(run, simplifyTolerance).map((i) => run[i]));
-    const remaining = reduced.flat().length;
-    if (remaining > maxPoints) {
-      const every = Math.ceil(remaining / maxPoints);
-      reduced = reduced.map((run) => run.filter((_, i) => i % every === 0));
-    }
+    let reduced = runs.map(visiblePoints);
+    let tolerance = simplifyTolerance;
+    do {
+      reduced = reduced.map((run) => simplifyIndices(run, tolerance).map((i) => run[i]));
+      tolerance = Math.max(1, tolerance * 1.5);
+      // The two ends of a run always stay
+    } while (sum(reduced.map((run) => run.length)) > Math.max(maxPoints, runs.length * 2));
     return reduced;
   }
 
@@ -508,6 +529,10 @@ export class LineChart extends CartesianChart<ResolvedLineOptions> {
     const { classPrefix: prefix, showArea, showPoints } = this.options;
     const { left, top } = this.getPadding();
     const baseline = scales.yScale(clamp(0, scales.yMin, scales.yMax));
+    const { width, height } = scales;
+    const inside = ({ x, y }: Point) =>
+      x >= -EDGE && x <= width + EDGE && y >= -EDGE && y <= height + EDGE;
+    let clip: SVGClipPathElement | undefined;
 
     this.series.forEach((series, seriesIndex) => {
       const plot = (this.plots[seriesIndex] ??= {
@@ -548,7 +573,7 @@ export class LineChart extends CartesianChart<ResolvedLineOptions> {
 
       if (showPoints) {
         const points = (plot.points ??= group.appendChild(createGroup(`${prefix}__points`)));
-        const plotted = runs.flat();
+        const plotted = runs.flat().filter(inside);
         plotted.forEach((point, i) => {
           if (marks[i]) {
             this.moveMark(marks[i], point, color);
@@ -590,6 +615,20 @@ export class LineChart extends CartesianChart<ResolvedLineOptions> {
         });
       }
 
+      // A fixed axis can cut the data: the line ends at the edge of the plot
+      const cut = !runs.flat().every(inside);
+      if (cut && !clip) {
+        clip = createClipPath(this.ref('clip'), createRect(0, 0, width, height));
+        this.chartArea?.prepend(clip);
+      }
+      for (const path of [plot.line, plot.area]) {
+        if (cut) {
+          path?.setAttribute('clip-path', this.url('clip'));
+        } else {
+          path?.removeAttribute('clip-path');
+        }
+      }
+
       if (!group.parentNode) {
         this.chartArea?.appendChild(group);
       }
@@ -605,6 +644,7 @@ export class LineChart extends CartesianChart<ResolvedLineOptions> {
     points: SVGGElement
   ): PointMark {
     const { locale } = this.options;
+    const nameOf = () => this.nameOf(mark.datum);
     const element = createCircle(x, y, this.options.pointRadius, {
       fill: this.markColor(datum, color),
       className: `${this.options.classPrefix}__point`,
@@ -626,7 +666,7 @@ export class LineChart extends CartesianChart<ResolvedLineOptions> {
         return mark.datum.x;
       },
       get label() {
-        const text = `${pointLabel(mark.datum, locale)}: ${formatNumber(mark.datum.y, locale)}`;
+        const text = `${nameOf()}: ${formatNumber(mark.datum.y, locale)}`;
         return single ? text : `${seriesOf().name}, ${text}`;
       },
       showTooltip: () => {
@@ -671,38 +711,30 @@ export class LineChart extends CartesianChart<ResolvedLineOptions> {
 
   private animatePath(path: SVGPathElement): void {
     const length = typeof path.getTotalLength === 'function' ? path.getTotalLength() : 0;
-    if (!(length > 0)) {
-      return;
+    if (length > 0) {
+      const { animation } = this.options;
+      path.style.setProperty('stroke-dasharray', String(length));
+      playEntry(
+        path,
+        { 'stroke-dashoffset': String(length) },
+        { 'stroke-dashoffset': '0' },
+        animation,
+        animation.delay ?? 0,
+        (run) => this.nextFrame(run)
+      );
     }
-    const { duration, easing } = this.options.animation;
-    path.style.strokeDasharray = String(length);
-    path.style.strokeDashoffset = String(length);
-    path.style.transition = `stroke-dashoffset ${duration}ms ${cssEasing(easing)}`;
-    this.nextFrame(() => {
-      path.style.strokeDashoffset = '0';
-    });
   }
 
   private animatePoint(circle: SVGElement, point: Point, index: number, count: number): void {
     const { duration } = this.options.animation;
-    circle.style.opacity = '0';
-    circle.style.transform = 'scale(0)';
-    circle.style.transformOrigin = `${point.x}px ${point.y}px`;
-    circle.style.transition = `opacity ${duration}ms, transform ${duration}ms`;
-    circle.style.transitionDelay = `${this.staggerDelay(index, count)}ms`;
-    this.nextFrame(() => {
-      circle.style.opacity = '1';
-      circle.style.transform = 'scale(1)';
-    });
+    circle.style.setProperty('transform-origin', `${point.x}px ${point.y}px`);
+    playEntry(circle, SHRUNK, GROWN, { duration }, this.staggerDelay(index, count), (run) =>
+      this.nextFrame(run)
+    );
   }
 
   protected override getTableData(): ChartDataTable {
-    return seriesTable(
-      this.series,
-      this.options.ariaLabel || 'Line chart',
-      this.options.locale,
-      this.options.xAxis.label
-    );
+    return this.dataTableOf('Line chart', this.options.xAxis.label);
   }
 
   // ==========================================================================

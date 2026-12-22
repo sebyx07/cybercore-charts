@@ -36,7 +36,12 @@ export function scale(
   if (inMax === inMin) {
     return outMin;
   }
-  return ((value - inMin) / (inMax - inMin)) * (outMax - outMin) + outMin;
+  const range = inMax - inMin;
+  // The range of two numbers near the limits is no number itself: halve everything
+  const share = Number.isFinite(range)
+    ? (value - inMin) / range
+    : (value / 2 - inMin / 2) / (inMax / 2 - inMin / 2);
+  return share * (outMax - outMin) + outMin;
 }
 
 /**
@@ -204,9 +209,8 @@ export function createBandScale(
 ): { scale: (value: string | number) => number; bandwidth: number } {
   const count = categories.length;
 
-  // Guard against empty categories array (division by zero)
+  // A chart without data has no bands
   if (count === 0) {
-    console.warn('createBandScale: Empty categories array provided');
     return {
       scale: () => rangeMin,
       bandwidth: 0,
@@ -352,8 +356,9 @@ export function calculateControlPoints(
   const d2 = distance(p1, p2);
   const d3 = distance(p2, p3);
 
-  const fa = (tension * d1) / (d1 + d2);
-  const fc = (tension * d2) / (d2 + d3);
+  // Points on one spot have no distance to divide by
+  const fa = (tension * d1) / (d1 + d2 || 1);
+  const fc = (tension * d2) / (d2 + d3 || 1);
 
   return {
     cp1: {

@@ -33,18 +33,20 @@ const REACT = 'react/index.js';
 // About 10% above what each one measured when it was added. A new chart: add its line.
 const IMPORT_BUDGETS: Record<string, { from: string; gzipBudget: number }> = {
   // Line and bar carry annotations, linked charts and wrapping legends since 1.0; line also append().
-  LineChart: { from: CORE, gzipBudget: 15.2 * 1024 },
-  BarChart: { from: CORE, gzipBudget: 13.8 * 1024 },
-  DonutChart: { from: CORE, gzipBudget: 10.9 * 1024 },
-  GaugeChart: { from: CORE, gzipBudget: 10.3 * 1024 },
-  Sparkline: { from: CORE, gzipBudget: 9.7 * 1024 },
+  // Every chart carries checks of its data and colours, tooltips above dialogs and on small screens,
+  // and keeps focus and tooltip when it draws again.
+  LineChart: { from: CORE, gzipBudget: 16.4 * 1024 },
+  BarChart: { from: CORE, gzipBudget: 15.1 * 1024 },
+  DonutChart: { from: CORE, gzipBudget: 11.7 * 1024 },
+  GaugeChart: { from: CORE, gzipBudget: 10.9 * 1024 },
+  Sparkline: { from: CORE, gzipBudget: 10.5 * 1024 },
   CandlestickChart: { from: CORE, gzipBudget: 14 * 1024 },
   HeatmapChart: { from: CORE, gzipBudget: 15.6 * 1024 },
   RadarChart: { from: CORE, gzipBudget: 15.4 * 1024 },
   ScatterChart: { from: CORE, gzipBudget: 15.8 * 1024 },
   TreemapChart: { from: CORE, gzipBudget: 11.7 * 1024 },
   // One React component brings one chart: the wrappers are marked pure for bundlers.
-  CyberLineChart: { from: REACT, gzipBudget: 16.4 * 1024 },
+  CyberLineChart: { from: REACT, gzipBudget: 17.4 * 1024 },
 };
 
 // Relative static imports of a built ES module: `from "./x.js"` and bare `import "./x.js"`.

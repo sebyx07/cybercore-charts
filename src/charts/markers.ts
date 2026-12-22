@@ -4,7 +4,7 @@
  * and scatter charts: a series is told apart by shape as well as by colour.
  */
 
-import { formatNumber } from '../utils/format';
+import { isShortcut } from '../utils/a11y';
 import { round } from '../utils/math';
 import { createPath } from '../utils/svg';
 import { uiColors } from '../utils/theme';
@@ -85,30 +85,6 @@ export function createReticle(
   });
 }
 
-/**
- * Turns the shared glow filter into a soft halo that also shows on thin outlines and small
- * markers. Its region covers the whole chart: one sized by the bounding box would hide a
- * straight line, whose box has no width or no height.
- */
-export function softenGlow(defs: SVGDefsElement | null): void {
-  const filter = defs?.querySelector('filter');
-  filter?.setAttribute('filterUnits', 'userSpaceOnUse');
-  filter
-    ?.querySelector('feColorMatrix')
-    ?.setAttribute('values', '1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 1.6 0');
-}
-
-// ============================================================================
-// Values
-// ============================================================================
-
-/** Like formatNumber, but small quantities keep three significant digits instead of reading "0" */
-export function formatQuantity(value: number, locale?: string): string {
-  return value !== 0 && Math.abs(value) < 0.01
-    ? new Intl.NumberFormat(locale, { maximumSignificantDigits: 3 }).format(value)
-    : formatNumber(value, locale);
-}
-
 // ============================================================================
 // Legend
 // ============================================================================
@@ -161,7 +137,7 @@ export function bindArrowKeys(
     (event) => {
       const marks = items();
       const index = marks.findIndex((item) => item.element === event.target);
-      if (index === -1 || !event.key.startsWith('Arrow')) {
+      if (index === -1 || isShortcut(event) || !event.key.startsWith('Arrow')) {
         return;
       }
       event.preventDefault();

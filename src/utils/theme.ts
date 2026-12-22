@@ -45,7 +45,7 @@ export function themeColor(theme: ChartTheme = 'accent', shade: ThemeShade = 'ba
   if (theme === 'accent') {
     return cssVar(ACCENT_TOKEN[shade], FALLBACK.cyan[step]);
   }
-  const hue: Hue = theme in FALLBACK ? theme : 'cyan';
+  const hue: Hue = Object.keys(FALLBACK).includes(theme) ? theme : 'cyan';
   return cssVar(`--cyber-${hue}-${step}`, FALLBACK[hue][step]);
 }
 
@@ -109,18 +109,27 @@ export const uiColors = {
  * anything that could close a CSS declaration or load a resource.
  */
 export function safeColor(value: string, fallback = 'currentColor'): string {
-  return /^[#\w\s(),.%+-]+$/.test(value) && !/url\s*\(/i.test(value) ? value : fallback;
+  return /^[#\w\s(),.%/+-]+$/.test(value) && !/url\s*\(/i.test(value) ? value : fallback;
 }
 
 function matchesMedia(query: string): boolean {
   return typeof matchMedia === 'function' && matchMedia(query).matches;
 }
 
+/** Whether an element is inside a match of `selector`, also one around the shadow tree it is in */
+function isInside(element: Element, selector: string): boolean {
+  for (let el: Element | undefined = element; el; el = (el.getRootNode() as ShadowRoot).host) {
+    if (el.closest(selector)) {
+      return true;
+    }
+  }
+  return false;
+}
+
 /** Reduced motion from the OS or a cybercore-css `[data-motion="reduce"]` ancestor */
 export function prefersReducedMotion(element: Element): boolean {
   return (
-    matchesMedia('(prefers-reduced-motion: reduce)') ||
-    element.closest('[data-motion="reduce"]') !== null
+    matchesMedia('(prefers-reduced-motion: reduce)') || isInside(element, '[data-motion="reduce"]')
   );
 }
 
@@ -133,7 +142,7 @@ export function prefersHighContrast(element: Element): boolean {
   return (
     matchesMedia('(prefers-contrast: more)') ||
     forcedColors() ||
-    element.closest('[data-contrast="high"]') !== null
+    isInside(element, '[data-contrast="high"]')
   );
 }
 

@@ -4,8 +4,9 @@
  */
 
 import { annotationValues } from '../features/annotations';
-import { fitLabel, formatNumber } from '../utils/format';
+import { fitLabel, formatNumber, textWidth } from '../utils/format';
 import {
+  clamp,
   createBandScale,
   createInvertedScale,
   createLinearScale,
@@ -21,17 +22,12 @@ import {
 } from '../utils/svg';
 import { uiColors } from '../utils/theme';
 
+import { axisTitles } from './axes';
 import { CartesianChart } from './CartesianChart';
+import { timing } from './motion';
 import { mergeOptions } from './options';
-import {
-  formatX,
-  hasValue,
-  isPresent,
-  normalizeSeries,
-  pointLabel,
-  seriesTable,
-  xKey,
-} from './series';
+import { clockOf, hasPlace, hasValue, isPresent, normalizeSeries, xKey } from './series';
+import { tickLabels } from './ticks';
 
 import type { BarChartOptions, DataPoint, DataSeries } from '../types';
 import type { ChartDataTable } from '../utils/a11y';
@@ -46,12 +42,15 @@ type BarDefaults = Required<
 >;
 type ResolvedBarOptions = BarDefaults & BarChartOptions;
 
+type Category = string | number;
+
 interface BarScales {
-  categories: Array<{ key: string; text: string }>;
+  categories: Array<{ key: Category; text: string }>;
   /** Start of a category's band */
-  bandStart: (key: string) => number;
+  bandStart: (key: Category) => number;
   bandwidth: number;
   step: number;
+  /** Position of a value, at the end of the axis for one beyond it */
   valueScale: (value: number) => number;
   ticks: number[];
 }
@@ -65,7 +64,6 @@ const DEFAULT_OPTIONS: BarDefaults = {
   animation: {
     enabled: true,
     duration: 800,
-    easing: 'easeOutCubic',
     delay: 0,
     stagger: 30,
   },
@@ -88,13 +86,10 @@ const DEFAULT_OPTIONS: BarDefaults = {
     show: true,
     showGrid: false,
     showLabels: true,
-    ticks: 5,
   },
   yAxis: {
     show: true,
-    showGrid: true,
     showLabels: true,
-    ticks: 5,
   },
   legend: {
     show: true,
@@ -106,6 +101,9 @@ const DEFAULT_OPTIONS: BarDefaults = {
 };
 
 const TICK_FONT_SIZE = 11;
+/** Room under which a cut category name says nothing, and the room to give it then */
+const MIN_NAME = 30;
+const NAME_WIDTH = 60;
 
 // ============================================================================
 // BarChart Class
@@ -228,8 +226,8 @@ export class BarChart extends CartesianChart<ResolvedBarOptions> {
     const marked = annotationValues(this.options.annotations);
     let min = Math.min(0, ...marked);
     let max = Math.max(0, ...marked);
-    const positive = new Map<string, number>();
-    const negative = new Map<string, number>();
+    const positive = new Map<Category, number>();
+    const negative = new Map<Category, number>();
     const stacked = this.options.groupMode === 'stacked';
 
     for (const series of this.series) {
@@ -255,16 +253,16 @@ export class BarChart extends CartesianChart<ResolvedBarOptions> {
   }
 
   private calculateScales(chartWidth: number, chartHeight: number): BarScales {
-    const categories = new Map<string, string>();
-    this.xValues = [];
+    const categories = new Map<Category, DataPoint['x']>();
     for (const series of this.series) {
       for (const point of series.data) {
-        if (isPresent(point) && !categories.has(xKey(point.x))) {
-          categories.set(xKey(point.x), formatX(point.x, this.options.locale));
-          this.xValues.push(point.x);
+        if (isPresent(point) && hasPlace(point.x) && !categories.has(xKey(point.x))) {
+          categories.set(xKey(point.x), point.x);
         }
       }
     }
+    this.xValues = [...categories.values()];
+    this.dates = clockOf(this.xValues);
 
     const vertical = this.isVertical();
     const categoryLength = vertical ? chartWidth : chartHeight;
@@ -297,11 +295,11 @@ export class BarChart extends CartesianChart<ResolvedBarOptions> {
     };
 
     return {
-      categories: keys.map((key) => ({ key, text: categories.get(key) ?? key })),
+      categories: [...categories].map(([key, x]) => ({ key, text: this.tickText(x) })),
       bandStart: (key) => band.scale(key),
       bandwidth: band.bandwidth,
       step,
-      valueScale,
+      valueScale: (value) => clamp(valueScale(value), 0, valueLength),
       ticks: generateTicks(min, max, valueAxis.ticks).filter(
         (tick) => tick >= min - 1e-9 && tick <= max + 1e-9
       ),
@@ -309,91 +307,76 @@ export class BarChart extends CartesianChart<ResolvedBarOptions> {
   }
 
   private renderAxes(chartWidth: number, chartHeight: number, scales: BarScales): void {
-    const prefix = this.options.classPrefix;
+    const { classPrefix: prefix, locale, xAxis, yAxis } = this.options;
     const padding = this.getPadding();
     const vertical = this.isVertical();
     const axisGroup = createGroup(`${prefix}__axes`, `translate(${padding.left}, ${padding.top})`);
     axisGroup.setAttribute('aria-hidden', 'true');
-    const labelStyle = {
-      fill: uiColors.text,
-      fontSize: TICK_FONT_SIZE,
-      className: `${prefix}__tick-label`,
-    };
-
-    const valueAxis = vertical ? this.options.yAxis : this.options.xAxis;
-    if (valueAxis.show) {
-      const group = createGroup(`${prefix}__value-axis`);
-      group.appendChild(
-        vertical
-          ? createLine(0, 0, 0, chartHeight, { stroke: uiColors.axis })
-          : createLine(0, chartHeight, chartWidth, chartHeight, { stroke: uiColors.axis })
+    const axis = { stroke: uiColors.axis };
+    const grid = { stroke: uiColors.grid, strokeDasharray: '4 4' };
+    /** A line across the whole plot */
+    const line = (upright: boolean, at: number, style: typeof axis) =>
+      upright
+        ? createLine(at, 0, at, chartHeight, style)
+        : createLine(0, at, chartWidth, at, style);
+    /** The name of a place on the left axis, or on the bottom one */
+    const label = (onLeft: boolean, at: number, text: string, room: number) =>
+      createText(
+        onLeft ? -10 : at,
+        onLeft ? at : chartHeight + 20,
+        fitLabel(text, room, TICK_FONT_SIZE),
+        {
+          fill: uiColors.text,
+          fontSize: TICK_FONT_SIZE,
+          textAnchor: onLeft ? 'end' : 'middle',
+          className: `${prefix}__tick-label`,
+          title: text,
+        }
       );
-      const format =
-        valueAxis.formatLabel ??
-        ((v: number | string) => formatNumber(Number(v), this.options.locale));
-      for (const tick of scales.ticks) {
-        const pos = scales.valueScale(tick);
-        if (valueAxis.showGrid) {
-          group.appendChild(
-            vertical
-              ? createLine(0, pos, chartWidth, pos, {
-                  stroke: uiColors.grid,
-                  strokeDasharray: '4 4',
-                })
-              : createLine(pos, 0, pos, chartHeight, {
-                  stroke: uiColors.grid,
-                  strokeDasharray: '4 4',
-                })
-          );
+
+    const valueAxis = vertical ? yAxis : xAxis;
+    if (valueAxis.show) {
+      const group = axisGroup.appendChild(createGroup(`${prefix}__value-axis`));
+      group.appendChild(line(vertical, vertical ? 0 : chartHeight, axis));
+      const room = vertical ? padding.left - 12 : chartWidth / scales.ticks.length - 4;
+      const texts = tickLabels(scales.ticks, room, locale);
+      scales.ticks.forEach((tick, i) => {
+        const at = scales.valueScale(tick);
+        if (valueAxis.showGrid ?? vertical) {
+          group.appendChild(line(!vertical, at, grid));
         }
         if (valueAxis.showLabels) {
-          const text = format(tick);
-          group.appendChild(
-            vertical
-              ? createText(-10, pos, fitLabel(text, padding.left - 12, TICK_FONT_SIZE), {
-                  ...labelStyle,
-                  textAnchor: 'end',
-                  title: text,
-                })
-              : createText(pos, chartHeight + 20, text, labelStyle)
-          );
+          const text = valueAxis.formatLabel?.(tick) ?? texts[i];
+          group.appendChild(label(vertical, at, text, vertical ? room : Infinity));
         }
-      }
-      axisGroup.appendChild(group);
+      });
     }
 
-    const categoryAxis = vertical ? this.options.xAxis : this.options.yAxis;
+    const categoryAxis = vertical ? xAxis : yAxis;
     if (categoryAxis.show) {
-      const group = createGroup(`${prefix}__category-axis`);
-      group.appendChild(
-        vertical
-          ? createLine(0, chartHeight, chartWidth, chartHeight, { stroke: uiColors.axis })
-          : createLine(0, 0, 0, chartHeight, { stroke: uiColors.axis })
-      );
-      if (categoryAxis.showLabels) {
-        for (const category of scales.categories) {
-          const pos = scales.bandStart(category.key) + scales.bandwidth / 2;
-          const text = categoryAxis.formatLabel
-            ? categoryAxis.formatLabel(category.text)
-            : category.text;
-          const maxWidth = vertical ? scales.step - 4 : padding.left - 12;
-          group.appendChild(
-            vertical
-              ? createText(pos, chartHeight + 20, fitLabel(text, maxWidth, TICK_FONT_SIZE), {
-                  ...labelStyle,
-                  title: text,
-                })
-              : createText(-10, pos, fitLabel(text, maxWidth, TICK_FONT_SIZE), {
-                  ...labelStyle,
-                  textAnchor: 'end',
-                  title: text,
-                })
-          );
-        }
+      const group = axisGroup.appendChild(createGroup(`${prefix}__category-axis`));
+      const names = scales.categories.map(({ text }) => categoryAxis.formatLabel?.(text) ?? text);
+      const { ticks } = categoryAxis;
+      let every = ticks ? Math.ceil(names.length / Math.max(1, ticks)) : 1;
+      const widest = names.reduce((w, name) => Math.max(w, textWidth(name, TICK_FONT_SIZE)), 0);
+      const needed = vertical ? Math.min(widest, NAME_WIDTH) + 4 : TICK_FONT_SIZE;
+      if (scales.step * every < Math.min(needed, MIN_NAME)) {
+        every = Math.ceil(needed / scales.step);
       }
-      axisGroup.appendChild(group);
+      const room = vertical ? scales.step * every - 4 : padding.left - 12;
+      scales.categories.forEach(({ key }, i) => {
+        const at = scales.bandStart(key) + scales.bandwidth / 2;
+        if (categoryAxis.showGrid) {
+          group.appendChild(line(vertical, at, grid));
+        }
+        if (categoryAxis.showLabels && i % every === 0) {
+          group.appendChild(label(!vertical, at, names[i], room));
+        }
+      });
+      group.prepend(line(!vertical, vertical ? chartHeight : 0, axis));
     }
 
+    axisGroup.append(...axisTitles(xAxis, yAxis, chartWidth, chartHeight, prefix));
     this.chartArea?.appendChild(axisGroup);
   }
 
@@ -403,14 +386,17 @@ export class BarChart extends CartesianChart<ResolvedBarOptions> {
     const vertical = this.isVertical();
     const stacked = this.options.groupMode === 'stacked';
     const barsGroup = createGroup(`${prefix}__bars`, `translate(${padding.left}, ${padding.top})`);
+    // One glow for all bars: none of them is lit by its neighbour's
+    const lit = barsGroup.appendChild(createGroup());
+    this.applyGlow(lit);
 
     const visible = this.series.filter((series) => series.visible !== false);
     const barGap = scales.bandwidth * this.options.barGap;
     const barThickness = stacked
       ? scales.bandwidth
       : (scales.bandwidth - barGap) / Math.max(1, visible.length);
-    const positive = new Map<string, number>();
-    const negative = new Map<string, number>();
+    const positive = new Map<Category, number>();
+    const negative = new Map<Category, number>();
     const zero = scales.valueScale(0);
     const total = visible.reduce((sum, s) => sum + s.data.length, 0);
     let order = 0;
@@ -447,7 +433,6 @@ export class BarChart extends CartesianChart<ResolvedBarOptions> {
           ry: this.options.borderRadius,
           className: `${prefix}__bar`,
         });
-        this.applyGlow(rect);
         this.addBarItem(rect, point, series, color);
         if (animate) {
           this.animateBar(
@@ -462,10 +447,10 @@ export class BarChart extends CartesianChart<ResolvedBarOptions> {
         order++;
 
         if (this.options.showValues) {
-          group.appendChild(this.valueLabel(point, x, y, width, height, vertical));
+          barsGroup.appendChild(this.valueLabel(point, x, y, width, height, vertical));
         }
       }
-      barsGroup.appendChild(group);
+      lit.appendChild(group);
     });
 
     this.chartArea?.appendChild(barsGroup);
@@ -482,17 +467,26 @@ export class BarChart extends CartesianChart<ResolvedBarOptions> {
     const format =
       (this.isVertical() ? this.options.yAxis : this.options.xAxis).formatLabel ??
       ((v: number | string) => formatNumber(Number(v), this.options.locale));
+    const text = format(point.y);
     const below = point.y < 0;
-    const label = vertical
-      ? createText(x + width / 2, below ? y + height + 10 : y - 6, format(point.y), {
-          fill: uiColors.text,
-          fontSize: 10,
-        })
-      : createText(below ? x - 5 : x + width + 5, y + height / 2, format(point.y), {
-          fill: uiColors.text,
-          fontSize: 10,
-          textAnchor: below ? 'end' : 'start',
-        });
+    const size = 10;
+    const { valuePosition } = this.options;
+    const room = vertical ? height : width;
+    const needed = (vertical ? size : textWidth(text, size)) + 8;
+    // A bar too short for its value has it outside
+    const outside = valuePosition === 'outside' || room < needed;
+    // From the end of the bar, further out or back into it
+    let shift = vertical ? (below ? 10 : 6) : 5;
+    if (!outside) {
+      shift = -(valuePosition === 'center' ? room : needed) / 2;
+    }
+    const direction = below === vertical ? 1 : -1;
+    const at = (vertical ? y : x) + (direction > 0 ? room : 0) + direction * shift;
+    const label = createText(vertical ? x + width / 2 : at, vertical ? at : y + height / 2, text, {
+      fill: outside ? uiColors.text : uiColors.background,
+      fontSize: size,
+      textAnchor: vertical || !outside ? 'middle' : below ? 'end' : 'start',
+    });
     label.setAttribute('aria-hidden', 'true');
     return label;
   }
@@ -503,7 +497,7 @@ export class BarChart extends CartesianChart<ResolvedBarOptions> {
     series: DataSeries,
     color: string
   ): void {
-    const xLabel = pointLabel(point, this.options.locale);
+    const xLabel = this.nameOf(point);
     const value = formatNumber(point.y, this.options.locale);
     this.addItem({
       element: rect,
@@ -538,14 +532,14 @@ export class BarChart extends CartesianChart<ResolvedBarOptions> {
     final: { y: number; height: number; width: number },
     delay: number
   ): void {
-    const { duration } = this.options.animation;
+    const pace = timing(this.options.animation);
     if (vertical) {
       rect.setAttribute('height', '0');
       rect.setAttribute('y', String(zero));
-      rect.style.transition = `height ${duration}ms, y ${duration}ms`;
+      rect.style.transition = `height ${pace}, y ${pace}`;
     } else {
       rect.setAttribute('width', '0');
-      rect.style.transition = `width ${duration}ms, x ${duration}ms`;
+      rect.style.transition = `width ${pace}, x ${pace}`;
     }
     rect.style.transitionDelay = `${delay}ms`;
     this.nextFrame(() => {
@@ -559,12 +553,8 @@ export class BarChart extends CartesianChart<ResolvedBarOptions> {
   }
 
   protected override getTableData(): ChartDataTable {
-    return seriesTable(
-      this.series,
-      this.options.ariaLabel || 'Bar chart',
-      this.options.locale,
-      (this.isVertical() ? this.options.xAxis : this.options.yAxis).label
-    );
+    const { xAxis, yAxis } = this.options;
+    return this.dataTableOf('Bar chart', (this.isVertical() ? xAxis : yAxis).label);
   }
 
   // ==========================================================================

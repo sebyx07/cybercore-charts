@@ -43,6 +43,17 @@ function html(markup: string): CyberChartElement {
 const count = (el: Element, selector: string) => el.querySelectorAll(selector).length;
 
 describe('<cyber-chart>', () => {
+  it('keeps a point appended right after new data', async () => {
+    const el = html(`<cyber-chart type="line" options='{"animate":false}'></cyber-chart>`);
+    await settled();
+    el.data = POINTS;
+    const chart = el.chart as LineChart;
+    chart.append({ x: 'Late', y: 1 });
+    chart.toSVG();
+    await settled();
+    expect(count(el, '.cyber-chart__point')).toBe(POINTS.length + 1);
+  });
+
   it('draws from attributes alone, in the light DOM, over what was inside', async () => {
     const el = html(
       `<cyber-chart type="bar" data='${JSON.stringify(POINTS)}' options='{"animate":false,"ariaLabel":"Sales"}'></cyber-chart>`

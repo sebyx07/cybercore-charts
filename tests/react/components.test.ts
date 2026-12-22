@@ -4,8 +4,8 @@
  * server rendering.
  */
 
-import { cleanup, render } from '@testing-library/react';
-import { createElement, createRef, StrictMode } from 'react';
+import { act, cleanup, render } from '@testing-library/react';
+import { createElement, createRef, StrictMode, useState } from 'react';
 import { renderToString } from 'react-dom/server';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
@@ -97,6 +97,35 @@ describe('React components', () => {
     unmount();
     expect(destroy).toHaveBeenCalledTimes(2);
     expect(document.querySelectorAll('svg, [class$="__tooltip"]')).toHaveLength(0);
+  });
+
+  it('do not run without end when a hover handler sets state', () => {
+    let renders = 0;
+    function Page() {
+      const [hovers, setHovers] = useState(0);
+      renders++;
+      return createElement(CyberLineChart, {
+        data: POINTS,
+        animate: false,
+        // A new function on every render: the chart is drawn again every time
+        yAxis: { formatLabel: (value) => `${value} (${hovers})` },
+        onPointHover: () => setHovers((count) => count + 1),
+      });
+    }
+    const { container } = render(createElement(StrictMode, null, createElement(Page)));
+    const hover = () =>
+      act(() => {
+        container
+          .querySelector('.cyber-chart__point')!
+          .dispatchEvent(new MouseEvent('mouseover', { bubbles: true, clientX: 5 }));
+      });
+    hover();
+    const settled = renders;
+    expect(container.textContent).toContain('(1)');
+    // Browsers report the pointer again for each new element under it
+    hover();
+    hover();
+    expect(renders).toBe(settled);
   });
 
   it('does not call into the chart when a re-render changes nothing', () => {

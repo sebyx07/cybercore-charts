@@ -95,12 +95,27 @@ describe('a legend that fits', () => {
     );
   });
 
-  it('leaves the whole donut as in 0.3.0', () => {
+  it('names the segments once where the labels would leave no ring to speak of', () => {
+    const data = segments({ Online: 70, Idle: 20, Down: 10 });
+    // "M x y A radius …"
+    const radius = (el: Element) =>
+      Number(el.querySelector('.cyber-chart__segment')?.getAttribute('d')?.split(/ A? ?/)[3]);
     const el = mount();
-    new DonutChart(el, { ...quiet, data: segments({ Online: 70, Idle: 20, Down: 10 }) });
-    expect(el.querySelector('.cyber-chart__area')!.outerHTML).toMatchInlineSnapshot(
-      `"<g class="cyber-chart__area"><g class="cyber-chart__segments"><path d="M 70.00304609687217 149.65095187125434 A 20 20 0 1 1 96.51136308914315 168.91037151198634 L 93.90681785348589 161.3462229071918 A 12 12 0 1 0 78.0018276581233 149.7905711227526 Z" style="stroke: var(--color-bg-primary, #06061a); fill: var(--cyber-cyan-500, #00f0ff); transform-origin: 90px 150px;" stroke-width="1" class="cyber-chart__segment" stroke-linecap="round" stroke-linejoin="round" data-index="0" data-value="70" data-label="Online" data-item="0" tabindex="0" role="img" aria-label="Online: 70 (70%)"></path><path d="M 95.84743409445474 169.1260951192607 A 20 20 0 0 1 74.02728979905415 162.03630046304096 L 80.41637387943248 157.2217802778246 A 12 12 0 0 0 93.50846045667285 161.4756570715564 Z" style="stroke: var(--color-bg-primary, #06061a); fill: var(--cyber-magenta-500, #ff00aa); transform-origin: 90px 150px;" stroke-width="1" class="cyber-chart__segment" stroke-linecap="round" stroke-linejoin="round" data-index="1" data-value="20" data-label="Idle" data-item="1" tabindex="-1" role="img" aria-label="Idle: 20 (20%)"></path><path d="M 73.61695911422018 161.47152872702094 A 20 20 0 0 1 70.00304609687217 150.34904812874566 L 78.0018276581233 150.2094288772474 A 12 12 0 0 0 80.17017546853211 156.88291723621256 Z" style="stroke: var(--color-bg-primary, #06061a); fill: var(--cyber-yellow-500, #f0ff00); transform-origin: 90px 150px;" stroke-width="1" class="cyber-chart__segment" stroke-linecap="round" stroke-linejoin="round" data-index="2" data-value="10" data-label="Down" data-item="2" tabindex="-1" role="img" aria-label="Down: 10 (10%)"></path></g><g class="cyber-chart__labels" aria-hidden="true"><text x="113.51141009169892" y="117.6393202250021" style="fill: var(--color-text-secondary, #dee2e6);" font-size="11" text-anchor="start" dominant-baseline="middle" class="cyber-chart__label"><title>Online (70%)</title>Online (…</text><text x="77.63932022500212" y="188.04226065180615" style="fill: var(--color-text-secondary, #dee2e6);" font-size="11" text-anchor="end" dominant-baseline="middle" class="cyber-chart__label">Idle (20%)</text><text x="51.95773934819386" y="162.3606797749979" style="fill: var(--color-text-secondary, #dee2e6);" font-size="11" text-anchor="end" dominant-baseline="middle" class="cyber-chart__label"><title>Down (10%)</title>Down (…</text></g><g class="cyber-chart__legend" aria-hidden="true"><rect x="200" y="108" width="12" height="12" style="fill: var(--cyber-cyan-500, #00f0ff);" class="cyber-chart__legend-icon"></rect><text x="220" y="114" style="fill: var(--color-text-secondary, #dee2e6);" font-size="11" text-anchor="start" dominant-baseline="middle" class="cyber-chart__legend-text">Online (70%)</text><rect x="200" y="132" width="12" height="12" style="fill: var(--cyber-magenta-500, #ff00aa);" class="cyber-chart__legend-icon"></rect><text x="220" y="138" style="fill: var(--color-text-secondary, #dee2e6);" font-size="11" text-anchor="start" dominant-baseline="middle" class="cyber-chart__legend-text">Idle (20%)</text><rect x="200" y="156" width="12" height="12" style="fill: var(--cyber-yellow-500, #f0ff00);" class="cyber-chart__legend-icon"></rect><text x="220" y="162" style="fill: var(--color-text-secondary, #dee2e6);" font-size="11" text-anchor="start" dominant-baseline="middle" class="cyber-chart__legend-text">Down (10%)</text></g></g>"`
-    );
+    new DonutChart(el, { ...quiet, data });
+    // It was 20 pixels in 0.3.0
+    expect(radius(el)).toBeGreaterThanOrEqual(60);
+    expect(el.querySelector('.cyber-chart__labels')).toBeNull();
+    expect(entries(el).map((entry) => entry.text)).toContain('Online (70%)');
+
+    const wide = mount();
+    new DonutChart(wide, { ...quiet, data, width: 520 });
+    expect(radius(wide)).toBeGreaterThanOrEqual(60);
+    expect(wide.querySelectorAll('.cyber-chart__label')).toHaveLength(3);
+
+    // Without a legend the labels are the only names
+    const bare = mount();
+    new DonutChart(bare, { ...quiet, data, width: 180, legend: { show: false } });
+    expect(bare.querySelectorAll('.cyber-chart__label')).toHaveLength(3);
   });
 });
 

@@ -5,10 +5,10 @@
 
 import { LEGEND } from '../constants';
 import { cyberColors, getThemeColor, hexToRGB, mixColors } from '../utils/colors';
+import { isShortcut } from '../utils/a11y';
 import { fitLabel, formatDate, formatNumber, textWidth } from '../utils/format';
 import { clamp, round } from '../utils/math';
 import {
-  createGlowFilter,
   createGroup,
   createLine,
   createPath,
@@ -20,6 +20,7 @@ import { prefersHighContrast, themeColor, uiColors } from '../utils/theme';
 import { coloredContent, dataPointContent } from '../utils/Tooltip';
 
 import { BaseChart } from './BaseChart';
+import { HIDDEN, playEntry, SHOWN } from './motion';
 import { mergeOptions } from './options';
 import { formatX, isPresent, xKey } from './series';
 
@@ -119,7 +120,6 @@ const DEFAULT_OPTIONS: HeatmapDefaults = {
   animation: {
     enabled: true,
     duration: 600,
-    easing: 'easeOutCubic',
     delay: 0,
     stagger: 20,
   },
@@ -182,8 +182,6 @@ const LOWEST_SHARE = 14;
 const NEUTRAL_SHARE = 18;
 /** Position from which a cell glows */
 const HOT = 0.85;
-/** Keeps the blurred colours and dims them: a soft halo */
-const BLOOM_MATRIX = '1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 0.8 0';
 
 // ============================================================================
 // Colour
@@ -529,15 +527,7 @@ export class HeatmapChart extends BaseChart<ResolvedHeatmapOptions, HeatmapCell[
     if (!this.defs) {
       return;
     }
-    const { glow, theme } = this.options;
-    this.addEffectDefinitions(glow, this.scanlinesEnabled());
-    if (this.glowEnabled()) {
-      // The shared glow has a hard edge, which would fill the gaps between cells
-      const config = typeof glow === 'object' ? glow : {};
-      const bloom = createGlowFilter(this.ref('bloom'), theme, config);
-      bloom.querySelector('feColorMatrix')?.setAttribute('values', BLOOM_MATRIX);
-      this.defs.appendChild(bloom);
-    }
+    this.addEffectDefinitions(this.options.glow, this.scanlinesEnabled());
 
     const hatch = createSVGElement('pattern', {
       id: this.ref('missing'),
@@ -835,9 +825,7 @@ export class HeatmapChart extends BaseChart<ResolvedHeatmapOptions, HeatmapCell[
     values.setAttribute('pointer-events', 'none');
     // The brightest cells lie under the others: their glow shows in the gaps, not over values
     const hot = createGroup(`${prefix}__cells ${prefix}__cells--hot`);
-    if (this.glowEnabled()) {
-      hot.setAttribute('filter', this.url('bloom'));
-    }
+    this.applyGlow(hot);
     const group = createGroup(`${prefix}__cells`);
     const staggered = cells.size <= MAX_STAGGERED;
 
@@ -907,13 +895,7 @@ export class HeatmapChart extends BaseChart<ResolvedHeatmapOptions, HeatmapCell[
   }
 
   private fadeIn(element: SVGElement, delay: number): void {
-    const { duration } = this.options.animation;
-    element.style.opacity = '0';
-    element.style.transition = `opacity ${duration}ms`;
-    element.style.transitionDelay = `${delay}ms`;
-    this.nextFrame(() => {
-      element.style.opacity = '1';
-    });
+    playEntry(element, HIDDEN, SHOWN, this.options.animation, delay, (run) => this.nextFrame(run));
   }
 
   private addCellItem(
@@ -1072,7 +1054,7 @@ export class HeatmapChart extends BaseChart<ResolvedHeatmapOptions, HeatmapCell[
   private moveOnGrid(event: KeyboardEvent): void {
     const direction = ARROWS[event.key];
     const index = this.items.findIndex((item) => item.element === event.target);
-    if (!direction || index < 0) {
+    if (!direction || index < 0 || isShortcut(event)) {
       return;
     }
     event.preventDefault();
@@ -1121,11 +1103,13 @@ export class HeatmapChart extends BaseChart<ResolvedHeatmapOptions, HeatmapCell[
   protected override getTableData(): ChartDataTable {
     const { calendar, columns, rows, cells, columnLabels, rowLabels } = this.grid;
     const caption = this.options.ariaLabel || 'Heatmap';
-    const rowHeader = this.options.yAxis.label || 'Row';
+    const { xAxis, yAxis } = this.options;
+    const rowHeader = yAxis.label || 'Row';
     if (!calendar && columns <= MAX_TABLE_COLUMNS) {
       return {
         caption,
-        headers: [rowHeader, ...columnLabels],
+        // The corner names both ways to read the table
+        headers: [[rowHeader, xAxis.label].filter(Boolean).join(' / '), ...columnLabels],
         rows: rowLabels.map((name, row) => [
           name,
           ...columnLabels.map((_, column) => {
@@ -1144,7 +1128,7 @@ export class HeatmapChart extends BaseChart<ResolvedHeatmapOptions, HeatmapCell[
         }
       : {
           caption,
-          headers: [rowHeader, this.options.xAxis.label || 'Column', 'Value'],
+          headers: [rowHeader, xAxis.label || 'Column', 'Value'],
           rows: listed.map((cell) => [cell.row, cell.column, this.formatValue(cell.value)]),
         };
   }

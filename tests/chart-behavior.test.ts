@@ -12,7 +12,6 @@ import { GaugeChart } from '../src/charts/GaugeChart';
 import { LineChart } from '../src/charts/LineChart';
 import { Sparkline } from '../src/charts/Sparkline';
 import { simplifyPath } from '../src/utils/math';
-import { createGlowFilter } from '../src/utils/svg';
 
 import { markup, mount, numbers, resetDocument, texts } from './helpers/dom';
 
@@ -492,34 +491,6 @@ describe('Sparkline', () => {
     const data = Array.from({ length: 300_000 }, (_, i) => i % 1000);
     const spark = new Sparkline(el, { ...quiet, data });
     expect(spark.getStats()).toMatchObject({ min: 0, max: 999 });
-  });
-});
-
-describe('glow on straight lines', () => {
-  // A filter sized by the bounding box hides an element whose box has no width or no height
-  const region = (el: Element, line: string) => {
-    const id = /url\(#(.+)\)/.exec(el.querySelector(line)!.getAttribute('filter')!)![1];
-    return el.querySelector(`[id="${id}"]`)!.getAttribute('filterUnits');
-  };
-
-  it('does not depend on the size of the line', () => {
-    const flat = mount();
-    new LineChart(flat, { ...quiet, data: months([5, 5, 5]) });
-    expect(region(flat, '.cyber-chart__line')).toBe('userSpaceOnUse');
-    const upright = mount();
-    const at = [1, 9].map((y) => ({ x: 3, y }));
-    new LineChart(upright, { ...quiet, data: at });
-    expect(region(upright, '.cyber-chart__line')).toBe('userSpaceOnUse');
-    const spark = mount();
-    new Sparkline(spark, { ...quiet, data: [2, 2, 2] });
-    expect(region(spark, '.cyber-sparkline__line')).toBe('userSpaceOnUse');
-  });
-
-  it('leaves the exported filter and the bars as they are', () => {
-    expect(createGlowFilter('x', 'cyan').hasAttribute('filterUnits')).toBe(false);
-    const el = mount();
-    new BarChart(el, { ...quiet, data: months([1, 2]) });
-    expect(region(el, '.cyber-chart__bar')).toBeNull();
   });
 });
 

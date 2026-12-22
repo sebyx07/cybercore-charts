@@ -21,6 +21,9 @@ import type { ChartEventHandlers } from '../adapters/chart-binding';
 import type { ChartInstanceMap, ChartOptionsMap, ChartType } from '../index';
 import type { ChartEvent } from '../types';
 
+export type { ChartInstanceMap, ChartOptionsMap, ChartType } from '../index';
+export type * from '../types';
+
 /**
  * What the `data` property of a `<cyber-chart>` holds: the chart's `data`
  * option, or the value of a gauge
@@ -161,6 +164,8 @@ function createElementClass(): CustomElementConstructor {
     }
 
     get chart(): AnyChart | null {
+      // Properties set just before are drawn first, so that append() adds to them
+      this.#sync();
       return this.#binding?.chart ?? null;
     }
 
