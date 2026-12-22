@@ -5,11 +5,12 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html). What counts as
-public API: [docs/MIGRATION.md](docs/MIGRATION.md#what-10-promises).
+public API: the
+[migration guide](https://github.com/sebyx07/cybercore-charts/blob/main/docs/MIGRATION.md#what-10-promises).
 
 Releases are cut by merging a `package.json` version bump: see
-[RELEASE.md](RELEASE.md). Each section below becomes that version's GitHub
-Release notes.
+[RELEASE.md](https://github.com/sebyx07/cybercore-charts/blob/main/RELEASE.md).
+Each section below becomes that version's GitHub Release notes.
 
 ## [Unreleased]
 
