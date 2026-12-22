@@ -16,8 +16,9 @@ Each section below becomes that version's GitHub Release notes.
 
 ### Changed
 
-- The ES module and CommonJS files come without comments, which makes them about
-  a fifth smaller when compressed. The type declarations keep their docs.
+- Documentation comments are stripped from the ES module and CommonJS
+  JavaScript, making them about a fifth smaller when compressed. Type
+  declarations keep their docs.
 
 ### Fixed
 

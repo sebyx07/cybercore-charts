@@ -307,7 +307,6 @@ export abstract class BaseChart<
     svg.style.fontFamily = uiColors.font;
     applySystemColors(svg);
 
-    // updateAccessibility() reads the first two by their place
     svg.append(
       createSVGElement('title', { id: titleId }),
       createSVGElement('desc', { id: descId }),
@@ -661,10 +660,11 @@ export abstract class BaseChart<
     svg.addEventListener('click', (event) => {
       const item = this.itemFor(event.target);
       if (item) {
+        const active = this.activeItem;
         // Before anything a hover handler does to the marks
         item.activate(event);
         // After a tap beside it, iOS does not say again that the pointer is over the mark
-        if (!this.activeItem && this.itemFor(item.element)) {
+        if (this.activeItem === active && this.itemFor(item.element) === item) {
           this.enterItem(item, event);
         }
       }
@@ -715,9 +715,10 @@ export abstract class BaseChart<
       return;
     }
     const opts = this.options as BaseChartOptions;
-    const [title, description] = this.svg.children;
-    title.textContent = opts.ariaLabel || name;
-    description.textContent = (opts.description || summary) + extra;
+    const title = this.svg.querySelector(`[id="${this.ref('title')}"]`);
+    const description = this.svg.querySelector(`[id="${this.ref('desc')}"]`);
+    if (title) title.textContent = opts.ariaLabel || name;
+    if (description) description.textContent = (opts.description || summary) + extra;
     // Focusable marks inside role="img" would be hidden from assistive tech
     const interactive = this.keyboardEnabled() && this.items.length > 0;
     this.svg.setAttribute('role', interactive ? 'group' : 'img');

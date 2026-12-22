@@ -655,6 +655,20 @@ describe('a render under the pointer or the focus', () => {
       click(0);
       expect(tooltips()).toHaveLength(0);
     });
+
+    it.each(MARKED)('%s enters a clicked mark when another mark is active', (type) => {
+      const el = mount();
+      const chart = draw(type, el);
+      const heard = vi.fn();
+      for (const kind of ['pointHover', 'barHover', 'segmentHover'] as const) chart.on(kind, heard);
+      const [first, second] = marks(el);
+      first.focus();
+      const previous = tooltips()[0].textContent;
+      second.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+      expect(heard).toHaveBeenCalledTimes(2);
+      expect(heard).toHaveBeenLastCalledWith(expect.objectContaining({ target: second }));
+      expect(tooltips()[0].textContent).not.toBe(previous);
+    });
   });
 
   it('leaves the focus where a click beside the marks put it', () => {
@@ -840,6 +854,23 @@ describe('a render under the pointer or the focus', () => {
 });
 
 describe('the container', () => {
+  it.each(TYPES)('%s keeps accessibility text in its own elements after insertion', (type) => {
+    const el = mount();
+    const chart = draw(type, el, { ariaLabel: 'Chart name', description: 'Chart description' });
+    const svg = el.querySelector('svg')!;
+    const style = document.createElementNS('http://www.w3.org/2000/svg', 'style');
+    style.textContent = '.example { fill: red; }';
+    svg.prepend(style);
+    chart.setOptions({ theme: 'green' });
+    expect(style.textContent).toBe('.example { fill: red; }');
+    expect(svg.querySelector(`[id="${svg.getAttribute('aria-labelledby')}"]`)?.textContent).toBe(
+      'Chart name'
+    );
+    expect(svg.querySelector(`[id="${svg.getAttribute('aria-describedby')}"]`)?.textContent).toBe(
+      'Chart description'
+    );
+  });
+
   it.each(TYPES)('%s holds nothing of its SVG once it is destroyed', (type) => {
     const el = mount();
     const chart = draw(type, el);
@@ -848,10 +879,17 @@ describe('the container', () => {
       hover(marks(el)[0]);
     }
     chart.destroy();
-    const held = Object.entries(chart).filter(([, value]) => {
-      const node: unknown = value instanceof Event ? value.target : value;
-      return node instanceof Node && svg.contains(node);
-    });
+    const seen = new Set<object>();
+    const holdsSVG = (value: unknown): boolean => {
+      if (value instanceof Event) return holdsSVG(value.target);
+      if (value instanceof Node) return svg.contains(value);
+      if (!value || typeof value !== 'object' || seen.has(value)) return false;
+      if (!Array.isArray(value) && Object.getPrototypeOf(value) !== Object.prototype) return false;
+      seen.add(value);
+      return Object.values(value).some(holdsSVG);
+    };
+    expect(holdsSVG([{ group: svg.firstElementChild }])).toBe(true);
+    const held = Object.entries(chart).filter(([, value]) => holdsSVG(value));
     expect(held.map(([name]) => name)).toEqual([]);
     expect(() => chart.destroy()).not.toThrow();
   });
