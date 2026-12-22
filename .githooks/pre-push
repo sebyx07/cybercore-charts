@@ -1,0 +1,7 @@
+#!/usr/bin/env bash
+# Runs `bin/check` against the current working tree, not the outgoing commits.
+# Uncommitted changes can therefore make its result differ from CI on the push.
+# ACTIVATE IT (once, per clone): git config core.hooksPath .githooks
+set -euo pipefail
+cd "$(dirname "$0")/.."
+exec bin/check </dev/null

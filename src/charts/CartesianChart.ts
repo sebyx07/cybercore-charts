@@ -207,7 +207,8 @@ export abstract class CartesianChart<TOptions extends CartesianOptions> extends 
   protected override createRoot(className: string, width: number, height: number): SVGSVGElement {
     const svg = super.createRoot(className, width, height);
     svg.addEventListener('mousemove', (event) => this.pointAt(event, svg));
-    svg.addEventListener('mouseleave', () => this.share(null));
+    // The pointer left; a mark with the focus is still active
+    svg.addEventListener('mouseleave', () => this.activeItemChanged(this.activeItem));
     return svg;
   }
 

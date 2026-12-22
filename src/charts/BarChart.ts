@@ -150,9 +150,6 @@ export class BarChart extends CartesianChart<ResolvedBarOptions> {
    * Glow filter, scanlines pattern and one fill gradient per series.
    */
   protected createDefinitions(): void {
-    if (!this.defs) {
-      return;
-    }
     this.addEffectDefinitions(this.options.glow, this.scanlinesEnabled());
     const direction = this.isVertical()
       ? { x1: '0%', y1: '0%', x2: '0%', y2: '100%' }
@@ -272,13 +269,13 @@ export class BarChart extends CartesianChart<ResolvedBarOptions> {
     const min = valueAxis.min ?? niceMin;
     const max = valueAxis.max ?? niceMax;
     const ticks = ticksOn(min, max, valueAxis.ticks);
-    const names = this.xValues.map((x) => {
+    const named = categoryAxis.show && categoryAxis.showLabels ? this.xValues : [];
+    const names = named.map((x) => {
       const text = this.tickText(x);
       return categoryAxis.formatLabel?.(text) ?? text;
     });
-    const format = (tick: number) => valueAxis.formatLabel?.(tick);
-    let tickNames = vertical ? leftLabels(ticks, this.options, format) : [];
-    this.nameRoom = leftPadding(yAxis, vertical ? tickNames : names, this.options);
+    let tickNames = vertical ? leftLabels(ticks, yAxis, this.options) : [];
+    this.nameRoom = leftPadding(vertical ? tickNames : names, this.options);
 
     const { left, right, top, bottom } = this.getPadding();
     const width = Math.max(0, this.options.width - left - right);
@@ -305,8 +302,9 @@ export class BarChart extends CartesianChart<ResolvedBarOptions> {
       },
     };
 
-    if (!vertical) {
+    if (!vertical && xAxis.show && xAxis.showLabels) {
       const room = width / ticks.length - 4;
+      const format = (tick: number) => xAxis.formatLabel?.(tick);
       tickNames = tickLabels(ticks, room, this.options.locale, format);
     }
     return {
@@ -465,7 +463,10 @@ export class BarChart extends CartesianChart<ResolvedBarOptions> {
         order++;
 
         if (this.options.showValues) {
-          barsGroup.appendChild(this.valueLabel(point, x, y, width, height, vertical));
+          const label = this.valueLabel(point, x, y, width, height, vertical, padding.left);
+          if (label) {
+            barsGroup.appendChild(label);
+          }
         }
       }
       lit.appendChild(group);
@@ -474,14 +475,16 @@ export class BarChart extends CartesianChart<ResolvedBarOptions> {
     this.chartArea?.appendChild(barsGroup);
   }
 
+  /** The value on its bar or beside it; null when there is room for it in neither place */
   private valueLabel(
     point: DataPoint,
     x: number,
     y: number,
     width: number,
     height: number,
-    vertical: boolean
-  ): SVGTextElement {
+    vertical: boolean,
+    left: number
+  ): SVGTextElement | null {
     const { xAxis, yAxis, locale } = this.options;
     const text = (vertical ? yAxis : xAxis).formatLabel?.(point.y) ?? formatNumber(point.y, locale);
     const below = point.y < 0;
@@ -490,11 +493,10 @@ export class BarChart extends CartesianChart<ResolvedBarOptions> {
     const room = vertical ? height : width;
     const needed = (vertical ? size : textWidth(text, size)) + 8;
     // Beside a horizontal bar, up to the edge of the chart or the names on the axis
-    const free = vertical
-      ? needed
-      : below
-        ? x
-        : this.options.width - this.getPadding().left - x - width;
+    const free = vertical ? needed : below ? x : this.options.width - left - x - width;
+    if (room < needed && free < needed) {
+      return null;
+    }
     // A bar too short for its value has it outside, one that leaves no room there has it inside
     const outside = room < needed || (valuePosition === 'outside' && free >= needed);
     // From the end of the bar, further out or back into it

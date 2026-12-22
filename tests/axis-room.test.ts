@@ -215,6 +215,40 @@ describe('names under a line chart', () => {
     expect(spans.at(-1)![1]).toBeGreaterThan(250);
   });
 
+  const dates = (...at: string[]) => at.map((day, y) => ({ x: new Date(`${day}T00:00`), y }));
+  const many = Array.from({ length: 40 }, (_, i) => `2026-0${1 + (i % 9)}-${10 + (i % 19)}`);
+  it.each([
+    ['two close at the start', dates('2026-01-01', '2026-01-02', '2026-12-31'), {}, 2],
+    ['two close at the end', dates('2026-01-01', '2026-11-20', '2026-12-31'), {}, 2],
+    ['anywhere in the year', dates(...many), {}, 3],
+    [
+      'little data on a long axis',
+      days(5),
+      { min: +new Date(2020, 0), max: +new Date(2030, 0) },
+      1,
+    ],
+    ['numbers', [0, 1, 2, 900, 1000].map((x) => ({ x, y: 1 })), { formatLabel: String }, 3],
+    ['long names', [0, 1, 40, 55, 100].map((x) => ({ x, y: 1 })), { formatLabel: gb }, 2],
+  ])('are apart from each other at uneven distances: %s', (_, data, xAxis, least) => {
+    const { spans } = draw({ data, xAxis });
+    expect(spans.length).toBeGreaterThanOrEqual(least);
+    spans.slice(1).forEach(([start], i) => expect(start).toBeGreaterThan(spans[i][1]));
+  });
+
+  it('name what a fixed axis shows, and nothing beyond it', () => {
+    const data = [0, 1, 2, 100, 101].map((x) => ({ x, y: 1 }));
+    expect(draw({ data, xAxis: { min: 100, max: 101 } }).names).toEqual(['100', '101']);
+    expect(draw({ data, xAxis: { max: 2 } }).names).toEqual(['0', '1', '2']);
+    // A range turned round is an axis that runs from right to left
+    expect(draw({ data, xAxis: { min: 101, max: 100 } }).names).toEqual(['100', '101']);
+    expect(draw({ data, xAxis: { min: 50, max: 60 } }).names).toEqual([]);
+  });
+
+  it('stay evenly spaced when the last one moves in at the edge', () => {
+    const { names } = draw({ width: 400, data: days(5) });
+    expect(names).toEqual([1, 3, 5].map((day) => `Jan ${day}, 2026`));
+  });
+
   it('are as many as before where every date fits', () => {
     const { names } = draw({ width: 600, data: days(5) });
     expect(names).toEqual([1, 2, 3, 4, 5].map((day) => `Jan ${day}, 2026`));

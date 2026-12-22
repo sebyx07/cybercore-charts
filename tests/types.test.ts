@@ -3,7 +3,7 @@
  * Tests type definitions and interfaces
  */
 
-import { describe, it, expect, expectTypeOf } from 'vitest';
+import { describe, it, expect } from 'vitest';
 
 import { ChartEventEmitter } from '../src/utils/EventEmitter';
 
@@ -22,6 +22,8 @@ import type {
   BaseChartOptions,
   LineChartOptions,
   BarChartOptions,
+  HeatmapChartOptions,
+  ScatterChartOptions,
   GaugeChartOptions,
   DonutChartOptions,
   SparklineOptions,
@@ -224,15 +226,42 @@ describe('Configuration Types', () => {
       expect(axis.formatLabel?.(50)).toBe('50%');
     });
 
+    it('compiles inline tick formatters written for 0.3', () => {
+      // Without a type of their own, the values have the ones 0.3 gave them on both axes
+      const line: LineChartOptions = {
+        data: [],
+        xAxis: { formatLabel: (v) => (typeof v === 'string' ? v : v.toFixed(1)) },
+        yAxis: { formatLabel: (v) => (typeof v === 'number' ? v.toFixed(1) : v) },
+      };
+      const bar: BarChartOptions = {
+        data: [],
+        xAxis: { formatLabel: (v) => (typeof v === 'number' ? `${v}` : v.toUpperCase()) },
+        yAxis: { formatLabel: (v) => `${v} ms` },
+      };
+      const shared: AxisConfig = { formatLabel: (v) => (typeof v === 'string' ? v : v.toFixed(2)) };
+      expect(line.yAxis?.formatLabel?.(1)).toBe('1.0');
+      expect(bar.xAxis?.formatLabel?.('a')).toBe('A');
+      expect(shared.formatLabel?.(1)).toBe('1.00');
+    });
+
+    it('tells a formatter of the new charts about the dates it gets', () => {
+      const day = (value: number | string | Date) => new Date(value).getFullYear().toString();
+      const scatter: ScatterChartOptions = {
+        data: [],
+        xAxis: { formatLabel: (v) => (v instanceof Date ? day(v) : String(v)) },
+      };
+      const line: LineChartOptions = { data: [], xAxis: { formatLabel: day } };
+      const heatmap: HeatmapChartOptions = { data: [], xAxis: line.xAxis, yAxis: scatter.xAxis };
+      expect(scatter.xAxis?.formatLabel?.(new Date(2026, 0))).toBe('2026');
+      expect(heatmap.xAxis?.formatLabel?.(new Date(2025, 0))).toBe('2025');
+    });
+
     it('takes a tick formatter written for 0.3, whose values had no Date', () => {
       const old: (value: number | string) => string = (value) => `${value}%`;
       const narrow = (value: number) => value.toFixed(1);
       const axis: AxisConfig = { formatLabel: old };
       const options: LineChartOptions = { data: [], xAxis: axis, yAxis: { formatLabel: narrow } };
       expect(options.yAxis?.formatLabel?.(1)).toBe('1.0');
-      expectTypeOf<Parameters<NonNullable<AxisConfig['formatLabel']>>[0]>().toEqualTypeOf<
-        number | string | Date
-      >();
     });
   });
 

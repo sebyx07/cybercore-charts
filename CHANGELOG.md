@@ -62,7 +62,9 @@ Upgrading from 0.3: see [docs/MIGRATION.md](docs/MIGRATION.md).
 - Line, bar, scatter and candlestick charts widen their default left padding to
   fit the names on the y axis, up to a third of the chart. A `padding.left` you
   set is kept.
-- `AxisConfig.formatLabel` is typed for the `Date` it gets on an axis of dates.
+- `AxisConfig` takes the type of value `formatLabel` gets: `Date` is included on
+  the x axis of scatter and candlestick charts and on both axes of a heatmap.
+- Numbers under a line chart are written in full.
 - Large numbers on the y axis of line and bar charts are shortened ("2.5M")
   where they were cut ("2,50…").
 - A bar chart with many categories names every nth one. It drew "…" under each
@@ -78,6 +80,15 @@ Upgrading from 0.3: see [docs/MIGRATION.md](docs/MIGRATION.md).
 
 ### Fixed
 
+- A click is reported for the mark that was clicked, also when a hover handler
+  redraws the chart.
+- Line and scatter charts do not call the formatter of an x axis without labels.
+- The x labels of a line chart no longer overlap when dates or numbers are
+  unevenly spaced, and only name what a fixed `min` and `max` show.
+- A value label with no room on or beside its bar is left out; it was cut off at
+  the edge of the chart.
+- The ticks of a gauge with a very short scale (0.02 to 0.024) no longer all
+  read the same.
 - A line chart or sparkline whose values are all equal drew no line while glow
   was on.
 - An axis range that is tiny next to its values (1e16 to 1e16 + 4), or an
@@ -146,6 +157,9 @@ Upgrading from 0.3: see [docs/MIGRATION.md](docs/MIGRATION.md).
   stylesheet rules are written into it now.
 - Importing one React component brought every chart into the bundle. It brings
   its own chart only.
+- A responsive gauge grows back in a container with a `min-height`, and respects
+  a `max-height`.
+- The lowest and highest point of a sparkline print in dark inks.
 
 ## [0.3.0] - 2026-11-23
 

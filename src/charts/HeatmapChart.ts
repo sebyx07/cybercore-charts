@@ -333,7 +333,7 @@ export class HeatmapChart extends BaseChart<ResolvedHeatmapOptions, HeatmapCell[
     const ys = categories(data.map((cell) => cell.y));
     const columnOf = new Map(xs.map((x, index) => [xKey(x), index]));
     const rowOf = new Map(ys.map((y, index) => [xKey(y), index]));
-    const namesOf = (values: Array<HeatmapCell['x']>, axis: AxisConfig) => {
+    const namesOf = (values: Array<HeatmapCell['x']>, axis: AxisConfig<HeatmapCell['x']>) => {
       const { clock } = clockOf(values);
       return values.map((value) => {
         const text = formatX(value, locale, clock);
@@ -1067,8 +1067,6 @@ export class HeatmapChart extends BaseChart<ResolvedHeatmapOptions, HeatmapCell[
     while (column >= 0 && column < columns && row >= 0 && row < rows) {
       const target = this.itemOfSlot.get(column * rows + row);
       if (target !== undefined) {
-        this.items[index].element.setAttribute('tabindex', '-1');
-        this.items[target].element.setAttribute('tabindex', '0');
         this.items[target].element.focus();
         return;
       }
