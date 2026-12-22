@@ -19,7 +19,7 @@ Save this as an `.html` file and open it:
 <body style="background: #06061a">
   <div id="traffic" style="height: 300px"></div>
 
-  <script src="https://cdn.jsdelivr.net/npm/cybercore-charts@0.3.0/dist/cybercore-charts.umd.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/cybercore-charts@1.0.0/dist/cybercore-charts.umd.min.js"></script>
   <script>
     CyberCharts.createChart('line', '#traffic', {
       data: [
@@ -99,7 +99,7 @@ with the chart type as a string, and bundles all of them.
 
 The page at the top is complete. Pin the version, so a new release never changes
 your page under you. The same file is on unpkg:
-`https://unpkg.com/cybercore-charts@0.3.0/dist/cybercore-charts.umd.min.js`. The
+`https://unpkg.com/cybercore-charts@1.0.0/dist/cybercore-charts.umd.min.js`. The
 [docs page](https://sebyx07.github.io/cybercore-charts/docs/) prints the tag
 with a Subresource Integrity hash.
 
@@ -110,7 +110,7 @@ with a Subresource Integrity hash.
 ```html
 <script
   type="module"
-  src="https://cdn.jsdelivr.net/npm/cybercore-charts@0.3.0/dist/element/auto.js"
+  src="https://cdn.jsdelivr.net/npm/cybercore-charts@1.0.0/dist/element/auto.js"
 ></script>
 
 <cyber-chart
