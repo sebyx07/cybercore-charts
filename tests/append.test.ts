@@ -146,6 +146,27 @@ describe('LineChart.append', () => {
     expect(circles(el).map((c) => c.getAttribute('tabindex'))).toEqual(['-1', '0']);
   });
 
+  it('stays in the tab order when the series with the tab stop goes silent', () => {
+    const el = mount();
+    const data = ['a', 'b'].map((id) => ({ id, name: id, data: points(0, 2) }));
+    const chart = new LineChart(el, { ...quiet, data });
+    const stops = () => circles(el).filter((mark) => mark.getAttribute('tabindex') === '0');
+    stops()[0].focus();
+    const silence = [2, 3].map((x) => ({ x, y: NaN }));
+    chart.append(silence, { series: 'a', window: 2 });
+    frame();
+    expect(circles(el)).toHaveLength(2);
+    expect(stops()).toHaveLength(1);
+    expect(document.activeElement).toBe(stops()[0]);
+    // And when nothing was left for a while
+    chart.append(silence, { series: 'b', window: 2 });
+    frame();
+    expect(circles(el)).toHaveLength(0);
+    chart.append(points(4, 2), { series: 'b' });
+    frame();
+    expect(stops()).toHaveLength(1);
+  });
+
   it('follows the colour of the points that arrive', () => {
     const el = mount();
     const chart = new LineChart(el, { ...quiet, data: points(0, 3) });

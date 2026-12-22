@@ -90,8 +90,9 @@ export function clockOf(xs: Array<DataPoint['x']>): { clock: Clock; oneDay: bool
   for (const x of xs) {
     if (x instanceof Date) {
       dates++;
-      days.add(x.getFullYear() * 400 + x.getMonth() * 31 + x.getDate());
-      minutes.add(Math.floor(x.getTime() / 6e4));
+      const minute = Math.floor(x.getTime() / 6e4);
+      minutes.add(minute);
+      days.add(Math.floor((minute - x.getTimezoneOffset()) / 1440));
     }
   }
   return {

@@ -10,6 +10,7 @@ import { fitLabel, formatDate, formatNumber, textWidth, widestText } from '../ut
 import { clamp, round } from '../utils/math';
 import {
   createGroup,
+  createOverlay,
   createLine,
   createPath,
   createRect,
@@ -22,7 +23,7 @@ import { coloredContent, dataPointContent } from '../utils/Tooltip';
 import { BaseChart } from './BaseChart';
 import { HIDDEN, playEntry, SHOWN } from './motion';
 import { mergeOptions } from './options';
-import { formatX, isPresent, xKey } from './series';
+import { clockOf, formatX, isPresent, xKey } from './series';
 
 import type {
   AxisConfig,
@@ -332,12 +333,15 @@ export class HeatmapChart extends BaseChart<ResolvedHeatmapOptions, HeatmapCell[
     const ys = categories(data.map((cell) => cell.y));
     const columnOf = new Map(xs.map((x, index) => [xKey(x), index]));
     const rowOf = new Map(ys.map((y, index) => [xKey(y), index]));
-    const name = (value: HeatmapCell['x'], axis: AxisConfig) => {
-      const text = formatX(value, locale);
-      return axis.formatLabel?.(typeof value === 'number' ? value : text) ?? text;
+    const namesOf = (values: Array<HeatmapCell['x']>, axis: AxisConfig) => {
+      const { clock } = clockOf(values);
+      return values.map((value) => {
+        const text = formatX(value, locale, clock);
+        return axis.formatLabel?.(value) ?? text;
+      });
     };
-    const columnLabels = xs.map((x) => name(x, xAxis));
-    const rowLabels = ys.map((y) => name(y, yAxis));
+    const columnLabels = namesOf(xs, xAxis);
+    const rowLabels = namesOf(ys, yAxis);
 
     const cells = new Map<number, FilledCell>();
     for (const datum of data) {
@@ -819,9 +823,7 @@ export class HeatmapChart extends BaseChart<ResolvedHeatmapOptions, HeatmapCell[
     const radius = Math.min(this.options.cellRadius, geometry.width / 2, geometry.height / 2);
     const [width, height] = [round(geometry.width, 2), round(geometry.height, 2)];
     const fontSize = this.valueFontSize(geometry);
-    const values = createGroup(`${prefix}__cell-values`);
-    values.setAttribute('aria-hidden', 'true');
-    values.setAttribute('pointer-events', 'none');
+    const values = createOverlay(`${prefix}__cell-values`);
     // The brightest cells lie under the others: their glow shows in the gaps, not over values
     const hot = createGroup(`${prefix}__cells ${prefix}__cells--hot`);
     this.applyGlow(hot);
@@ -913,7 +915,7 @@ export class HeatmapChart extends BaseChart<ResolvedHeatmapOptions, HeatmapCell[
         this.emit('pointHover', {
           type: 'pointHover',
           target: rect,
-          data: datum,
+          data: { point: datum },
           originalEvent: event,
         });
         const { formatter } = this.options.tooltip;
@@ -939,7 +941,7 @@ export class HeatmapChart extends BaseChart<ResolvedHeatmapOptions, HeatmapCell[
         this.emit('pointClick', {
           type: 'pointClick',
           target: rect,
-          data: datum,
+          data: { point: datum },
           originalEvent: event,
         }),
     });

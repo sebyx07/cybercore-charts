@@ -7,7 +7,7 @@
 import { clamp } from './math';
 import { createSVGElement, svgToString } from './svg';
 
-import type { ExportFormat, ExportOptions } from '../types';
+import type { DownloadOptions, ExportOptions } from '../types';
 
 /** Presentation attributes a token or a stylesheet decides on the page */
 const PRESENTATION = [
@@ -140,19 +140,20 @@ export async function toPNG(
  * Saves a chart as a file on the user's device.
  * @param chart - The chart, or the ref handle of a React component
  * @param filename - Name of the file; the extension is added when missing
- * @param format - 'png' or 'svg' (default: by the extension of `filename`, else 'png')
+ * @param options - `format` when the name does not say it, and the options of `toPNG()`
  *
  * @example
  * ```ts
  * await downloadChart(chart, 'revenue.svg');
+ * await downloadChart(chart, 'revenue', { format: 'png', scale: 3 });
  * ```
  */
 export async function downloadChart(
   chart: ExportableChart,
   filename = 'chart',
-  format: ExportFormat = filename.endsWith('.svg') ? 'svg' : 'png',
-  options: ExportOptions = {}
+  options: DownloadOptions = {}
 ): Promise<void> {
+  const { format = filename.endsWith('.svg') ? 'svg' : 'png' } = options;
   const blob =
     format === 'svg'
       ? new Blob([fileMarkup(chart, options.background)], { type: 'image/svg+xml' })

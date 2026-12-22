@@ -99,6 +99,13 @@ export function createGroup(className?: string, transform?: string): SVGGElement
   });
 }
 
+/** Group of marks that say nothing new: hidden from screen readers and from the pointer */
+export function createOverlay(className: string): SVGGElement {
+  const group = createGroup(className);
+  setAttributes(group, { 'aria-hidden': 'true', 'pointer-events': 'none' });
+  return group;
+}
+
 // ============================================================================
 // Path Helpers
 // ============================================================================

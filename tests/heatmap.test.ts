@@ -396,8 +396,8 @@ describe('interaction', () => {
     cell.focus();
     press(cell, 'Enter');
 
-    expect(hovered).toEqual([matrix[2]]);
-    expect(clicked).toEqual([matrix[2]]);
+    expect(hovered).toEqual([{ point: matrix[2] }]);
+    expect(clicked).toEqual([{ point: matrix[2] }]);
     expect(formatter).toHaveBeenCalledWith({ x: 'c', y: 10, label: 'top, c', meta: undefined });
     expect(document.querySelector('[role="tooltip"]')?.textContent).toBe('custom');
   });

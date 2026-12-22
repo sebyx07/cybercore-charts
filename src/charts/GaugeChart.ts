@@ -87,6 +87,8 @@ const DEFAULT_OPTIONS: GaugeDefaults = {
 export class GaugeChart extends BaseChart<ResolvedGaugeOptions, number> {
   private currentValue: number = 0;
   private targetValue: number = 0;
+  /** Height that was asked for; 0 before the container had a say */
+  private askedHeight = 0;
 
   // Cached elements for animation frames, which only move the value
   private valueArcElement: SVGPathElement | null = null;
@@ -115,9 +117,8 @@ export class GaugeChart extends BaseChart<ResolvedGaugeOptions, number> {
   // ==========================================================================
 
   private validateOptions(): void {
-    const dims = this.validateDimensions(this.options.width, this.options.height, 'GaugeChart');
-    this.options.width = dims.width;
-    this.options.height = dims.height;
+    const { width, height } = this.options;
+    Object.assign(this.options, this.validateDimensions(width, height, 'GaugeChart'));
 
     if (!isFinite(this.options.min) || !isFinite(this.options.max)) {
       console.warn('GaugeChart: Invalid min/max values, using defaults (0-100)');
@@ -154,12 +155,8 @@ export class GaugeChart extends BaseChart<ResolvedGaugeOptions, number> {
   private geometry(): GaugeGeometry {
     const centerX = this.options.width / 2;
     const centerY = this.options.height / 2;
-    const padding = Math.max(
-      this.options.padding.top ?? 0,
-      this.options.padding.right ?? 0,
-      this.options.padding.bottom ?? 0,
-      this.options.padding.left ?? 0
-    );
+    const { top, right, bottom, left } = this.getPadding();
+    const padding = Math.max(top, right, bottom, left);
     // Tick labels are drawn outside the arc, so they need at least their own room
     const inset = this.options.showTicks ? Math.max(padding, TICK_LABEL_EXTENT) : padding;
     return { centerX, centerY, radius: Math.max(0, Math.min(centerX, centerY) - inset) };
@@ -358,6 +355,9 @@ export class GaugeChart extends BaseChart<ResolvedGaugeOptions, number> {
     const tickGroup = createGroup(`${this.options.classPrefix}__ticks`);
     const tickRadius = radius + TICK_GAP;
     const count = Math.max(1, this.options.tickCount);
+    const { min, max } = this.options;
+    // Steps below 1 keep their decimals: rounded, neighbours would read the same
+    const whole = Math.abs(max - min) >= count;
 
     for (let i = 0; i <= count; i++) {
       const progress = i / count;
@@ -382,12 +382,12 @@ export class GaugeChart extends BaseChart<ResolvedGaugeOptions, number> {
       );
       if (major) {
         const labelRadius = tickRadius + TICK_LENGTH + TICK_LABEL_OFFSET;
-        const value = lerp(this.options.min, this.options.max, progress);
+        const value = lerp(min, max, progress);
         tickGroup.appendChild(
           createText(
             centerX + labelRadius * cos,
             centerY + labelRadius * sin,
-            formatNumber(Math.round(value), this.options.locale),
+            formatNumber(whole ? Math.round(value) : value, this.options.locale),
             {
               fill: uiColors.textMuted,
               fontSize: TICK_LABEL_SIZE,
@@ -493,6 +493,7 @@ export class GaugeChart extends BaseChart<ResolvedGaugeOptions, number> {
     this.animationFrame = requestAnimationFrame(step);
   }
 
+  /** @internal */
   protected override settle(): void {
     super.settle();
     if (this.animationFrame !== null) {
@@ -524,15 +525,29 @@ export class GaugeChart extends BaseChart<ResolvedGaugeOptions, number> {
       return;
     }
     this.validateOptions();
+    if (options.height) {
+      this.askedHeight = 0;
+    }
     this.refresh();
     if (options.value !== undefined) {
       this.showValue(this.sanitizeValue(options.value));
     }
   }
 
-  /** Keeps the gauge square inside its container */
+  /**
+   * Keeps the gauge square inside its container. A container as tall as the chart makes it sets no
+   * limit: a gauge that shrank with its width could never grow back.
+   */
   protected override handleContainerResize(width: number, height: number): void {
-    const size = Math.round(Math.min(width, height));
+    const { container } = this;
+    const { style } = this.getSVG();
+    this.askedHeight ||= this.options.height;
+    const before = container.clientHeight;
+    // Tried with one pixel more, taken back before anything is drawn
+    style.height = `${this.options.height + 1}px`;
+    const room = container.clientHeight > before ? this.askedHeight : height;
+    style.height = '';
+    const size = Math.round(Math.min(width, room));
     this.resize(size, size);
   }
 

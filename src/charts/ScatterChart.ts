@@ -6,7 +6,7 @@
 import { counted, MAX_TABLE_ROWS } from '../utils/a11y';
 import { fitLabel, formatNumber, textWidth } from '../utils/format';
 import { clamp, createInvertedScale, createLinearScale, extent, round } from '../utils/math';
-import { createGroup, createLine, createPath, createText } from '../utils/svg';
+import { createGroup, createOverlay, createLine, createPath, createText } from '../utils/svg';
 import { safeColor, uiColors } from '../utils/theme';
 import { dataPointContent } from '../utils/Tooltip';
 
@@ -22,11 +22,18 @@ import {
   seriesMarker,
 } from './markers';
 import { hasValue, normalizeSeries, seriesPaint } from './series';
-import { leftPadding, NAME_GAP, TICK_FONT_SIZE, tickLabels, ticksWithin, timeTicks } from './ticks';
+import {
+  leftLabels,
+  leftPadding,
+  NAME_GAP,
+  TICK_FONT_SIZE,
+  tickLabels,
+  ticksWithin,
+  timeTicks,
+} from './ticks';
 
 import type {
   AxisConfig,
-  ChartPadding,
   MarkerShape,
   Point,
   ScaleFunction,
@@ -77,7 +84,7 @@ interface Trend {
 const DEFAULT_OPTIONS: ScatterDefaults = {
   width: 400,
   height: 300,
-  padding: { top: 20, right: 20, bottom: 40, left: 50 },
+  padding: { top: 20, right: 20, bottom: 40 },
   theme: 'accent',
   animate: true,
   animation: {
@@ -333,9 +340,9 @@ export class ScatterChart extends BaseChart<
         const labels = tickLabels(values, width / Math.max(1, values.length) - 10, locale);
         ticks = values.map((value, i) => ({ value, text: labels[i] }));
       }
-      const { formatLabel } = xAxis;
-      if (formatLabel) {
-        ticks = ticks.map(({ value }) => ({ value, text: formatLabel(value) }));
+      for (const tick of ticks) {
+        const value = this.timeFormat ? new Date(tick.value) : tick.value;
+        tick.text = xAxis.formatLabel?.(value) ?? tick.text;
       }
       const clear = ticks.every((tick, i) => {
         const next = ticks[i + 1];
@@ -353,7 +360,7 @@ export class ScatterChart extends BaseChart<
   }
 
   private createYAxis(height: number, margin: number): Axis {
-    const { yAxis, locale } = this.options;
+    const { yAxis } = this.options;
     const [min, max] = this.domain(
       this.points.map((point) => point.datum.y),
       yAxis,
@@ -361,8 +368,7 @@ export class ScatterChart extends BaseChart<
       margin
     );
     const values = ticksWithin(min, max, Math.max(1, yAxis.ticks ?? 5));
-    const room = (this.options.padding.left ?? 0) - NAME_GAP;
-    const labels = tickLabels(values, room, locale, (tick) => yAxis.formatLabel?.(tick));
+    const labels = leftLabels(values, this.options, (tick) => yAxis.formatLabel?.(tick));
     this.nameRoom = leftPadding(yAxis, labels, this.options);
     return {
       min,
@@ -401,7 +407,7 @@ export class ScatterChart extends BaseChart<
       this.options,
       prefix
     );
-    const padding = this.options.padding as ChartPadding;
+    const padding = this.getPadding();
     const top = padding.top + legend.inset.top;
     const height = Math.max(0, this.options.height - top - padding.bottom - legend.inset.bottom);
     const right = padding.right + legend.inset.right;
@@ -677,9 +683,7 @@ export class ScatterChart extends BaseChart<
   /** Trend per series, over the span of its own points and cut at the plot edges */
   private createTrendLines(xAxis: Axis, yAxis: Axis): SVGGElement {
     const { classPrefix: prefix } = this.options;
-    const group = createGroup(`${prefix}__trends`);
-    group.setAttribute('aria-hidden', 'true');
-    group.setAttribute('pointer-events', 'none');
+    const group = createOverlay(`${prefix}__trends`);
     this.trends.forEach((trend, index) => {
       if (!trend) {
         return;
@@ -726,9 +730,7 @@ export class ScatterChart extends BaseChart<
     const { element: plot, left, height } = this.plot;
     const { classPrefix: prefix, crosshair, xAxis, yAxis, locale } = this.options;
     const { x, y, radius } = point;
-    const cursor = createGroup(`${prefix}__cursor`);
-    cursor.setAttribute('aria-hidden', 'true');
-    cursor.setAttribute('pointer-events', 'none');
+    const cursor = createOverlay(`${prefix}__cursor`);
     if (crosshair) {
       const reach = radius + 6;
       cursor.appendChild(
@@ -895,9 +897,9 @@ export class ScatterChart extends BaseChart<
     }
     this.applyDimensions();
     if (options.data) {
-      this.setData(options.data);
       this.requestEntryAnimation();
     }
+    this.setData(this.options.data);
     this.refresh();
   }
 

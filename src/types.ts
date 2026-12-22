@@ -86,8 +86,12 @@ export interface AxisConfig {
   max?: number;
   /** Number of ticks, or of category names. A heatmap writes every name that fits */
   ticks?: number;
-  /** Custom tick formatter */
-  formatLabel?: (value: number | string) => string;
+  /**
+   * Text of a tick. It gets the number or the name on the axis, and the `Date` on an axis of
+   * dates. A bar chart names its categories first: there it gets the text of a date or a number
+   */
+  // A method, not a function type: a formatter that takes fewer types of value stays valid
+  formatLabel?(value: number | string | Date): string;
   /** Name of the axis, drawn at its end */
   label?: string;
 }
@@ -266,7 +270,7 @@ export interface AppendOptions {
 }
 
 /**
- * Options of `toPNG()` and `downloadChart()`
+ * Options of `toPNG()`
  */
 export interface ExportOptions {
   /** Pixels per chart pixel, PNG only (default: 2) */
@@ -282,6 +286,14 @@ export interface ExportOptions {
  * File formats of `downloadChart()`
  */
 export type ExportFormat = 'png' | 'svg';
+
+/**
+ * Options of `downloadChart()`
+ */
+export interface DownloadOptions extends ExportOptions {
+  /** File format (default: by the extension of the file name, else 'png') */
+  format?: ExportFormat;
+}
 
 // ============================================================================
 // Line Chart Types
@@ -605,7 +617,7 @@ export interface RadarChartOptions extends BaseChartOptions {
  * Marker shapes. Every shape covers the same area at the same radius.
  */
 export type MarkerShape =
-  'circle' | 'diamond' | 'triangle' | 'square' | 'cross' | 'triangle-down' | 'star';
+  'circle' | 'diamond' | 'triangle' | 'square' | 'cross' | 'triangleDown' | 'star';
 
 /**
  * Scatter point: both coordinates are quantities, `x` may be a date
@@ -646,7 +658,7 @@ export interface ScatterChartOptions extends BaseChartOptions {
   showTrendLine?: boolean;
   /** Project the active point onto both axes (default: true) */
   crosshair?: boolean;
-  /** X-axis configuration. `min`, `max` and `formatLabel` use epoch milliseconds for dates */
+  /** X-axis configuration. With dates, `min` and `max` are epoch milliseconds */
   xAxis?: AxisConfig;
   /** Y-axis configuration */
   yAxis?: AxisConfig;

@@ -67,10 +67,29 @@ Names that were cut are written in full now, so some charts look different:
 
 - The default left padding of line and bar charts grows to fit the names on the
   y axis, up to a third of the chart. To line up the plots of several charts,
-  give them the same `padding.left`, other than the default 50.
+  give them the same `padding.left`.
 - Large numbers are shortened: "2.5M" instead of "2,50…".
 - A line chart shows fewer dates, each in full. A bar chart with many categories
   names every nth one.
+
+## `formatLabel` may get a `Date`
+
+Line charts already passed one in 0.3, but the type did not say so. An inline
+formatter without a parameter type may need a case for it:
+
+```ts
+import { LineChart } from 'cybercore-charts';
+
+new LineChart('#chart', {
+  data: [{ x: new Date(2026, 0, 1), y: 4 }],
+  xAxis: {
+    formatLabel: (value) =>
+      value instanceof Date ? value.toLocaleDateString() : String(value),
+  },
+});
+```
+
+A formatter typed `(value: number | string) => string` still compiles.
 
 ## Values on horizontal bars
 
@@ -88,6 +107,12 @@ keep your own colours, set the tokens on `.cyber-chart` in a later
 
 `.cyber-chart-tooltip` is inside the chart's container. It was at the end of
 `<body>`, so a selector such as `body > .cyber-chart-tooltip` no longer matches.
+
+## Small donuts
+
+A donut with a legend leaves out the labels around the ring when they would
+shrink it: the legend names the segments. In 0.3 both were drawn, so the ring in
+a small box is much larger now.
 
 ## Hidden series
 
@@ -123,7 +148,7 @@ are public API, and are removed, renamed or narrowed only in a major release:
 
 - the exports of every entry point, and the entry points themselves;
 - options, events and instance methods, and the public and protected members of
-  `BaseChart`;
+  `BaseChart` that its types declare;
 - the `CyberCharts` global;
 - `cyber-chart*` class names and the custom properties the charts read;
 - defaults: a minor release does not redraw a chart you did not change.

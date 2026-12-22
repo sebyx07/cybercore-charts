@@ -8,6 +8,7 @@ import { clamp, degToRad, pointOnCircle, round } from '../utils/math';
 import {
   createCircle,
   createGroup,
+  createOverlay,
   createPath,
   createRadialGradient,
   createText,
@@ -27,6 +28,7 @@ import {
   seriesMarker,
 } from './markers';
 import {
+  clockOf,
   formatX,
   hasPlace,
   hasValue,
@@ -34,6 +36,7 @@ import {
   normalizeSeries,
   seriesPaint,
   seriesSummary,
+  xKey,
 } from './series';
 import { ticksWithin } from './ticks';
 
@@ -206,6 +209,7 @@ export class RadarChart extends BaseChart<ResolvedRadarOptions, DataPoint[] | Da
   /** All axes share one scale, so ring values are the same on every axis */
   private sameScale = true;
   private marks: RadarMark[] = [];
+  private plot: SVGGElement | null = null;
   private cursor: SVGGElement | null = null;
 
   constructor(container: HTMLElement | string, options: RadarChartOptions) {
@@ -250,6 +254,9 @@ export class RadarChart extends BaseChart<ResolvedRadarOptions, DataPoint[] | Da
       axes.set(resolved.name, resolved);
     }
     const unknown = new Set<string>();
+    // Dates of one day are told apart by the time. Given axes are named by the page
+    const points = given.length > 0 ? [] : this.series.flatMap((s) => s.data.filter(isPresent));
+    const { clock } = clockOf([...new Map(points.map(({ x }) => [xKey(x), x])).values()]);
 
     this.values = this.series.map((series) => {
       const row = new Map<string, DataPoint>();
@@ -260,7 +267,7 @@ export class RadarChart extends BaseChart<ResolvedRadarOptions, DataPoint[] | Da
         if (!isPresent(point) || !hasPlace(point.x)) {
           continue;
         }
-        const name = formatX(point.x, this.options.locale);
+        const name = formatX(point.x, this.options.locale, clock);
         if (!axes.has(name)) {
           if (given.length > 0) {
             unknown.add(name);
@@ -542,11 +549,9 @@ export class RadarChart extends BaseChart<ResolvedRadarOptions, DataPoint[] | Da
       .forEach((gradient) => gradient.setAttribute('r', String(round(radius, 2))));
 
     const center = `translate(${round(centerX, 2)}, ${round(centerY, 2)})`;
-    const plot = createGroup(`${prefix}__plot`, center);
+    const plot = (this.plot = createGroup(`${prefix}__plot`, center));
     plot.appendChild(this.createGrid(radius));
-    const outlines = createGroup(`${prefix}__outlines`);
-    outlines.setAttribute('aria-hidden', 'true');
-    outlines.setAttribute('pointer-events', 'none');
+    const outlines = createOverlay(`${prefix}__outlines`);
     const markers = createGroup(`${prefix}__markers`);
     const shown = this.series.map((_, i) => i).filter((i) => (this.values[i]?.size ?? 0) > 0);
     shown.forEach((index, order) => {
@@ -658,9 +663,7 @@ export class RadarChart extends BaseChart<ResolvedRadarOptions, DataPoint[] | Da
   /** Ring values beside the first axis; per-axis scales are written under the axis names instead */
   private createLevelLabels(radius: number): SVGGElement {
     const prefix = this.options.classPrefix;
-    const group = createGroup(`${prefix}__levels`);
-    group.setAttribute('aria-hidden', 'true');
-    group.setAttribute('pointer-events', 'none');
+    const group = createOverlay(`${prefix}__levels`);
     if (!this.options.showLevelLabels || this.spokes.length === 0 || !this.sameScale) {
       return group;
     }
@@ -844,9 +847,7 @@ export class RadarChart extends BaseChart<ResolvedRadarOptions, DataPoint[] | Da
   private moveCursor(vertex: Vertex, color: string, radius: number): void {
     this.clearCursor();
     const { classPrefix, pointRadius } = this.options;
-    const cursor = createGroup(`${classPrefix}__cursor`);
-    cursor.setAttribute('aria-hidden', 'true');
-    cursor.setAttribute('pointer-events', 'none');
+    const cursor = createOverlay(`${classPrefix}__cursor`);
     const end = this.spokePoint(this.spokes[vertex.spoke], radius + 5);
     cursor.append(
       createPath(`M0 0L${end.x} ${end.y}`, {
@@ -858,7 +859,7 @@ export class RadarChart extends BaseChart<ResolvedRadarOptions, DataPoint[] | Da
       }),
       createReticle(vertex.x, vertex.y, pointRadius, classPrefix)
     );
-    this.chartArea?.querySelector(`.${classPrefix}__plot`)?.appendChild(cursor);
+    this.plot?.appendChild(cursor);
     this.cursor = cursor;
   }
 
@@ -964,7 +965,7 @@ export class RadarChart extends BaseChart<ResolvedRadarOptions, DataPoint[] | Da
     this.spokes = [];
     this.values = [];
     this.marks = [];
-    this.cursor = null;
+    this.plot = this.cursor = null;
     super.destroy();
   }
 }

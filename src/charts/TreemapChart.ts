@@ -6,7 +6,7 @@
 import { counted } from '../utils/a11y';
 import { formatNumber, textWidth } from '../utils/format';
 import { round, sum } from '../utils/math';
-import { createGroup, createPath, createText } from '../utils/svg';
+import { createGroup, createOverlay, createPath, createText } from '../utils/svg';
 import { prefersHighContrast, safeColor, seriesColor, themeColor, uiColors } from '../utils/theme';
 import { segmentContent } from '../utils/Tooltip';
 
@@ -280,13 +280,8 @@ export class TreemapChart extends BaseChart<
     this.chartArea = createGroup(`${this.options.classPrefix}__area`);
     this.svg.appendChild(this.chartArea);
 
-    const { width, height, padding, classPrefix: prefix } = this.options;
-    const [top, right, bottom, left] = [
-      padding.top ?? 0,
-      padding.right ?? 0,
-      padding.bottom ?? 0,
-      padding.left ?? 0,
-    ];
+    const { width, height, classPrefix: prefix } = this.options;
+    const { top, right, bottom, left } = this.getPadding();
     const plot: BoundingBox = {
       x: left,
       y: top,
@@ -295,10 +290,8 @@ export class TreemapChart extends BaseChart<
     };
     const groups = createGroup(`${prefix}__groups`);
     const tiles = createGroup(`${prefix}__tiles`);
-    const labels = createGroup(`${prefix}__labels`);
+    const labels = createOverlay(`${prefix}__labels`);
     groups.setAttribute('aria-hidden', 'true');
-    labels.setAttribute('aria-hidden', 'true');
-    labels.setAttribute('pointer-events', 'none');
     this.chartArea.append(groups, tiles, labels);
 
     const largest = this.tiles().reduce((max, tile) => Math.max(max, tile.item.value), 0);

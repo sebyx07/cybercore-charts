@@ -212,13 +212,15 @@ describe('toPNG and downloadChart', () => {
     const chart = new LineChart(mount(), { ...quiet, data });
     await downloadChart(chart);
     await downloadChart(chart, 'revenue.svg');
-    await downloadChart(chart, 'revenue', 'svg');
-    await downloadChart(chart, 'v1.2', 'png');
+    await downloadChart(chart, 'revenue', { format: 'svg', background: 'transparent' });
+    await downloadChart(chart, 'v1.2', { format: 'png', scale: 1 });
+    await downloadChart(chart, undefined, { format: 'svg' });
     expect(files).toEqual([
       { name: 'chart.png', type: 'image/png' },
       { name: 'revenue.svg', type: 'image/svg+xml' },
       { name: 'revenue.svg', type: 'image/svg+xml' },
       { name: 'v1.2.png', type: 'image/png' },
+      { name: 'chart.svg', type: 'image/svg+xml' },
     ]);
   });
 });

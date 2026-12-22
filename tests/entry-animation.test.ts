@@ -4,6 +4,9 @@
  * state is set, and a responsive chart keeps them when it learns its size.
  */
 
+import { resolve } from 'node:path';
+
+import { compile } from 'sass';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { BarChart } from '../src/charts/BarChart';
@@ -96,6 +99,32 @@ describe('entry animation', () => {
     new ScatterChart(mount(), { data: [{ x: 1, y: 2 }] });
     new BarChart(mount(), { data });
     expect(seen).toEqual([]);
+  });
+});
+
+describe('the origin of a mark that grows', () => {
+  const css = compile(resolve(import.meta.dirname, '../src/styles/cyber-charts.scss')).css;
+  const styled = (selector: string) =>
+    [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)]
+      .filter(([, selectors]) => selectors.includes(selector))
+      .map(([, , declarations]) => declarations)
+      .join();
+
+  it('is the centre of a point, also with the box the stylesheet sets', () => {
+    const el = mount();
+    new LineChart(el, { data });
+    for (const { style } of circles(el)) {
+      expect([style.transformBox, style.transformOrigin]).toEqual(['fill-box', 'center']);
+    }
+  });
+
+  it('is the centre of the ring for a donut segment: the stylesheet sets no other box', () => {
+    const el = mount();
+    new DonutChart(el, { data: [{ label: 'a', value: 1 }], legend: { show: false } });
+    const { style } = el.querySelector<SVGElement>('.cyber-chart__segment')!;
+    expect(style.transformOrigin).toBe('150px 150px');
+    expect(styled('.cyber-chart__segment')).toContain('cursor');
+    expect(styled('.cyber-chart__segment')).not.toContain('transform-box');
   });
 });
 

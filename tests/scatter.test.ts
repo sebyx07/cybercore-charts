@@ -82,7 +82,7 @@ describe('markers', () => {
       'triangle',
       'square',
       'cross',
-      'triangle-down',
+      'triangleDown',
       'star',
     ];
     for (const shape of shapes) {
@@ -177,6 +177,14 @@ describe('axes', () => {
   it('tells apart points of the same day by their time', () => {
     const { el } = draw({ data: [9, 14].map((h) => ({ x: new Date(2026, 0, 5, h, 30), y: h })) });
     expect(markers(el)[0].getAttribute('aria-label')).toMatch(/Jan 5, 2026, 9:30\sAM/);
+  });
+
+  it('writes its dates in a language that is set later', () => {
+    const data = [5, 25].map((day) => ({ x: new Date(2026, 2, day), y: 1 }));
+    const { el, chart } = draw({ locale: 'en-US', data });
+    chart.setOptions({ locale: 'de-DE' });
+    expect(markers(el)[0].getAttribute('aria-label')).toBe('x 05.03.2026, y 1');
+    expect(el.querySelector('desc')!.textContent).toContain('05.03.2026');
   });
 
   it('has no tick labels that touch', () => {

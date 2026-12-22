@@ -3,7 +3,7 @@
  * Tests type definitions and interfaces
  */
 
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, expectTypeOf } from 'vitest';
 
 import { ChartEventEmitter } from '../src/utils/EventEmitter';
 
@@ -219,9 +219,20 @@ describe('Configuration Types', () => {
 
     it('should accept custom tick formatter', () => {
       const axis: AxisConfig = {
-        formatLabel: (value) => `${value}%`,
+        formatLabel: (value) => `${String(value)}%`,
       };
       expect(axis.formatLabel?.(50)).toBe('50%');
+    });
+
+    it('takes a tick formatter written for 0.3, whose values had no Date', () => {
+      const old: (value: number | string) => string = (value) => `${value}%`;
+      const narrow = (value: number) => value.toFixed(1);
+      const axis: AxisConfig = { formatLabel: old };
+      const options: LineChartOptions = { data: [], xAxis: axis, yAxis: { formatLabel: narrow } };
+      expect(options.yAxis?.formatLabel?.(1)).toBe('1.0');
+      expectTypeOf<Parameters<NonNullable<AxisConfig['formatLabel']>>[0]>().toEqualTypeOf<
+        number | string | Date
+      >();
     });
   });
 

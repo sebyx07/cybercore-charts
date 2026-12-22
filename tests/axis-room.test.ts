@@ -103,6 +103,38 @@ describe('room of an axis', () => {
     expect(namesStart(el)).toBeGreaterThanOrEqual(0);
   });
 
+  it('writes large numbers the way each language shortens them, never as 5E4', () => {
+    const largest = (locale: string, y: number, options: object = {}) => {
+      const el = mount();
+      createChart('line', el, { ...quiet, locale, data: [{ x: 'Jan', y }], ...options });
+      return [...el.querySelectorAll(NAME)].map(drawn).at(-1);
+    };
+    expect(largest('de-DE', 45_000)).toBe('50.000');
+    expect(largest('de-DE', 2_500_000)).toMatch(/^2,5\sMio\.$/);
+    expect(largest('de-DE', -1_250_000)).toBe('0');
+    expect(largest('en-US', 2_500_000)).toBe('2.5M');
+    for (const locale of ['de', 'es', 'pt-BR', 'it', 'ro', 'pl', 'ru', 'nl', 'tr', 'cs', 'hi-IN']) {
+      for (const y of [45_000, 450_000, 2_500_000, 1_250_000_000]) {
+        expect(largest(locale, y)).not.toMatch(/[EЕ]\d|…/);
+      }
+    }
+    // Room that the page has set does not grow: there the shortest form that fits
+    expect(largest('de-DE', 2_500_000, { padding: { left: 45 } })).toBe('2,5E6');
+  });
+
+  it.each([
+    ['bar', 50],
+    ['candlestick', 60],
+  ] as const)('is the padding the page has set, the default of a %s chart too', (type, left) => {
+    const el = mount();
+    const data = type === 'bar' ? [{ x: LONG, y: 4 }] : sessions;
+    const wide = { orientation: 'horizontal', yAxis: { formatLabel: () => LONG } };
+    const chart = createChart(type, el, { ...quiet, ...wide, data, padding: { left } } as never);
+    expect(plotLeft(el)).toBe(left);
+    chart.setOptions({ padding: { right: 5 } });
+    expect(plotLeft(el)).toBeGreaterThan(left);
+  });
+
   it('is the padding while the names fit, or are not drawn', () => {
     expect(plotLeft(bars('db').el)).toBe(50);
     expect(plotLeft(bars(LONG, { yAxis: { showLabels: false } }).el)).toBe(50);
@@ -166,6 +198,21 @@ describe('names under a line chart', () => {
     expect(names.length).toBeGreaterThan(1);
     expect(names.join()).not.toContain('…');
     spans.slice(1).forEach(([start], i) => expect(start).toBeGreaterThan(spans[i][1]));
+  });
+
+  it.each([
+    ['dates', (hour: number) => new Date(2026, 0, 1, hour)],
+    ['numbers', (hour: number) => hour],
+  ])('are spread over the axis when each series has its own x values (%s)', (_, at) => {
+    const data = [0, 1, 2, 3, 4].map((sensor) => ({
+      id: `s${sensor}`,
+      name: `Sensor ${sensor}`,
+      data: Array.from({ length: 100 }, (__, day) => ({ x: at(day * 24 + sensor), y: day })),
+    }));
+    const { spans } = draw({ data });
+    expect(spans.length).toBeGreaterThan(2);
+    spans.slice(1).forEach(([start], i) => expect(start).toBeGreaterThan(spans[i][1]));
+    expect(spans.at(-1)![1]).toBeGreaterThan(250);
   });
 
   it('are as many as before where every date fits', () => {

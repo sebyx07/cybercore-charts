@@ -365,6 +365,12 @@ describe('keyboard and pointer', () => {
     }
   });
 
+  it('marks the active value under any classPrefix', () => {
+    const { el } = draw({ data: points([1, 2, 3]), classPrefix: 'my:chart' });
+    el.querySelector<SVGElement>('[data-item]')!.focus();
+    expect(el.querySelectorAll('[class="my:chart__cursor"]')).toHaveLength(1);
+  });
+
   it('marks the active value, shows its tooltip and emits its events', () => {
     const { el, chart } = draw({ data: two });
     const seen: unknown[] = [];

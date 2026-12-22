@@ -225,7 +225,6 @@ $animation-easing: cubic-bezier(0.4, 0, 0.2, 1);
     transition:
       transform $animation-duration $animation-easing,
       filter $animation-duration $animation-easing;
-    transform-box: fill-box;
 
     &:hover {
       filter: brightness(1.15);

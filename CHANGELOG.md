@@ -39,8 +39,8 @@ Upgrading from 0.3: see [docs/MIGRATION.md](docs/MIGRATION.md).
   markers.
 - `append()` on line charts and sparklines adds points without replaying the
   entry animation, with an optional `window` of the latest points.
-- `toPNG(chart, options)` returns a PNG `Blob`; `downloadChart(chart, filename)`
-  saves a PNG or SVG file.
+- `toPNG(chart, options)` returns a PNG `Blob`;
+  `downloadChart(chart, filename, options)` saves a PNG or SVG file.
 - `syncGroup` links line and bar charts: hovering or focusing one shows the same
   `x` on all of them.
 
@@ -58,10 +58,11 @@ Upgrading from 0.3: see [docs/MIGRATION.md](docs/MIGRATION.md).
   It was in the hidden data table only.
 - A donut with a legend leaves out the labels around the ring when they would
   make the ring very small.
-- Long line charts draw faster: 100,000 points in about a fifth of the time.
+- Long line charts draw faster: 100,000 points in a quarter of the time or less.
 - Line, bar, scatter and candlestick charts widen their default left padding to
-  fit the names on the y axis, up to a third of the chart. Any other
-  `padding.left` is kept.
+  fit the names on the y axis, up to a third of the chart. A `padding.left` you
+  set is kept.
+- `AxisConfig.formatLabel` is typed for the `Date` it gets on an axis of dates.
 - Large numbers on the y axis of line and bar charts are shortened ("2.5M")
   where they were cut ("2,50…").
 - A bar chart with many categories names every nth one. It drew "…" under each
@@ -112,6 +113,15 @@ Upgrading from 0.3: see [docs/MIGRATION.md](docs/MIGRATION.md).
   description.
 - Descriptions said "1 points", "1 segments" and the like.
 - Bars covered the `showValues` numbers of their neighbours.
+- A line chart whose series have their own `x` values wrote its axis labels out
+  of order and over each other.
+- The tooltip jumped to the corner of the page when a hover handler updated or
+  destroyed the chart.
+- A responsive gauge that had shrunk with its container did not grow back.
+- Gauge ticks on a small scale repeated a number: 0, 1, 1 on a scale from 0
+  to 1.
+- With the optional stylesheet, the points of a line chart and the segments of a
+  donut grew from the wrong place.
 - The last tick label of a horizontal bar chart was cut at the right edge.
 - On iOS a tap beside a chart did not hide its tooltip.
 - A chart lost the keyboard focus when an update left it without marks.

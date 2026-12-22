@@ -26,7 +26,7 @@ import { CartesianChart } from './CartesianChart';
 import { timing } from './motion';
 import { mergeOptions } from './options';
 import { clockOf, hasPlace, hasValue, isPresent, normalizeSeries, xKey } from './series';
-import { NAME_GAP, TICK_FONT_SIZE, ticksOn } from './ticks';
+import { leftLabels, leftPadding, NAME_GAP, TICK_FONT_SIZE, tickLabels, ticksOn } from './ticks';
 
 import type { BarChartOptions, DataPoint, DataSeries } from '../types';
 import type { ChartDataTable } from '../utils/a11y';
@@ -62,7 +62,7 @@ interface BarScales {
 const DEFAULT_OPTIONS: BarDefaults = {
   width: 400,
   height: 300,
-  padding: { top: 20, right: 20, bottom: 40, left: 50 },
+  padding: { top: 20, right: 20, bottom: 40 },
   theme: 'accent',
   animate: true,
   animation: {
@@ -113,6 +113,7 @@ const NAME_WIDTH = 60;
 // ============================================================================
 
 export class BarChart extends CartesianChart<ResolvedBarOptions> {
+  /** @internal */
   protected override readonly bars = true;
 
   /** Gradients of points with their own colour, by colour */
@@ -275,8 +276,9 @@ export class BarChart extends CartesianChart<ResolvedBarOptions> {
       const text = this.tickText(x);
       return categoryAxis.formatLabel?.(text) ?? text;
     });
-    let tickNames = vertical ? this.tickTexts(yAxis, ticks) : [];
-    this.fitNames(yAxis, vertical ? tickNames : names);
+    const format = (tick: number) => valueAxis.formatLabel?.(tick);
+    let tickNames = vertical ? leftLabels(ticks, this.options, format) : [];
+    this.nameRoom = leftPadding(yAxis, vertical ? tickNames : names, this.options);
 
     const { left, right, top, bottom } = this.getPadding();
     const width = Math.max(0, this.options.width - left - right);
@@ -304,7 +306,8 @@ export class BarChart extends CartesianChart<ResolvedBarOptions> {
     };
 
     if (!vertical) {
-      tickNames = this.tickTexts(xAxis, ticks, width / ticks.length - 4);
+      const room = width / ticks.length - 4;
+      tickNames = tickLabels(ticks, room, this.options.locale, format);
     }
     return {
       width,
@@ -479,10 +482,8 @@ export class BarChart extends CartesianChart<ResolvedBarOptions> {
     height: number,
     vertical: boolean
   ): SVGTextElement {
-    const format =
-      (this.isVertical() ? this.options.yAxis : this.options.xAxis).formatLabel ??
-      ((v: number | string) => formatNumber(Number(v), this.options.locale));
-    const text = format(point.y);
+    const { xAxis, yAxis, locale } = this.options;
+    const text = (vertical ? yAxis : xAxis).formatLabel?.(point.y) ?? formatNumber(point.y, locale);
     const below = point.y < 0;
     const size = 10;
     const { valuePosition } = this.options;

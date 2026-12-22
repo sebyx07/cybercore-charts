@@ -162,7 +162,7 @@ export abstract class BaseChart<
   /** Interactive marks of the current render */
   protected items: ChartItem[] = [];
 
-  /** Mark under the pointer or keyboard focus */
+  /** @internal Mark under the pointer or keyboard focus */
   protected activeItem: ChartItem | null = null;
 
   /** Tooltip, created on first use */
@@ -197,7 +197,8 @@ export abstract class BaseChart<
   private resume: { focused: number; active: number } | null = null;
   /** Marks are entered again after a render: the page heard about them before */
   private resuming = false;
-  private savedFocusStroke = new WeakMap<SVGElement, [string, string]>();
+  /** Stroke that the focus ring replaces on the focused mark */
+  private strokeBefore = ['', ''];
 
   // ==========================================================================
   // Constructor
@@ -400,11 +401,8 @@ export abstract class BaseChart<
    * `[data-motion="reduce"]` on any ancestor.
    */
   protected shouldAnimate(): boolean {
-    const opts = this.options as BaseChartOptions;
-    if (!opts.animate || opts.animation?.enabled === false) {
-      return false;
-    }
-    return !prefersReducedMotion(this.container);
+    const { animate, animation }: BaseChartOptions = this.options;
+    return !!animate && animation?.enabled !== false && !prefersReducedMotion(this.container);
   }
 
   /** Asks the next render to play entry animations (first render, data updates) */
@@ -462,7 +460,7 @@ export abstract class BaseChart<
     queue.forEach((run) => run());
   }
 
-  /** Runs `draw` on the next frame, once however often it is asked before that */
+  /** @internal Runs `draw` on the next frame, once however often it is asked before that */
   protected queueRedraw(draw: () => void): void {
     if (!this.frameQueue.includes(draw)) {
       this.nextFrame(draw, false);
@@ -472,6 +470,7 @@ export abstract class BaseChart<
   /**
    * Brings the drawing to its final state before an export. A chart that runs
    * its own `animationFrame` loop overrides this to jump to the loop's end.
+   * @internal
    */
   protected settle(): void {
     this.runFrameQueue();
@@ -521,12 +520,11 @@ export abstract class BaseChart<
   /** Forgets the marks of the previous render; call at the start of render() */
   protected resetItems(): void {
     const focused = this.itemFor(this.svg?.querySelector(':focus') ?? null);
+    // Null is no mark, so it is at -1
+    const indexOf = (item: ChartItem | null) => this.items.indexOf(item as ChartItem);
     this.resume =
       focused || this.activeItem
-        ? {
-            focused: focused ? this.items.indexOf(focused) : -1,
-            active: this.activeItem ? this.items.indexOf(this.activeItem) : -1,
-          }
+        ? { focused: indexOf(focused), active: indexOf(this.activeItem) }
         : null;
     this.items = [];
     this.activeItem = null;
@@ -559,6 +557,7 @@ export abstract class BaseChart<
   /**
    * Called when the pointer or focus reaches a mark (`null` when it leaves or
    * Escape dismisses it). Does nothing here.
+   * @internal
    */
   protected activeItemChanged(_item: ChartItem | null): void {}
 
@@ -602,9 +601,9 @@ export abstract class BaseChart<
     this.activeItemChanged(item);
   }
 
-  /** The pointer is on no mark, wherever on the page */
+  /** The pointer is on no mark, wherever on the page; `target` would be the host of a shadow tree */
   private readonly leaveMark = (event: Event): void => {
-    if (this.activeEvent && !this.itemFor(event.target)) {
+    if (this.activeEvent && !this.itemFor(event.composedPath()[0])) {
       this.leaveActiveItem();
     }
   };
@@ -626,15 +625,12 @@ export abstract class BaseChart<
     (target?.element ?? this.svg)?.focus(options);
   }
 
-  private setFocusRing(element: SVGElement, on: boolean): void {
-    const { style } = element;
-    let ring = [uiColors.focus, '2'];
+  /** One mark has the focus at a time, and it loses it before the next one gets it */
+  private setFocusRing({ style }: SVGElement, on: boolean): void {
     if (on) {
-      this.savedFocusStroke.set(element, [style.stroke, style.strokeWidth]);
-    } else {
-      ring = this.savedFocusStroke.get(element) ?? ['', ''];
+      this.strokeBefore = [style.stroke, style.strokeWidth];
     }
-    [style.stroke, style.strokeWidth] = ring;
+    [style.stroke, style.strokeWidth] = on ? [uiColors.focus, '2'] : this.strokeBefore;
   }
 
   private handleKey(event: KeyboardEvent): void {
@@ -740,6 +736,7 @@ export abstract class BaseChart<
   /**
    * Runs `describe` once in a while during streaming: rewriting the labels and
    * the data table on every frame would flood a screen reader.
+   * @internal
    */
   protected describeLive(describe: () => void): void {
     this.writeLiveText = () => {
@@ -780,11 +777,12 @@ export abstract class BaseChart<
    * @param content - Element or plain text (strings are never parsed as HTML)
    */
   protected showTooltip(content: string | HTMLElement, anchor: Element, event?: MouseEvent): void {
-    if (!this.tooltipEnabled()) {
+    // An event handler may have drawn again, or destroyed the chart, before the mark gets here
+    if (!this.tooltipEnabled() || !anchor.isConnected) {
       return;
     }
     if (!this.tooltipManager) {
-      this.tooltipManager = new Tooltip(this.container, { enabled: true });
+      this.tooltipManager = new Tooltip(this.container);
     }
     this.shownContent = content;
     const pointer = event ?? (this.options.tooltip?.followCursor ? this.activeEvent : undefined);

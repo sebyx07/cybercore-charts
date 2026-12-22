@@ -49,7 +49,14 @@ for (const { input, tsconfig, extension } of targets) {
       Object.entries(input).map(([name, file]) => [name, resolve(ROOT, file)])
     ),
     external: [/^react(\/|$)/, /^react-dom(\/|$)/, /^@ember\//, /^ember-modifier(\/|$)/],
-    plugins: [dts({ dtsOnly: true, tsconfig: resolve(ROOT, tsconfig) })],
+    plugins: [
+      dts({
+        dtsOnly: true,
+        tsconfig: resolve(ROOT, tsconfig),
+        // Members marked @internal are shared between the charts, not offered to users
+        compilerOptions: { stripInternal: true },
+      }),
+    ],
     output: {
       dir: DIST,
       format: 'es',

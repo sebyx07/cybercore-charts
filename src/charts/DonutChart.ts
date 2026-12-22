@@ -8,11 +8,11 @@ import { fitLabel, formatNumber, textWidth } from '../utils/format';
 import { clamp, degToRad, pointOnCircle, sum } from '../utils/math';
 import {
   createGroup,
+  createOverlay,
   createPath,
   createRect,
   createText,
   describeDonutSegment,
-  setAttributes,
 } from '../utils/svg';
 import { safeColor, seriesColor, themeColor, uiColors } from '../utils/theme';
 import { segmentContent } from '../utils/Tooltip';
@@ -202,17 +202,13 @@ export class DonutChart extends BaseChart<ResolvedDonutOptions, DonutSegment[]> 
     this.svg.appendChild(this.chartArea);
 
     const legend = this.layoutSegmentLegend();
-    const { left, right, top, bottom } = legend.inset;
-    const plotWidth = this.options.width - left - right;
-    const plotHeight = Math.max(0, this.options.height - top - bottom);
-    const centerX = left + plotWidth / 2;
-    const centerY = top + plotHeight / 2;
-    const padding = Math.max(
-      this.options.padding.top ?? 0,
-      this.options.padding.right ?? 0,
-      this.options.padding.bottom ?? 0,
-      this.options.padding.left ?? 0
-    );
+    const { inset } = legend;
+    const plotWidth = this.options.width - inset.left - inset.right;
+    const plotHeight = Math.max(0, this.options.height - inset.top - inset.bottom);
+    const centerX = inset.left + plotWidth / 2;
+    const centerY = inset.top + plotHeight / 2;
+    const { top, right, bottom, left } = this.getPadding();
+    const padding = Math.max(top, right, bottom, left);
     const { showLabels, labelPosition } = this.options;
     const freeRadius = Math.max(0, Math.min(plotWidth, plotHeight) / 2 - padding);
     let outerRadius = freeRadius;
@@ -229,7 +225,13 @@ export class DonutChart extends BaseChart<ResolvedDonutOptions, DonutSegment[]> 
 
     this.renderSegments(centerX, centerY, outerRadius, innerRadius, animate);
     if (labelsAround) {
-      this.renderLabels(centerX, centerY, outerRadius, [left, left + plotWidth], animate);
+      this.renderLabels(
+        centerX,
+        centerY,
+        outerRadius,
+        [inset.left, inset.left + plotWidth],
+        animate
+      );
     } else if (showLabels && labelPosition === 'inside') {
       this.renderInnerLabels(centerX, centerY, outerRadius, innerRadius, animate);
     }
@@ -398,9 +400,8 @@ export class DonutChart extends BaseChart<ResolvedDonutOptions, DonutSegment[]> 
     innerRadius: number,
     animate: boolean
   ): void {
-    const group = createGroup(`${this.options.classPrefix}__labels`);
     // Marks stay reachable under their labels
-    setAttributes(group, { 'aria-hidden': 'true', 'pointer-events': 'none' });
+    const group = createOverlay(`${this.options.classPrefix}__labels`);
     const radius = (outerRadius + innerRadius) / 2;
 
     for (const { start, end, segment } of this.segmentAngles) {

@@ -47,8 +47,8 @@ export function ticksOn(min: number, max: number, count?: number): number[] {
 }
 
 /**
- * Padding left of a plot, wide enough for the names drawn there, up to a third of the chart. One
- * that the page has set stays as it is.
+ * Padding left of a plot: what the page has set, else enough for the names drawn there, up to a
+ * third of the chart.
  */
 export function leftPadding(
   { show, showLabels }: AxisConfig,
@@ -56,21 +56,22 @@ export function leftPadding(
   { padding, width = 0 }: BaseChartOptions,
   standard: number = DEFAULT_PADDING.left
 ): number {
-  const left = padding?.left ?? standard;
   const needed = show && showLabels ? widestText(names, TICK_FONT_SIZE) + NAME_GAP : 0;
-  return left === standard ? Math.max(left, Math.min(needed, width / 3)) : left;
+  return padding?.left ?? Math.max(standard, Math.min(needed, width / 3));
 }
 
 /**
  * Tick labels: what `format` returns, else the number with the decimals the step needs. Numbers
  * wider than `room` switch to compact ("1.2M") or scientific ("2E-9") notation, as long as no two
  * ticks then read the same.
+ * @param reach - Room for the short forms where the padding can grow: "1.5M" is "1,5 Mio." in German
  */
 export function tickLabels(
   ticks: number[],
   room: number,
   locale?: string,
-  format?: (tick: number) => string | undefined
+  format?: (tick: number) => string | undefined,
+  reach = room
 ): string[] {
   const step = ticks.length > 1 ? ticks[1] - ticks[0] : Math.abs(ticks[0]) || 1;
   const digits = clamp(Math.ceil(-Math.log10(step) - 1e-9), ticks.length > 1 ? 0 : 2, 20);
@@ -78,16 +79,30 @@ export function tickLabels(
     const number = new Intl.NumberFormat(locale, options);
     return ticks.map((tick) => format?.(tick) ?? number.format(tick));
   };
-  const fits = (labels: string[]) => widestText(labels, TICK_FONT_SIZE) <= room;
+  const fits = (labels: string[], space: number) => widestText(labels, TICK_FONT_SIZE) <= space;
 
   const plain = write({ maximumFractionDigits: digits });
-  if (fits(plain)) {
+  if (fits(plain, room)) {
     return plain;
   }
   const shorter = (['compact', 'scientific'] as const)
     .map((notation) => write({ notation, maximumFractionDigits: 2 }))
-    .find((labels) => fits(labels) && new Set(labels).size === ticks.length);
+    .find((labels) => fits(labels, reach) && new Set(labels).size === ticks.length);
   return shorter ?? plain;
+}
+
+/** Padding that short forms of large numbers may take, with twelve characters: "-12,5 Mio." fits */
+const MAX_LEFT = 92;
+
+/** Labels of the values left of a plot; `padding` makes room for them where the page set none */
+export function leftLabels(
+  ticks: number[],
+  { padding, locale }: BaseChartOptions,
+  format: (tick: number) => string | undefined,
+  standard: number = DEFAULT_PADDING.left
+): string[] {
+  const room = (left: number) => (padding?.left ?? left) - NAME_GAP;
+  return tickLabels(ticks, room(standard), locale, format, room(MAX_LEFT));
 }
 
 // Position of a unit in the arguments of the Date constructor

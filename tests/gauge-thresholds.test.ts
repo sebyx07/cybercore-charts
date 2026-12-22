@@ -1,13 +1,13 @@
 // @vitest-environment happy-dom
 /**
- * Gauge thresholds: the value arc has the colour of the zone it ends in.
+ * The scale of a gauge. Thresholds: the value arc has the colour of the zone it ends in.
  */
 
 import { afterEach, describe, expect, it } from 'vitest';
 
 import { GaugeChart } from '../src/charts/GaugeChart';
 
-import { mount, resetDocument } from './helpers/dom';
+import { mount, resetDocument, texts } from './helpers/dom';
 
 import type { GaugeThreshold } from '../src/types';
 
@@ -52,5 +52,22 @@ describe('gauge thresholds', () => {
     expect(arcColor(10, [{ value: 50, theme: 'magenta' }])).toContain('--cyber-magenta-500');
     expect(arcColor(10, [{ value: 50 }])).toContain('--color-accent');
     expect(arcColor(10, [])).toContain('--color-accent');
+  });
+});
+
+describe('tick labels of a gauge', () => {
+  it.each<[number, number, string[]]>([
+    // A step below 1 needs its decimals
+    [0, 1, ['0', '0.5', '1']],
+    [-0.5, 0.5, ['-0.5', '0', '0.5']],
+    [0, 5, ['0', '2.5', '5']],
+    // Above it they are whole
+    [0, 255, ['0', '128', '255']],
+    [0, 15, ['0', '8', '15']],
+    [0, 100, ['0', '50', '100']],
+  ])('from %d to %d', (min, max, expected) => {
+    const el = mount();
+    new GaugeChart(el, { value: min, min, max, animate: false, locale: 'en-US' });
+    expect(texts(el, '.cyber-chart__tick-label')).toEqual(expected);
   });
 });

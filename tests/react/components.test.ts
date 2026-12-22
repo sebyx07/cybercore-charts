@@ -108,7 +108,7 @@ describe('React components', () => {
         data: POINTS,
         animate: false,
         // A new function on every render: the chart is drawn again every time
-        yAxis: { formatLabel: (value) => `${value} (${hovers})` },
+        yAxis: { formatLabel: (value) => `${String(value)} (${hovers})` },
         onPointHover: () => setHovers((count) => count + 1),
       });
     }

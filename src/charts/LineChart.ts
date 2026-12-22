@@ -34,7 +34,7 @@ import { CartesianChart } from './CartesianChart';
 import { GROWN, playEntry, SHRUNK } from './motion';
 import { mergeOptions } from './options';
 import { clockOf, hasPlace, hasValue, isPresent, normalizeSeries, xKey } from './series';
-import { NAME_GAP, TICK_FONT_SIZE, ticksOn } from './ticks';
+import { leftLabels, leftPadding, NAME_GAP, TICK_FONT_SIZE, ticksOn } from './ticks';
 
 import type { ChartItem } from './BaseChart';
 import type { UndefaultedOptionKeys } from './series';
@@ -94,7 +94,7 @@ interface LineScales {
 const DEFAULT_OPTIONS: LineDefaults = {
   width: 400,
   height: 300,
-  padding: { top: 20, right: 20, bottom: 40, left: 50 },
+  padding: { top: 20, right: 20, bottom: 40 },
   theme: 'accent',
   animate: true,
   animation: {
@@ -301,8 +301,8 @@ export class LineChart extends CartesianChart<ResolvedLineOptions> {
 
   /** The mark under the pointer or focus shows another point now: so do its tooltip and cursor */
   private refreshActiveMark(): void {
-    const active = this.plots.flatMap((plot) => plot.marks).find((m) => m === this.activeItem);
-    if (active) {
+    const active = this.activeItem as PointMark | null;
+    if (active && this.items.includes(active)) {
       active.showTooltip();
       this.activeItemChanged(active);
     }
@@ -341,14 +341,15 @@ export class LineChart extends CartesianChart<ResolvedLineOptions> {
     const yMin = yAxis.min ?? niceMin;
     const yMax = yAxis.max ?? niceMax;
     const yTicks = ticksOn(yMin, yMax, yAxis.ticks);
-    const yNames = this.fitNames(yAxis, this.tickTexts(yAxis, yTicks));
+    const yNames = leftLabels(yTicks, this.options, (tick) => yAxis.formatLabel?.(tick));
+    this.nameRoom = leftPadding(yAxis, yNames, this.options);
 
     const padding = this.getPadding();
     const width = Math.max(0, this.options.width - padding.left - padding.right);
     const height = Math.max(0, this.options.height - padding.top - padding.bottom);
     const yScale = createLinearScale(yMin, yMax, height, 0);
 
-    const xValues = [...xs.values()];
+    let xValues = [...xs.values()];
     const first = xValues[0];
     const isNumeric = typeof first === 'number' || first instanceof Date;
     let xPos: (x: DataPoint['x']) => number | null;
@@ -356,11 +357,13 @@ export class LineChart extends CartesianChart<ResolvedLineOptions> {
     let reach = 0;
 
     if (isNumeric) {
-      const toNumber = (x: DataPoint['x']): number =>
-        x instanceof Date ? x.getTime() : typeof x === 'number' ? x : NaN;
-      const numbers = xValues.map(toNumber).filter(Number.isFinite);
-      let lo = xAxis.min ?? numbers.reduce((low, n) => Math.min(low, n), Infinity);
-      let hi = xAxis.max ?? numbers.reduce((high, n) => Math.max(high, n), -Infinity);
+      const toNumber = (x: DataPoint['x']): number => (typeof x === 'string' ? NaN : Number(x));
+      // In order, whatever series they come from: every n-th one gets a tick
+      xValues = xValues
+        .filter((x) => Number.isFinite(toNumber(x)))
+        .sort((a, b) => toNumber(a) - toNumber(b));
+      let lo = xAxis.min ?? toNumber(xValues[0]);
+      let hi = xAxis.max ?? toNumber(xValues[xValues.length - 1]);
       if (lo === hi) {
         // A single x value sits in the middle of the axis
         lo -= 1;
@@ -400,7 +403,7 @@ export class LineChart extends CartesianChart<ResolvedLineOptions> {
         .filter((_, i) => i % step === 0)
         .map((x) => ({
           x: xPos(x) ?? 0,
-          text: xAxis.formatLabel?.(x as number | string) ?? this.tickText(x),
+          text: xAxis.formatLabel?.(x) ?? this.tickText(x),
         }));
     };
     const count = xAxis.ticks || 5;
@@ -587,7 +590,7 @@ export class LineChart extends CartesianChart<ResolvedLineOptions> {
             marks.push(this.createMark(seriesIndex, point, color, points));
           }
           if (animate) {
-            this.animatePoint(marks[i].element, point, i, plotted.length);
+            this.animatePoint(marks[i].element, i, plotted.length);
           }
         });
         this.dropMarks(marks, plotted.length);
@@ -681,7 +684,10 @@ export class LineChart extends CartesianChart<ResolvedLineOptions> {
       },
       enter: (event) => {
         emit('pointHover', event);
-        mark.showTooltip();
+        // A handler may have taken the series away
+        if (element.isConnected) {
+          mark.showTooltip();
+        }
       },
       leave: () => this.hideTooltip(),
       activate: (event) => emit('pointClick', event),
@@ -701,17 +707,18 @@ export class LineChart extends CartesianChart<ResolvedLineOptions> {
     mark.datum = datum;
   }
 
-  /** Removes the marks past `count`. A tab stop, and focus with it, moves to the last one left. */
+  /** Removes the marks past `count`. A tab stop, and focus with it, moves to one that is left. */
   private dropMarks(marks: PointMark[], count: number): void {
     for (const { element } of marks.splice(count)) {
-      const last = marks[count - 1]?.element;
-      if (last && element.getAttribute('tabindex') === '0') {
-        last.setAttribute('tabindex', '0');
-        if (element.matches(':focus')) {
-          last.focus();
+      const focused = element.matches(':focus');
+      element.remove();
+      if (element.getAttribute('tabindex') === '0') {
+        const next = marks[count - 1] ?? this.items.find((item) => item.element.isConnected);
+        next?.element.setAttribute('tabindex', '0');
+        if (focused) {
+          next?.element.focus();
         }
       }
-      element.remove();
     }
   }
 
@@ -731,9 +738,10 @@ export class LineChart extends CartesianChart<ResolvedLineOptions> {
     }
   }
 
-  private animatePoint(circle: SVGElement, point: Point, index: number, count: number): void {
+  private animatePoint(circle: SVGElement, index: number, count: number): void {
     const { duration } = this.options.animation;
-    circle.style.setProperty('transform-origin', `${point.x}px ${point.y}px`);
+    circle.style.transformBox = 'fill-box';
+    circle.style.transformOrigin = 'center';
     playEntry(circle, SHRUNK, GROWN, { duration }, this.staggerDelay(index, count), (run) =>
       this.nextFrame(run)
     );

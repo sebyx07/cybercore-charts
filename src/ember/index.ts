@@ -52,6 +52,7 @@ export type {
   DeepPartial,
   DonutChartOptions,
   DonutSegment,
+  DownloadOptions,
   EasingFunction,
   ExportFormat,
   ExportOptions,

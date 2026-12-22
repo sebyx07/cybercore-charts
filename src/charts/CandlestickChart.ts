@@ -4,7 +4,7 @@
  */
 
 import { counted } from '../utils/a11y';
-import { dateText, fitLabel, formatNumber, widestText } from '../utils/format';
+import { fitLabel, formatNumber, widestText } from '../utils/format';
 import {
   clamp,
   createInvertedScale,
@@ -31,7 +31,7 @@ import { drawLegend, layoutLegend, LEGEND_ROW } from './legend';
 import { HIDDEN, playEntry, SHOWN } from './motion';
 import { mergeOptions } from './options';
 import { formatX, isPresent } from './series';
-import { leftPadding, NAME_GAP, TICK_FONT_SIZE, tickLabels, ticksOn } from './ticks';
+import { leftLabels, leftPadding, NAME_GAP, TICK_FONT_SIZE, ticksOn } from './ticks';
 
 import type {
   CandlestickChartOptions,
@@ -84,7 +84,7 @@ interface PriceAxis {
 const DEFAULT_OPTIONS: CandlestickDefaults = {
   width: 400,
   height: 300,
-  padding: { top: 30, right: 20, bottom: 40, left: 60 },
+  padding: { top: 30, right: 20, bottom: 40 },
   theme: 'accent',
   animate: true,
   animation: {
@@ -127,6 +127,8 @@ const DEFAULT_OPTIONS: CandlestickDefaults = {
   },
 };
 
+/** Default padding left of the prices; it grows to fit them */
+const LEFT = 60;
 const DAY = 86_400_000;
 /** Slot width below which neighbouring sessions are merged */
 const MIN_SLOT = 4;
@@ -143,8 +145,12 @@ const HOLLOW = 0.12;
 // Sessions
 // ============================================================================
 
+function pricesOf(point: CandlestickPoint): number[] {
+  return [point.open, point.high, point.low, point.close];
+}
+
 function isComplete(point: CandlestickPoint): boolean {
-  return [point.open, point.high, point.low, point.close].every(Number.isFinite);
+  return pricesOf(point).every(Number.isFinite);
 }
 
 /** Position of a session in time, or NaN for a label */
@@ -154,7 +160,7 @@ function timeOf(x: CandlestickPoint['x']): number {
 
 function volumeOf(point: CandlestickPoint): number {
   const { volume } = point;
-  return typeof volume === 'number' && Number.isFinite(volume) && volume > 0 ? volume : 0;
+  return volume && Number.isFinite(volume) && volume > 0 ? volume : 0;
 }
 
 /** Days from Monday to Friday strictly between two dates */
@@ -170,9 +176,8 @@ function weekdaysBetween(from: Date, to: Date): number {
 
 /** A wick always spans its body, also in data that disagrees with itself */
 function spanBody(point: CandlestickPoint): CandlestickPoint {
-  const { open, close } = point;
-  const high = Math.max(open, point.high, point.low, close);
-  const low = Math.min(open, point.high, point.low, close);
+  const high = Math.max(...pricesOf(point));
+  const low = Math.min(...pricesOf(point));
   return high === point.high && low === point.low ? point : { ...point, high, low };
 }
 
@@ -214,6 +219,8 @@ export class CandlestickChart extends BaseChart<ResolvedCandlestickOptions, Cand
   /** Sessions with four prices, in order */
   private sessions: CandlestickPoint[] = [];
   private slots: Array<Slot<CandlestickPoint>> = [];
+  /** Sessions that are not there, also those a long gap leaves out */
+  private missing = 0;
   /** Shortest time between two sessions; NaN for labels */
   private interval = NaN;
   private marker: SVGGElement | null = null;
@@ -280,17 +287,19 @@ export class CandlestickChart extends BaseChart<ResolvedCandlestickOptions, Cand
     const weekends = points.some(({ x }) => x instanceof Date && [0, 6].includes(x.getDay()));
     let next = 0;
     this.slots = [];
+    this.missing = 0;
     points.forEach((point, index) => {
-      if (this.options.showGaps && index > 0) {
-        const missing = this.missingBetween(points[index - 1].x, point.x, weekends);
-        for (let i = 0; i < Math.min(missing, MAX_GAP); i++) {
+      const complete = isComplete(point);
+      if (this.options.showGaps) {
+        const before = index > 0 ? this.missingBetween(points[index - 1].x, point.x, weekends) : 0;
+        const here = complete ? 0 : 1;
+        this.missing += before + here;
+        for (let i = 0; i < Math.min(before, MAX_GAP) + here; i++) {
           this.slots.push(null);
         }
       }
-      if (isComplete(point)) {
+      if (complete) {
         this.slots.push(this.sessions[next++]);
-      } else if (this.options.showGaps) {
-        this.slots.push(null);
       }
     });
   }
@@ -400,7 +409,7 @@ export class CandlestickChart extends BaseChart<ResolvedCandlestickOptions, Cand
   }
 
   private priceAxis(): PriceAxis {
-    const { yAxis, padding, locale, formatValue } = this.options;
+    const { yAxis, formatValue } = this.options;
     const { low, high } = priceRange(this.sessions);
     // Too close for ticks, the steps between two prices would vanish in rounding
     const close = high - low < Math.abs(high) * 1e-9;
@@ -408,14 +417,9 @@ export class CandlestickChart extends BaseChart<ResolvedCandlestickOptions, Cand
     const min = yAxis.min ?? niceLow;
     const max = yAxis.max ?? niceHigh;
     const ticks = ticksOn(min, max, yAxis.ticks);
-    const room = (padding.left ?? 0) - NAME_GAP;
-    const names = tickLabels(
-      ticks,
-      room,
-      locale,
-      (tick) => yAxis.formatLabel?.(tick) ?? formatValue?.(tick)
-    );
-    this.nameRoom = leftPadding(yAxis, names, this.options, DEFAULT_OPTIONS.padding.left);
+    const format = (tick: number) => yAxis.formatLabel?.(tick) ?? formatValue?.(tick);
+    const names = leftLabels(ticks, this.options, format, LEFT);
+    this.nameRoom = leftPadding(yAxis, names, this.options, LEFT);
     return { min, max, ticks, names };
   }
 
@@ -530,7 +534,7 @@ export class CandlestickChart extends BaseChart<ResolvedCandlestickOptions, Cand
       }
       const { x } = candle.point;
       const text = x instanceof Date ? format.format(x) : (candle.point.label ?? String(x));
-      return xAxis.formatLabel?.(typeof x === 'number' ? x : text) ?? text;
+      return xAxis.formatLabel?.(typeof x === 'string' ? text : x) ?? text;
     });
     const widest = widestText(texts, TICK_FONT_SIZE);
     const fitting = Math.max(1, Math.floor(layout.width / (widest + 12)));
@@ -569,12 +573,7 @@ export class CandlestickChart extends BaseChart<ResolvedCandlestickOptions, Cand
 
   /** Name of a session, with its time in intraday data */
   private sessionName(point: CandlestickPoint): string {
-    if (point.label) {
-      return point.label;
-    }
-    return point.x instanceof Date && this.isIntraday()
-      ? dateText(point.x, this.options.locale, 1)
-      : formatX(point.x, this.options.locale);
+    return point.label || formatX(point.x, this.options.locale, this.isIntraday() ? 1 : 0);
   }
 
   private candleName({ sessions }: Candle): string {
@@ -737,9 +736,9 @@ export class CandlestickChart extends BaseChart<ResolvedCandlestickOptions, Cand
     const { point, sessions } = candle;
     const name = this.candleName(candle);
     const volume = volumeOf(point);
-    const prices =
-      `open ${this.formatPrice(point.open)}, high ${this.formatPrice(point.high)}, ` +
-      `low ${this.formatPrice(point.low)}, close ${this.formatPrice(point.close)}`;
+    const prices = (['open', 'high', 'low', 'close'] as const)
+      .map((key) => `${key} ${this.formatPrice(point[key])}`)
+      .join(', ');
     const emit = (type: 'barHover' | 'barClick', originalEvent?: MouseEvent) =>
       this.emit(type, { type, target: mark, data: { point, sessions }, originalEvent });
     this.addItem({
@@ -874,7 +873,7 @@ export class CandlestickChart extends BaseChart<ResolvedCandlestickOptions, Cand
   // ==========================================================================
 
   private summary(): string {
-    const { sessions, slots } = this;
+    const { sessions, missing } = this;
     if (sessions.length === 0) {
       return 'No data';
     }
@@ -882,7 +881,6 @@ export class CandlestickChart extends BaseChart<ResolvedCandlestickOptions, Cand
     const last = sessions[sessions.length - 1];
     const highest = sessions.reduce((best, session) => (session.high > best.high ? session : best));
     const lowest = sessions.reduce((best, session) => (session.low < best.low ? session : best));
-    const missing = slots.length - sessions.length;
     return [
       `${counted(sessions.length, 'session')}, ${this.sessionName(first)} to ${this.sessionName(last)}` +
         (missing > 0 ? `, ${missing} missing.` : '.'),
@@ -908,9 +906,7 @@ export class CandlestickChart extends BaseChart<ResolvedCandlestickOptions, Cand
       ],
       rows: this.sessions.map((session) => [
         this.sessionName(session),
-        ...[session.open, session.high, session.low, session.close].map((price) =>
-          this.formatPrice(price)
-        ),
+        ...pricesOf(session).map((price) => this.formatPrice(price)),
         ...(withVolume ? [formatNumber(volumeOf(session), locale)] : []),
       ]),
     };
