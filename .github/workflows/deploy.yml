@@ -2,7 +2,7 @@ name: Deploy demo
 
 # Builds the demo site (from the library sources) and deploys it to GitHub Pages on every push to
 # main that touches it. Pull requests do not run this: ci.yml already builds the demo there
-# (the check and visual jobs), so a second build here graded nothing new. The site shows the
+# (the visual job), so a second build here graded nothing new. The site shows the
 # package version, so package.json counts as a demo input.
 on:
   push:
@@ -11,7 +11,7 @@ on:
       - 'demo/**'
       - 'src/**'
       - 'package.json'
-      - 'package-lock.json'
+      - 'bun.lock'
       - '.github/workflows/deploy.yml'
   workflow_dispatch:
 
@@ -38,10 +38,13 @@ jobs:
         with:
           node-version-file: .nvmrc
           package-manager-cache: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          no-cache: true
       - name: Install dependencies
-        run: npm ci --no-audit --no-fund
+        run: bun install --frozen-lockfile
       - name: Build the demo
-        run: npm run build:demo
+        run: bun run build:demo
       - name: Configure GitHub Pages
         uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6.0.0
       - name: Upload Pages artifact

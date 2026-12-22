@@ -1,23 +1,26 @@
-// Proves the npm package works as a user installs it. Run after `npm run build`.
+// Proves the npm package works as a user installs it. Run after `bun run build`.
 //
-//   npm run check:package
+//   bun run check:package
 //
 // 1. Checks package.json: no runtime dependencies, every peer dependency optional.
 // 2. `npm pack`, then checks the tarball: every required file and every `exports` target is in
 //    it, and nothing outside the published allowlist (sources, demo, tests, configs) leaked in;
 //    the React entry starts with the 'use client' directive (Next.js App Router).
-// 3. Installs the tarball into an empty temporary project, next to the optional peers at the
-//    versions this repo develops against, and uses it from there:
+// 3. Installs the tarball with npm, and again with bun, into empty temporary projects, next to the
+//    optional peers at the versions this repo develops against, and uses it from there:
 //    - `import` and `require` of "." and "./react" in Node (createChart, the React components),
 //      `VERSION` equal to package.json "version";
 //    - the UMD bundle in a bare global scope (window.CyberCharts);
 //    - "./ember", "./styles" and "./package.json" resolve;
 //    - a TypeScript consumer type-checks against every entry, as ESM and as CommonJS under
 //      `moduleResolution: nodenext`, and under `moduleResolution: bundler`.
-import { execFileSync } from 'node:child_process';
+//    The bun project runs the import, require and resolve probes; the rest does not depend on
+//    who unpacked the tarball.
+import { execFile } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
+import { promisify } from 'node:util';
 import { runInNewContext } from 'node:vm';
 
 interface PackResult {
@@ -71,11 +74,22 @@ const FORBIDDEN = [/\.test\.[cm]?[jt]sx?$/, /(^|\/)node_modules\//, /(^|\/)\.DS_
 const CONSUMER_PEERS = ['react', 'react-dom', '@types/react', 'ember-modifier', 'ember-source'];
 
 const errors: string[] = [];
-const npm = process.platform === 'win32' ? 'npm.cmd' : 'npm';
 const tsc = join(ROOT, 'node_modules/typescript/bin/tsc');
 
-function run(command: string, args: string[], cwd: string): string {
-  return execFileSync(command, args, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
+const execFileAsync = promisify(execFile);
+
+async function run(command: string, args: string[], cwd: string): Promise<string> {
+  return (await execFileAsync(command, args, { cwd, encoding: 'utf8' })).stdout;
+}
+
+// Runs a check; a failure is recorded, so the others still report.
+async function check(name: string, probe: () => Promise<unknown>): Promise<void> {
+  try {
+    await probe();
+    console.log(`✓ ${name}`);
+  } catch (error) {
+    errors.push(`${name} failed:\n${failure(error)}`);
+  }
 }
 
 function failure(error: unknown): string {
@@ -99,7 +113,7 @@ function exportTargets(target: unknown): string[] {
 }
 
 if (!existsSync(join(ROOT, 'dist/cybercore-charts.umd.min.js'))) {
-  console.error('✗ dist/ is not built. Build it first: npm run build');
+  console.error('✗ dist/ is not built. Build it first: bun run build');
   process.exit(1);
 }
 
@@ -119,7 +133,7 @@ const work = mkdtempSync(join(tmpdir(), 'cybercore-charts-package-'));
 try {
   // 2. The tarball.
   const [pack] = JSON.parse(
-    run(npm, ['pack', '--json', '--ignore-scripts', '--pack-destination', work], ROOT)
+    await run('npm', ['pack', '--json', '--ignore-scripts', '--pack-destination', work], ROOT)
   ) as PackResult[];
   if (!pack) {
     throw new Error('npm pack printed no result');
@@ -154,27 +168,36 @@ try {
     }
   }
 
-  // 3. A consumer project.
-  const app = join(work, 'app');
-  mkdirSync(app);
-  writeFileSync(
-    join(app, 'package.json'),
-    JSON.stringify({ name: 'consumer', private: true, type: 'module' })
-  );
+  // 3. The consumer projects.
+  const tarball = join(work, pack.filename);
   const peers = CONSUMER_PEERS.map((name) => `${name}@${pkg.devDependencies[name]}`);
-  run(
-    npm,
-    [
-      'install',
-      '--no-audit',
-      '--no-fund',
-      '--ignore-scripts',
-      '--prefer-offline',
-      join(work, pack.filename),
-      ...peers,
-    ],
-    app
-  );
+  const consumer = (name: string): string => {
+    const dir = join(work, name);
+    mkdirSync(dir);
+    writeFileSync(
+      join(dir, 'package.json'),
+      JSON.stringify({ name: 'consumer', private: true, type: 'module' })
+    );
+    return dir;
+  };
+  const app = consumer('npm');
+  const bunApp = consumer('bun');
+  await Promise.all([
+    run(
+      'npm',
+      [
+        'install',
+        '--no-audit',
+        '--no-fund',
+        '--ignore-scripts',
+        '--prefer-offline',
+        tarball,
+        ...peers,
+      ],
+      app
+    ),
+    run('bun', ['add', '--ignore-scripts', tarball, ...peers], bunApp),
+  ]);
 
   const probes: Record<string, string> = {
     'import "." and "./react"': `
@@ -199,14 +222,13 @@ try {
       }
     `,
   };
-  for (const [name, code] of Object.entries(probes)) {
-    try {
-      run(process.execPath, ['--input-type=module', '-e', code], app);
-      console.log(`✓ ${name}`);
-    } catch (error) {
-      errors.push(`${name} failed:\n${failure(error)}`);
-    }
-  }
+  const checks = [app, bunApp].flatMap((dir) =>
+    Object.entries(probes).map(([name, code]) =>
+      check(`${name} (installed with ${dir === app ? 'npm' : 'bun'})`, () =>
+        run(process.execPath, ['--input-type=module', '-e', code], dir)
+      )
+    )
+  );
 
   // The CDN bundle in a <script>-like global scope, no module system.
   const umdPath = join(app, 'node_modules', pkg.name, 'dist/cybercore-charts.umd.min.js');
@@ -278,13 +300,13 @@ try {
   };
   for (const [name, config] of Object.entries(tsconfigs)) {
     writeFileSync(join(app, `tsconfig.${name}.json`), JSON.stringify(config));
-    try {
-      run(process.execPath, [tsc, '-p', `tsconfig.${name}.json`], app);
-      console.log(`✓ a TypeScript consumer type-checks (${name})`);
-    } catch (error) {
-      errors.push(`TypeScript consumer (${name}):\n${failure(error)}`);
-    }
+    checks.push(
+      check(`a TypeScript consumer type-checks (${name})`, () =>
+        run(process.execPath, [tsc, '-p', `tsconfig.${name}.json`], app)
+      )
+    );
   }
+  await Promise.all(checks);
 } finally {
   rmSync(work, { recursive: true, force: true });
 }

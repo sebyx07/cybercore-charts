@@ -1,6 +1,6 @@
 // ESLint flat config: TypeScript (type-aware) everywhere; React, hooks and accessibility for the
 // React adapter and the demo; Node globals for tests, scripts and root configs.
-// Formatting belongs to Prettier (`npm run format:check`); eslint-config-prettier switches
+// Formatting belongs to Prettier (`bun run format:check`); eslint-config-prettier switches
 // off every rule that would fight it.
 import js from '@eslint/js';
 import eslintReact from '@eslint-react/eslint-plugin';

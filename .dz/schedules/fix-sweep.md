@@ -49,7 +49,7 @@ fail.
 - For each defect, a test that fails before the fix and passes after (vitest, in the matching file
   under `tests/`; two instances on one page for anything with an id). Run it red first.
 - A visible fix carries before and after screenshots at 1440 and 390 wide, re-rendered baselines
-  when the demo changed (`npm run build:demo && npm run test:visual:update`), and a CHANGELOG
+  when the demo changed (`bun run build:demo && bun run test:visual:update`), and a CHANGELOG
   `## [Unreleased]` line.
 - Delete what the fix makes dead.
 - `bin/check` must be green before you open the pull request.

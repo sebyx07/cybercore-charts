@@ -9,31 +9,35 @@ problems go to [SECURITY.md](SECURITY.md), not to a public issue.
 
 ## Setup
 
-You need Node (the version in `.nvmrc`, or newer) and npm.
+You need Node (the version in `.nvmrc`, or newer) and [bun](https://bun.sh) (the
+version `packageManager` in `package.json` names, or newer).
 
 ```bash
 git clone https://github.com/YOUR_USERNAME/cybercore-charts.git
 cd cybercore-charts
-bin/setup          # installs dependencies (npm ci)
+bin/setup          # checks Node and bun, installs the dependencies
 bin/dev            # demo site with hot reload: http://127.0.0.1:5173/cybercore-charts/
 ```
 
-Edit a file under `src/` and the demo updates at once.
+Edit a file under `src/` and the demo updates at once. If something is missing,
+`bin/doctor` says what and how to install it. In a dev container (VS Code,
+GitHub Codespaces) all of this is done for you and the demo opens by itself.
 
 ## Before you open a pull request
 
 ```bash
-bin/check          # the same gate CI runs: guards, lint, formatting, types, tests, build, docs
+bin/check          # the same gate CI runs: lint, types, tests, build, docs, screenshots
 ```
 
 `bin/check fast` is the quick version while you iterate, and `bin/check --help`
-lists what each mode runs. If something fails, the last lines name the failing
-command and how to rerun only that step. `npm run lint:fix` and `npm run format`
-fix most style complaints for you. Exit code 75 means your environment is
-missing something (run `bin/setup`), not that your change is wrong.
+lists what each mode runs. The full gate needs Docker for the workflow lint and
+the screenshots; without it, `bin/check --shard test build` covers most of it.
+If something fails, the last lines name the failing command and how to rerun
+only that step. `bun run lint:fix` and `bun run format` fix most style
+complaints for you. Exit code 75 means your environment is missing something
+(`bin/doctor` names it), not that your change is wrong.
 
-Prefer plain npm? `npm ci`, then `npm run lint && npm test && npm run build`
-covers most of it.
+The tests run in Vitest: `bun run test`, not `bun test`.
 
 Stuck on a failing check you cannot make sense of? Open the pull request anyway
 as a draft and say where you are stuck. The maintainer can help finish it.
@@ -84,6 +88,9 @@ by `bin/docs-check`, so write them as real code (`data: sales`, not
 `data: [...]`).
 
 ## Adding a chart type
+
+`bin/new chart <name>` writes a working chart with every registration, a React
+component, a test and a demo playground. Then make it yours:
 
 A chart is a class that extends the exported `BaseChart`. The base class owns
 the container, the SVG root, per-instance ids, events, keyboard access, the

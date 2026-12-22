@@ -10,7 +10,7 @@ Sweep `$ARGUMENTS` for defects. A clean area reported clean is a success: never 
 1. Read the area (the chart or helper, `BaseChart` methods it calls, its adapters, its demo playground), then run each detector below over it. Read the code that does the thing, not only a file that mentions it.
 2. For each defect: write the failing test first (vitest, in the matching file under `tests/`) and watch it fail, then fix the cause.
 3. A defect class that recurred is fixed as a class: a lint rule, a test or a guard that makes the next one fail, in the same change.
-4. Prove it with `bin/check` (exit 75 = environment missing, run `bin/setup`). Visible changes also get `npm run build:demo && npm run test:visual` and before/after screenshots at 1440 and 390 (the `verify-change` skill). Red is not a pull request: fix the cause, never silence the check.
+4. Prove it with `bin/check` (exit 75 = environment missing, `bin/doctor` names the fix). Visible changes also get before/after screenshots at 1440 and 390 (the `verify-change` skill). Red is not a pull request: fix the cause, never silence the check.
 5. Ship one goal-scoped pull request for the area, every defect in it with its test, and a `CHANGELOG.md` `## [Unreleased]` line for what users see. A defect outside the area is its own pull request, named in the body.
 6. The body lists each defect: the options and data that broke it, the test that pins it, the fix.
 
@@ -22,7 +22,7 @@ A fix that removes, renames or retypes an export, option, event or class member,
 | --- | --- |
 | Edge data reaches the markup | render with `[]`, one point, all-equal values, a zero total, `NaN`, `null`, `Infinity`; assert the SVG has no `NaN` and nothing throws |
 | Ids shared between instances | render two charts in one document; every `id` differs and every `url(#…)` resolves inside its own SVG |
-| Import touches the DOM | `npx vitest run tests/ssr.test.ts`, then read module scope, static initialisers and default parameters of the area |
+| Import touches the DOM | `bunx vitest run tests/ssr.test.ts`, then read module scope, static initialisers and default parameters of the area |
 | `destroy()` leaves something behind | create, interact, resize, destroy; count listeners, observers, queued frames and nodes left in the container and the body |
 | Mark the keyboard cannot reach | Tab into the chart, arrow through it; a mark drawn without `addItem()` is skipped, and its tooltip never opens |
 | No text alternative | the root's `<title>` and `<desc>`, the hidden data table rows against the data, a gauge's `role="meter"` values |

@@ -1,0 +1,23 @@
+#!/usr/bin/env bash
+# Scaffolds a chart type: the class, its options type, every registration, a React wrapper, a test
+# and a demo playground. The result builds, type-checks and passes its test; then make it yours.
+#
+#   bin/new chart <name>     one lower-case word, the type users pass to createChart: bin/new chart funnel
+#
+# Refuses to overwrite: a name that exists already changes nothing.
+# Exit: 0 written · 1 nothing written, the message says why · 75 environment missing.
+set -euo pipefail
+# shellcheck source-path=SCRIPTDIR source=_dx.sh
+source "$(dirname "${BASH_SOURCE[0]}")/_dx.sh"
+cd "$ROOT" || exit 1
+
+case "${1:-}" in
+  chart) [ "$#" -eq 2 ] || { echo "usage: bin/new chart <name>" >&2; exit 2; } ;;
+  -h | --help) awk 'NR > 1 { if (!/^#/) exit; sub(/^# ?/, ""); print }' "$0"; exit 0 ;;
+  *) echo "usage: bin/new chart <name>" >&2; exit 2 ;;
+esac
+
+use_node require
+use_bun require
+require_deps
+exec node bin/_new-chart.mjs "$2"

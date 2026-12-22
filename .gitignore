@@ -53,11 +53,10 @@ coverage/
 .stylelintcache
 *.cache
 
-# Package manager lock files (keep only one)
-# Uncomment the ones you don't use
-# package-lock.json
-# yarn.lock
-# pnpm-lock.yaml
+# bun.lock is the lockfile: the others appear when someone runs another package manager
+package-lock.json
+yarn.lock
+pnpm-lock.yaml
 
 # Temporary files
 tmp/

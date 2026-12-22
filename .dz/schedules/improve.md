@@ -45,11 +45,12 @@ contributors list in this run's pull request if missing
 
 ```bash
 bin/setup
-npm outdated --long || true
+bun outdated || true
+bun audit || true
 gh pr list -R $R --author app/dependabot --state open --json number,title,createdAt,statusCheckRollup
 cat .nvmrc && grep -n '"node"' package.json
 jq '.peerDependencies, .peerDependenciesMeta' package.json
-npm view react version && npm view ember-source version && npm view typescript version
+for p in react ember-source typescript; do bun info "$p" version; done
 ```
 
 Minors and patches are Dependabot's. Yours are the majors: each one alone on its branch, reading
@@ -57,9 +58,9 @@ the upstream migration guide, with `bin/check` green and the built bundle unchan
 major is meant to change it:
 
 ```bash
-mkdir -p tmp/before && npm run build && cp dist/*.js dist/*.cjs tmp/before/   # on main, before the bump
+mkdir -p tmp/before && bun run build && cp dist/*.js dist/*.cjs tmp/before/   # on main, before the bump
 # after the bump:
-npm run build && for f in tmp/before/*; do cmp -s "$f" "dist/$(basename "$f")" || echo "changed: $(basename "$f")"; done
+bun run build && for f in tmp/before/*; do cmp -s "$f" "dist/$(basename "$f")" || echo "changed: $(basename "$f")"; done
 ```
 
 A Vite, Rollup, esbuild or TypeScript major can change the output: a changed file is read (the
@@ -67,8 +68,8 @@ diff of the unminified bundle), and a changed compile target is a browser-suppor
 breaking and the owner's.
 
 Peer ranges: the adapters must work with the current major of React and of Ember. When a new
-major is out, run the adapter tests against it (`npm install --no-save react@latest
-react-dom@latest`, then `bin/check`); a failure is the row, and the fix widens support without
+major is out, run the adapter tests against it (`bun add -d react@latest react-dom@latest`
+on a scratch branch, then `bin/check`); a failure is the row, and the fix widens support without
 dropping an older major the range already promised. Every devDependency stays a devDependency and
 every peer stays optional: the package has no runtime dependencies (`bin/repo-guards`).
 
@@ -79,8 +80,8 @@ package: raising it is breaking.
 ## 3. Accessibility and rendering regressions
 
 ```bash
-bin/check                                   # the unit suite, the build, the size budget, the docs truth check
-npm run test:visual                         # Playwright screenshots of the demo (see CLAUDE.md for what it needs)
+bin/check                                   # the whole gate, screenshots included
+bun run test:visual                         # Playwright screenshots of the demo (see CLAUDE.md for what it needs)
 PORT=5199 bin/dev --detach                  # the demo at http://127.0.0.1:5199/cybercore-charts/
 ```
 
@@ -108,18 +109,18 @@ With the browser tools (Playwright MCP, `.mcp.json`), on every chart page of the
   after a build prints a number: importing in Node touches no browser global.
 
 A failure is a row: fix it in `src/` with a test that fails before the fix, and re-render a
-baseline only for an intended change (`npm run test:visual:update`, with the before and after
+baseline only for an intended change (`bun run test:visual:update`, with the before and after
 images in the pull request). `bin/stop` when done.
 
 ## 4. Bundle size
 
 ```bash
-npm run build && npm run check:size
+bun run build && bun run check:size
 bin/api-diff            # what the public API gained since the last release
 ```
 
 The budget in `scripts/check-size.ts` is a ceiling, not a target. Compare the gzipped sizes with
-the last release's (`npm pack cybercore-charts@latest` into `tmp/`, or the numbers in the last
+the last release's (`curl -O "$(bun info cybercore-charts dist.tarball)"` in `tmp/`, or the numbers in the last
 release pull request). Growth with nothing in `bin/api-diff`'s "added" list to explain it is the
 row. Look for: a helper duplicated across charts instead of shared from `src/utils/`, code in
 `BaseChart` that only one chart uses, a module with an import-time side effect (it defeats
@@ -138,7 +139,7 @@ could be computed. Never raise the budget to make a pull request green.
    README screenshot still looks like the demo.
 5. Simplification: an option nothing reads, an export nothing in the docs or tests uses
    (removing an export is breaking: mark it for the owner instead), a helper with one caller, an
-   unused devDependency (`npx --yes knip`), an asset nothing links.
+   unused devDependency (`bunx knip`), an asset nothing links.
 
 ## 6. Ship
 

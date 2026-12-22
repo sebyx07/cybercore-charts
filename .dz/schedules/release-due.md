@@ -29,7 +29,7 @@ git show origin/main:package.json | jq -r .version
 git diff --stat "$last"..origin/main -- 'src/**'
 ```
 
-Those paths are what `package.json` `files` ships: `dist/` (built from `src/` by `npm run build`) and the stylesheet sources under `src/styles/`. README, CHANGELOG and LICENSE ride along but change nothing on their own. Tests, CI, `demo/`, `examples/` and `.claude/` ship nothing.
+Those paths are what `package.json` `files` ships: `dist/` (built from `src/` by `bun run build`) and the stylesheet sources under `src/styles/`. README, CHANGELOG and LICENSE ride along but change nothing on their own. Tests, CI, `demo/`, `examples/` and `.claude/` ship nothing.
 
 | Window | Do |
 |---|---|
@@ -53,9 +53,9 @@ It lists every export, option, class member and `exports` entry that the publish
 
 1. Re-check the window on fresh `main`; still needed, or stop.
 2. `## [Unreleased]` empty (a Dependabot-only window)? Add a `### Changed` line per change that ships. Drop empty `###` headings from the released section. Credit outside contributors by handle on their lines (`(#7, thanks @handle)`).
-3. `npm version <next> --no-git-tag-version` (it updates `package.json` and the root version lines of `package-lock.json`, nothing else); move `## [Unreleased]` under `## [<next>] - <today>` (keep an empty `## [Unreleased]` above it).
+3. `bun pm version <next> --no-git-tag-version` (it changes the version in `package.json`, nothing else); move `## [Unreleased]` under `## [<next>] - <today>` (keep an empty `## [Unreleased]` above it).
 4. Any other place that names the version (`grep -rn "<previous version>" README.md llms.txt src demo/src | grep -v CHANGELOG`): versioned CDN URLs in `README.md` and `llms.txt`, and a literal `VERSION` constant under `src/` if there is one, move to `<next>`. `bin/repo-guards` fails until they match.
-5. `bin/check` (the full gate) and `npm pack --dry-run`: the tarball lists every file `package.json` names under `main`, `module`, `types`, `unpkg` and `exports`. A tarball without them is the release that breaks every import: stop.
+5. `bin/check` (the full gate) and `bun pm pack --dry-run`: the tarball lists every file `package.json` names under `main`, `module`, `types`, `unpkg` and `exports`. A tarball without them is the release that breaks every import: stop.
 6. One PR titled `release: <next>`, nothing else in it. It merges on green (`CI OK`) like any PR.
 7. Merging it is the release: `release.yml` sees the version change on `main`, publishes to npm via trusted publishing, then creates the `v<next>` tag and the GitHub release. Never tag, never `npm publish` by hand.
 
@@ -64,7 +64,7 @@ It lists every export, option, class member and `exports` entry that the publish
 The demo prints a `<script>` tag with a Subresource Integrity hash from `demo/src/data/cdn.json`. The hash can only be computed once npm serves the version, so it trails a release by design:
 
 ```bash
-jq -r .version demo/src/data/cdn.json; npm view cybercore-charts version
+jq -r .version demo/src/data/cdn.json; bun info cybercore-charts version
 ```
 
 When the two differ and no release is in flight, this run's one pull request is the sync instead: `node demo/scripts/sync-cdn.mjs` (it fetches the published file and rewrites the version and hash), `bin/check`, title `chore(demo): CDN snippet for <version>`. Never type the hash by hand: a wrong one makes browsers refuse the script on every page that pasted the snippet.

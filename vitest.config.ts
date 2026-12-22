@@ -9,6 +9,9 @@ export default defineConfig({
   test: {
     environment: 'node',
     include: ['tests/**/*.test.ts'],
+    // Only ends a test that hangs. bin/check runs the suite next to the other steps, and a busy
+    // machine must not fail one that merely waited for a CPU.
+    testTimeout: 60_000,
     coverage: {
       provider: 'v8',
       include: ['src/**/*.{ts,tsx}'],

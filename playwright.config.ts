@@ -3,8 +3,8 @@
 // Baselines are rendered in the official Playwright image so CI and every machine get the same
 // pixels: always run through scripts/visual.sh, never a bare `playwright test` on the host.
 //
-//   npm run build:demo && npm run test:visual            compare against the baselines
-//   npm run build:demo && npm run test:visual:update     accept the new rendering
+//   bun run build:demo && bun run test:visual            compare against the baselines
+//   bun run build:demo && bun run test:visual:update     accept the new rendering
 import { defineConfig, devices } from '@playwright/test';
 
 const PORT = 4329;
@@ -33,7 +33,7 @@ export default defineConfig({
     },
   ],
   webServer: {
-    command: `npx vite preview --config demo/vite.config.ts --port ${PORT} --strictPort`,
+    command: `node_modules/.bin/vite preview --config demo/vite.config.ts --port ${PORT} --strictPort`,
     url: `http://localhost:${PORT}/cybercore-charts/`,
     reuseExistingServer: false,
     timeout: 60_000,

@@ -235,9 +235,9 @@ branches:
 scout:
   survey: broken_only
 
-# devops: off (owner, 2026-11-26): dependency advisories arrive through Dependabot instead of one
-# pull request per advisory (.github/dependabot.yml: version updates weekly, security updates
-# grouped into one pull request per ecosystem).
+# devops: off (owner, 2026-11-26): no pull request per dependency advisory. `bun audit` is a step of
+# bin/check, so an advisory turns the next pull request or push to main red and `bun audit fix`
+# writes the update. (GitHub has no Dependabot security updates for bun, only version updates.)
 devops:
   watch: off
 

@@ -10,7 +10,7 @@
 # Prints what was removed, what changed signature, new required members of option types, and what
 # was added. Exit: 0 additive only · 1 a removal, a changed signature or a new required option
 # (breaking unless you can show the change only widens an input: needs the owner) · 75
-# environment missing (Node, node_modules, or the registry is unreachable: nothing was compared).
+# environment missing (Node, bun, node_modules, or the registry is unreachable: nothing was compared).
 set -uo pipefail
 # shellcheck source-path=SCRIPTDIR source=_dx.sh
 source "$(dirname "${BASH_SOURCE[0]}")/_dx.sh"
@@ -22,6 +22,7 @@ esac
 [ "$#" -le 1 ] || { echo "usage: bin/api-diff [version]" >&2; exit 2; }
 
 use_node require
+use_bun require
 require_deps
 
 name="$(node -p 'require("./package.json").name')"
@@ -29,16 +30,15 @@ base="${1:-latest}"
 work="$ROOT/tmp/api-diff"
 rm -rf "$work" && mkdir -p "$work/published"
 
-step "build this checkout (npm run build)"
-npm run --silent build || { echo "bin/api-diff: the build failed" >&2; exit 1; }
+step "build this checkout (bun run build)"
+bun run --silent build || { echo "bin/api-diff: the build failed" >&2; exit 1; }
 
 step "fetch $name@$base from npm"
-tarball="$(cd "$work" && npm pack --silent "$name@$base" 2>/dev/null | tail -n 1)"
-if [ -z "$tarball" ] || [ ! -f "$work/$tarball" ]; then
-  env_missing "could not download $name@$base from the npm registry" "check the network and that the version exists: npm view $name versions"
-fi
-tar -xzf "$work/$tarball" -C "$work/published"
-ok "$tarball"
+url="$(bun info "$name@$base" dist.tarball 2>/dev/null)"
+curl --silent --show-error --fail --location --output "$work/published.tgz" "$url" ||
+  env_missing "could not download $name@$base from the npm registry" "check the network and that the version exists: bun info $name versions"
+tar -xzf "$work/published.tgz" -C "$work/published"
+ok "$url"
 
 node bin/_api-surface.mjs "$work/published/package" "$ROOT"
 status=$?

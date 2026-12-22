@@ -21,7 +21,7 @@ from a `<script>` tag (the `CyberCharts` UMD global), or through the React and E
   `cybercore-charts/ember`. Their frameworks are optional peer dependencies.
 - `src/styles/cyber-charts.scss` — the optional stylesheet (`cybercore-charts/styles`); it reads
   cybercore-css tokens with fallbacks.
-- `dist/` — built by `npm run build` at release. Not committed.
+- `dist/` — built by `bun run build` at release. Not committed.
 - `demo/` — the documentation site (React + Vite), deployed to GitHub Pages. Not in the package.
 - `tests/` — Vitest unit tests; `tests/visual/` — Playwright snapshots of the demo.
 - `bin/check` is the gate, locally and in CI; `bin/api-diff` compares the built declarations with
@@ -43,7 +43,7 @@ welcome and merges on green.
 - A missing CHANGELOG line, test, demo example or `llms.txt` entry on an outside contribution is
   a `minor` note with the exact text to add, not a blocker by itself: say the maintainer can
   add it.
-- Formatting and lint are CI's: point at `npm run lint:fix` and `npm run format` once, never line
+- Formatting and lint are CI's: point at `bun run lint:fix` and `bun run format` once, never line
   by line.
 - The one firm hold: an outside pull request that changes `.github/`, `bin/`, `.dz/`,
   `.claude/`, or the `version`, `scripts`, `files` or `exports` of `package.json`. Say kindly that
@@ -120,11 +120,11 @@ welcome and merges on green.
   the types lack.
 - A weakened gate: an `eslint-disable` or `@ts-expect-error` without a reason, `any` to silence
   the type checker, a skipped test, a raised size budget, a step removed from `bin/check`, a
-  guard removed from `bin/repo-guards`, a visual snapshot updated without the pull request saying
+  shard no CI job runs, a guard removed from `bin/repo-guards`, a visual snapshot updated without the pull request saying
   the change is intended.
 - A release by hand: a `v*` tag, `npm publish`. Merging a `package.json` version bump to `main`
   is the release; a release pull request changes only the version (`package.json`,
-  `package-lock.json`, the `VERSION` constant), CHANGELOG and versioned URLs in the docs.
+  the `VERSION` constant), CHANGELOG and versioned URLs in the docs.
 - The built `dist/` committed to the repository.
 - Backwards-compatibility shims, commented-out code, or speculative abstractions.
 
@@ -150,4 +150,4 @@ welcome and merges on green.
   nobody.
 - Hardcoded expected strings, ids and coordinates in tests: tests should hardcode expectations.
 - A contributor's commit message style or branch name.
-- A large generated diff in `package-lock.json` on a dependency bump.
+- A large generated diff in `bun.lock` on a dependency bump.

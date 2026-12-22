@@ -33,8 +33,8 @@
 
 ## `scripts` — ok
 
-- bin/setup, bin/dev, bin/stop, bin/check, bin/repo-guards, bin/api-diff, bin/docs-check established
-- bin/check exits 75 when Node or node_modules is missing
+- bin/setup, bin/doctor, bin/dev, bin/stop, bin/check, bin/new, bin/repo-guards, bin/api-diff, bin/docs-check established
+- bin/check exits 75 when Node, bun, node_modules or (static and visual shards) Docker is missing
 - bin/api-diff compares the built declarations with the published tarball; bin/docs-check type-checks every README and llms.txt snippet against src/
 - down: bin/stop
 
@@ -58,7 +58,7 @@
 
 ## `smoke_test` — ok
 
-- `npm run check:package` packs the tarball, installs it into an empty project and imports every entry (ESM, CommonJS, the UMD global, a TypeScript consumer); versions 0.1.0 to 0.2.0 were published without those files, which this step now catches
+- `bun run check:package` packs the tarball, installs it into empty projects (npm, bun) and imports every entry (ESM, CommonJS, the UMD global, a TypeScript consumer); versions 0.1.0 to 0.2.0 were published without those files, which this step now catches
 - tests/visual shoots every demo page
 
 ## `env_example` — ok
