@@ -208,6 +208,73 @@ describe('LineChart.append', () => {
     expect(document.activeElement).toBe(circles(el)[2]);
   });
 
+  it('reuses an empty fixed-axis plot until a visible point returns', () => {
+    const el = mount();
+    const chart = new LineChart(el, {
+      ...quiet,
+      data: [{ x: 0, y: 1 }],
+      xAxis: { min: 0, max: 1 },
+      yAxis: { min: 0, max: 5 },
+    });
+    circles(el)[0].focus();
+    chart.append({ x: 2, y: 1 }, { window: 1 });
+    frame();
+    expect(document.activeElement).toBe(el.querySelector('svg'));
+    const area = el.querySelector('.cyber-chart__area');
+    for (const x of [3, 4, 5]) {
+      chart.append({ x, y: 1 }, { window: 1 });
+      frame();
+      expect(el.querySelector('.cyber-chart__area')).toBe(area);
+      expect(circles(el)).toHaveLength(0);
+    }
+    vi.advanceTimersByTime(5000);
+    expect(rows(el)).toEqual(['5']);
+    chart.append({ x: 1, y: 2 }, { window: 1 });
+    frame();
+    expect(circles(el)).toHaveLength(1);
+    expect(document.activeElement).toBe(circles(el)[0]);
+    expect(circles(el)[0].getAttribute('aria-label')).toBe('1: 2');
+    expect(el.querySelector('svg')!.getAttribute('role')).toBe('group');
+    expect(rows(el)).toEqual(['1']);
+  });
+
+  it('clips streamed paths across fixed x and y bounds and removes the clip when in range', () => {
+    const el = mount();
+    const chart = new LineChart(el, {
+      ...quiet,
+      data: [
+        { x: 0, y: 1 },
+        { x: 1, y: 2 },
+      ],
+      xAxis: { min: 0, max: 2 },
+      yAxis: { min: 0, max: 5 },
+      showArea: true,
+    });
+    const paths = () => [...el.querySelectorAll('.cyber-chart__line, .cyber-chart__area-fill')];
+    chart.append(
+      [
+        { x: 3, y: 1 },
+        { x: 1, y: 6 },
+      ],
+      { window: 2 }
+    );
+    frame();
+    expect(circles(el)).toHaveLength(0);
+    expect(paths()).toHaveLength(2);
+    expect(paths().every((path) => path.hasAttribute('clip-path'))).toBe(true);
+    expect(el.querySelector('clipPath')).not.toBeNull();
+    chart.append(
+      [
+        { x: 0, y: 1 },
+        { x: 2, y: 5 },
+      ],
+      { window: 2 }
+    );
+    frame();
+    expect(circles(el)).toHaveLength(2);
+    expect(paths().every((path) => !path.hasAttribute('clip-path'))).toBe(true);
+  });
+
   it('streams a line without points without describing it on every frame', () => {
     const el = mount();
     const chart = new LineChart(el, { ...quiet, data: points(0, 3), showPoints: false });

@@ -193,6 +193,25 @@ describe('names under a line chart', () => {
     return { names: names.map(drawn), spans };
   };
 
+  it('keeps grid positions independent of label formatting and visibility', () => {
+    const data = days(5);
+    const formatLabel = vi.fn(() => LONG);
+    const grid = (showLabels: boolean, format?: typeof formatLabel) => {
+      const el = mount();
+      createChart('line', el, { ...quiet, data, xAxis: { formatLabel: format, showLabels } });
+      return numbers(el, '.cyber-chart__x-axis .cyber-chart__grid-line', 'x1');
+    };
+    // Before the restored change, the default dates drew only the first, third and fifth grid.
+    const baseline = grid(true);
+    expect(baseline).toEqual([0, 165, 330]);
+    const visible = grid(true, formatLabel);
+    expect(formatLabel).toHaveBeenCalled();
+    formatLabel.mockClear();
+    expect(grid(false, formatLabel)).toEqual(visible);
+    expect(formatLabel).not.toHaveBeenCalled();
+    expect(visible).toEqual(baseline);
+  });
+
   it.each([2, 5, 14, 60, 400])('are whole dates, apart from each other (%i days)', (count) => {
     const { names, spans } = draw({ data: days(count) });
     expect(names.length).toBeGreaterThan(1);

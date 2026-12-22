@@ -13,6 +13,16 @@ Release notes.
 
 ## [Unreleased]
 
+### Fixed
+
+- A click is reported for the mark that was clicked, also when a hover handler
+  redraws the chart.
+- Destroying a chart releases its accessible title and description. Re-enabling
+  keyboard navigation returns focus to a mark when the chart still holds focus.
+- Streaming beyond fixed axes reuses the drawing and restores in-range points.
+- Hidden line x-axis labels keep the visible grid positions, and hidden
+  candlestick x-axis labels do not call their formatter.
+
 ## [1.0.0] - 2026-12-22
 
 Upgrading from 0.3: see the
@@ -82,8 +92,6 @@ Upgrading from 0.3: see the
 
 ### Fixed
 
-- A click is reported for the mark that was clicked, also when a hover handler
-  redraws the chart.
 - Line and scatter charts do not call the formatter of an x axis without labels.
 - The x labels of a line chart no longer overlap when dates or numbers are
   unevenly spaced, and only name what a fixed `min` and `max` show.
