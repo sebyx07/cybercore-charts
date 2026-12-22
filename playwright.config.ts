@@ -52,7 +52,11 @@ export default defineConfig({
       animations: 'disabled',
       caret: 'hide',
       scale: 'css',
-      maxDiffPixelRatio: 0.001,
+      // Two runs in the pinned image differ by up to 290 pixels, on the pages with
+      // the most charts. A ratio would not do: 0.1% of a tall page is a whole
+      // sentence, and --update-snapshots leaves a baseline alone that is within it.
+      threshold: 0.01,
+      maxDiffPixels: 600,
     },
   },
 });
