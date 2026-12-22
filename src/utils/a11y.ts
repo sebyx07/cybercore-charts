@@ -19,13 +19,21 @@ const VISUALLY_HIDDEN =
   'position:absolute;width:1px;height:1px;margin:-1px;padding:0;border:0;' +
   'overflow:hidden;clip:rect(0 0 0 0);clip-path:inset(50%);white-space:nowrap;';
 
-function cell(tag: 'th' | 'td', text: string, scope?: 'col' | 'row'): HTMLTableCellElement {
-  const el = document.createElement(tag);
-  if (scope) {
-    el.setAttribute('scope', scope);
-  }
-  el.textContent = text;
-  return el;
+/** Adds a row of cells; `scope` tells which of them are headers */
+function addRow(
+  section: HTMLTableSectionElement,
+  values: string[],
+  scope: (column: number) => 'col' | 'row' | null
+): void {
+  const row = section.appendChild(document.createElement('tr'));
+  values.forEach((value, column) => {
+    const heads = scope(column);
+    const cell = row.appendChild(document.createElement(heads ? 'th' : 'td'));
+    if (heads) {
+      cell.setAttribute('scope', heads);
+    }
+    cell.textContent = value;
+  });
 }
 
 /**
@@ -38,28 +46,27 @@ export function createDataTable(data: ChartDataTable, className: string): HTMLTa
   table.style.cssText = VISUALLY_HIDDEN;
 
   const shown = data.rows.slice(0, MAX_TABLE_ROWS);
-  const caption = document.createElement('caption');
-  caption.textContent =
+  table.appendChild(document.createElement('caption')).textContent =
     shown.length < data.rows.length
       ? `${data.caption} (first ${shown.length} of ${data.rows.length} rows)`
       : data.caption;
-  table.appendChild(caption);
 
-  const head = document.createElement('thead');
-  const headRow = document.createElement('tr');
-  data.headers.forEach((header) => headRow.appendChild(cell('th', header, 'col')));
-  head.appendChild(headRow);
-  table.appendChild(head);
-
-  const body = document.createElement('tbody');
-  for (const row of shown) {
-    const tr = document.createElement('tr');
-    row.forEach((value, i) =>
-      tr.appendChild(i === 0 ? cell('th', value, 'row') : cell('td', value))
-    );
-    body.appendChild(tr);
-  }
-  table.appendChild(body);
-
+  const head = table.appendChild(document.createElement('thead'));
+  addRow(head, data.headers, () => 'col');
+  const body = table.appendChild(document.createElement('tbody'));
+  shown.forEach((row) => addRow(body, row, (column) => (column === 0 ? 'row' : null)));
   return table;
+}
+
+/**
+ * Box that takes a data table out of the page's layout. A table is laid out at
+ * the size of its content whatever its own width and overflow say, so a wide or
+ * long one would extend the page's scroll area; assistive technology still
+ * reads it inside the box.
+ */
+export function hideTable(table: HTMLTableElement): HTMLDivElement {
+  const box = document.createElement('div');
+  box.style.cssText = VISUALLY_HIDDEN;
+  box.appendChild(table);
+  return box;
 }

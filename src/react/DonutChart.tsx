@@ -6,7 +6,7 @@ import { forwardRef } from 'react';
 
 import { DonutChart } from '../charts/DonutChart';
 
-import { splitProps, useChartBinding, useChartHandle } from './useChart';
+import { named, splitProps, useChartBinding, useChartHandle } from './useChart';
 
 import type { ChartHandle } from './useChart';
 import type { ChartEventHandler, DonutChartOptions, DonutSegment } from '../types';
@@ -78,8 +78,8 @@ export type CyberDonutChartRef = ChartHandle<DonutChart, DonutChartOptions, Donu
  * <CyberDonutChart data={segments} centerText="128" centerSubtext="nodes" />
  * ```
  */
-export const CyberDonutChart = forwardRef<CyberDonutChartRef, CyberDonutChartProps>(
-  (props, ref) => {
+export const CyberDonutChart = /* @__PURE__ */ named(
+  /* @__PURE__ */ forwardRef<CyberDonutChartRef, CyberDonutChartProps>((props, ref) => {
     const [options, rest] = splitProps<DonutChartOptions, CyberDonutChartProps>(props, OPTION_KEYS);
     const { onSegmentHover, onSegmentClick, onResize, className, ...attributes } = rest;
 
@@ -97,9 +97,8 @@ export const CyberDonutChart = forwardRef<CyberDonutChartRef, CyberDonutChartPro
         {...attributes}
       />
     );
-  }
+  }),
+  'CyberDonutChart'
 );
-
-CyberDonutChart.displayName = 'CyberDonutChart';
 
 export default CyberDonutChart;

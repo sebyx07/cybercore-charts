@@ -1,0 +1,148 @@
+import { BUBBLES, SCATTER_SERIES, SCATTER_SINGLE } from '../data/series';
+
+import {
+  ANIMATE,
+  ariaLabel,
+  GLOW,
+  KEYBOARD,
+  LEGEND,
+  MOTION,
+  SCANLINES,
+  SHOW_GRID_X,
+  SHOW_GRID_Y,
+  TABLE,
+  THEME,
+} from './shared';
+import { validateScatter } from './validate';
+
+import type { PlaygroundDef } from './types';
+
+export const scatter: PlaygroundDef = {
+  slug: 'scatter',
+  lead: 'One mark per observation, placed by two quantities. Give points a size and it becomes a bubble chart with a third.',
+  useWhen: [
+    'Use it to see whether two quantities move together, where they cluster, and which points stand apart.',
+    'The trend line is a least-squares fit per series. It shows direction, not cause.',
+    'Bubble sizes are compared by area and only roughly. Put the quantity that matters most on an axis.',
+  ],
+  controls: [
+    {
+      kind: 'range',
+      key: 'pointRadius',
+      label: 'Point radius',
+      min: 2,
+      max: 12,
+      step: 1,
+      default: 5,
+      help: 'Radius of a point without a size, in pixels.',
+    },
+    {
+      kind: 'range',
+      key: 'maxRadius',
+      label: 'Largest bubble',
+      min: 8,
+      max: 48,
+      step: 2,
+      default: 22,
+      help: 'Radius of the point with the largest size. The others are scaled by area.',
+    },
+    {
+      kind: 'text',
+      key: 'xAxis.label',
+      label: 'X axis title',
+      default: '',
+      initial: 'Payload, KB',
+      help: 'Names the quantity on the x axis.',
+    },
+    {
+      kind: 'text',
+      key: 'yAxis.label',
+      label: 'Y axis title',
+      default: '',
+      initial: 'Response, ms',
+      help: 'Names the quantity on the y axis.',
+    },
+    {
+      kind: 'text',
+      key: 'sizeLabel',
+      label: 'Size name',
+      default: 'Size',
+      help: 'Names the size quantity in the tooltip and the data table.',
+    },
+    {
+      kind: 'switch',
+      key: 'showTrendLine',
+      label: 'Trend line',
+      default: false,
+      initial: true,
+      help: 'A least-squares line per series.',
+    },
+    {
+      kind: 'switch',
+      key: 'crosshair',
+      label: 'Crosshair',
+      default: true,
+      help: 'Projects the active point onto both axes.',
+    },
+    THEME,
+    SHOW_GRID_X,
+    SHOW_GRID_Y,
+    LEGEND,
+    GLOW,
+    SCANLINES,
+    ANIMATE,
+    ariaLabel('Response time against payload size'),
+  ],
+  dataKey: 'data',
+  dataLabel: 'Data',
+  dataShape:
+    'An array of { "x", "y" } points with numbers on both axes, or an array of { "id", "name", "data" } series. Add "size" for bubbles, "label" to name a point.',
+  presets: [
+    {
+      id: 'single',
+      label: 'One series',
+      value: SCATTER_SINGLE,
+      controls: {
+        'xAxis.label': 'Payload, KB',
+        'yAxis.label': 'Response, ms',
+        sizeLabel: 'Size',
+        showTrendLine: true,
+        ariaLabel: 'Response time against payload size',
+      },
+    },
+    {
+      id: 'clusters',
+      label: 'Three series',
+      value: SCATTER_SERIES,
+      controls: {
+        'xAxis.label': 'CPU, %',
+        'yAxis.label': 'Memory, %',
+        sizeLabel: 'Size',
+        showTrendLine: false,
+        ariaLabel: 'CPU against memory by node pool',
+      },
+    },
+    {
+      id: 'bubbles',
+      label: 'Bubbles',
+      value: BUBBLES,
+      controls: {
+        'xAxis.label': 'Requests, thousands per second',
+        'yAxis.label': 'Availability, %',
+        sizeLabel: 'Engineers',
+        showTrendLine: false,
+        ariaLabel: 'Services by traffic, availability and team size',
+      },
+    },
+  ],
+  validate: validateScatter,
+  height: 380,
+  fixed: { responsive: true },
+  accessibility: [
+    'Each point is announced with its series or label and both values, and its size when it has one.',
+    KEYBOARD,
+    TABLE,
+    MOTION,
+    'Every series has its own marker shape, so series stay apart without colour.',
+  ],
+};

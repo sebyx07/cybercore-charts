@@ -96,12 +96,15 @@ export function getXExtent(data: DataPoint[]): [number, number] {
   return extent(numericX);
 }
 
+/** Steps on an axis at most, whatever is asked for */
+const MAX_TICKS = 1000;
+
 /**
  * A "nice" tick step (1, 2, 5 or 10 times a power of ten) covering `range`
  * in about `tickCount` steps.
  */
 function niceStep(range: number, tickCount: number): number {
-  const roughStep = range / Math.max(1, tickCount);
+  const roughStep = range / clamp(tickCount, 1, MAX_TICKS);
   const magnitude = Math.pow(10, Math.floor(Math.log10(roughStep)));
   const normalized = roughStep / magnitude;
   const multiple = normalized <= 1 ? 1 : normalized <= 2 ? 2 : normalized <= 5 ? 5 : 10;
@@ -125,7 +128,7 @@ export function niceExtent(min: number, max: number, tickCount: number = 5): [nu
     }
     // Expand range by 10% on each side
     const padding = Math.abs(min) * 0.1 || 1;
-    return [min - padding, max + padding];
+    return [Math.max(min - padding, -Number.MAX_VALUE), Math.min(max + padding, Number.MAX_VALUE)];
   }
 
   if (min > max) {
@@ -133,7 +136,9 @@ export function niceExtent(min: number, max: number, tickCount: number = 5): [nu
   }
 
   const step = niceStep(max - min, tickCount);
-  return [Math.floor(min / step) * step, Math.ceil(max / step) * step];
+  const nice: [number, number] = [Math.floor(min / step) * step, Math.ceil(max / step) * step];
+  // A range near the limits of a number has no nice step
+  return nice.every(Number.isFinite) ? nice : [min, max];
 }
 
 /**
@@ -143,12 +148,20 @@ export function niceExtent(min: number, max: number, tickCount: number = 5): [nu
 export function generateTicks(min: number, max: number, count: number = 5): number[] {
   const [niceMin, niceMax] = niceExtent(min, max, count);
   const step = niceStep(niceMax - niceMin, count);
-  const ticks: number[] = [];
-
-  for (let value = niceMin; value <= niceMax + step / 2; value += step) {
-    ticks.push(round(value, 10));
+  const steps = Math.round((niceMax - niceMin) / step);
+  if (!Number.isFinite(steps)) {
+    return [niceMin, niceMax];
   }
-
+  // Rounds the error of the addition away, but never the step itself
+  const decimals = clamp(2 - Math.floor(Math.log10(step)), 10, 100);
+  const ticks: number[] = [];
+  for (let i = 0; i <= steps; i++) {
+    const tick = Number((niceMin + i * step).toFixed(decimals));
+    // Far from zero a step can be too small to change the number
+    if (Number.isFinite(tick) && tick !== ticks[ticks.length - 1]) {
+      ticks.push(tick);
+    }
+  }
   return ticks;
 }
 

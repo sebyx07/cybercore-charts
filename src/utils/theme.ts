@@ -6,8 +6,6 @@
  * live (no re-render needed); without it the built-in neon fallback applies.
  */
 
-import { cyberColors } from './colors';
-
 import type { ChartTheme } from '../types';
 
 type Hue = Exclude<ChartTheme, 'accent'>;
@@ -22,6 +20,18 @@ const ACCENT_TOKEN: Record<ThemeShade, string> = {
   dark: '--color-accent-dark',
 };
 
+/**
+ * Theme hues without cybercore-css: the shades of `cyberColors` that charts read. Written out here
+ * so that importing one chart leaves the full palette out of the bundle; tests/theme.test.ts
+ * compares the two.
+ */
+const FALLBACK: Record<Hue, Record<300 | 500 | 700, string>> = {
+  cyan: { 300: '#4dffff', 500: '#00f0ff', 700: '#0098a8' },
+  magenta: { 300: '#ff4dae', 500: '#ff00aa', 700: '#a8006e' },
+  green: { 300: '#4dffb9', 500: '#00ff88', 700: '#00a858' },
+  yellow: { 300: '#fff74d', 500: '#f0ff00', 700: '#98a800' },
+};
+
 function cssVar(token: string, fallback: string): string {
   return `var(${token}, ${fallback})`;
 }
@@ -33,10 +43,10 @@ function cssVar(token: string, fallback: string): string {
 export function themeColor(theme: ChartTheme = 'accent', shade: ThemeShade = 'base'): string {
   const step = SHADE_STEP[shade];
   if (theme === 'accent') {
-    return cssVar(ACCENT_TOKEN[shade], cyberColors.cyan[step]);
+    return cssVar(ACCENT_TOKEN[shade], FALLBACK.cyan[step]);
   }
-  const hue: Hue = theme in cyberColors ? theme : 'cyan';
-  return cssVar(`--cyber-${hue}-${step}`, cyberColors[hue][step]);
+  const hue: Hue = theme in FALLBACK ? theme : 'cyan';
+  return cssVar(`--cyber-${hue}-${step}`, FALLBACK[hue][step]);
 }
 
 /**
@@ -45,11 +55,11 @@ export function themeColor(theme: ChartTheme = 'accent', shade: ThemeShade = 'ba
  * the void surface, checked with both the built-in and cybercore-css values).
  */
 export const SERIES_PALETTE: ReadonlyArray<{ token: string; fallback: string }> = [
-  { token: '--cyber-cyan-500', fallback: cyberColors.cyan[500] },
-  { token: '--cyber-magenta-500', fallback: cyberColors.magenta[500] },
-  { token: '--cyber-yellow-500', fallback: cyberColors.yellow[500] },
+  { token: '--cyber-cyan-500', fallback: FALLBACK.cyan[500] },
+  { token: '--cyber-magenta-500', fallback: FALLBACK.magenta[500] },
+  { token: '--cyber-yellow-500', fallback: FALLBACK.yellow[500] },
   { token: '--cyber-violet-500', fallback: '#a35cff' },
-  { token: '--cyber-green-500', fallback: cyberColors.green[500] },
+  { token: '--cyber-green-500', fallback: FALLBACK.green[500] },
   { token: '--cyber-amber-500', fallback: '#ffb000' },
 ];
 
@@ -73,21 +83,21 @@ export function seriesColor(index: number, startTheme: ChartTheme = 'accent'): s
  */
 export const uiColors = {
   /** Tick labels, legend text */
-  text: cssVar('--color-text-secondary', cyberColors.chrome[200]),
+  text: cssVar('--color-text-secondary', '#dee2e6'),
   /** Secondary labels */
-  textMuted: cssVar('--color-text-muted', cyberColors.chrome[400]),
+  textMuted: cssVar('--color-text-muted', '#adb5bd'),
   /** Axis lines */
   axis: cssVar('--color-border-strong', 'rgba(173, 181, 189, 0.4)'),
   /** Grid lines */
   grid: cssVar('--color-border-default', 'rgba(108, 117, 125, 0.2)'),
   /** Chart surface */
-  background: cssVar('--color-bg-primary', cyberColors.void[500]),
+  background: cssVar('--color-bg-primary', '#06061a'),
   /** Tooltip surface */
   tooltipBg: cssVar('--color-bg-elevated', 'rgba(10, 10, 30, 0.95)'),
   /** Tooltip border */
   tooltipBorder: cssVar('--color-border-accent', 'rgba(0, 240, 255, 0.3)'),
   /** Tooltip text */
-  tooltipText: cssVar('--color-text-primary', cyberColors.chrome[100]),
+  tooltipText: cssVar('--color-text-primary', '#e9ecef'),
   /** Keyboard focus ring */
   focus: cssVar('--focus-ring-color', '#ffffff'),
   /** Chart typeface */
@@ -114,9 +124,51 @@ export function prefersReducedMotion(element: Element): boolean {
   );
 }
 
-/** High contrast from the OS or a cybercore-css `[data-contrast="high"]` ancestor */
+function forcedColors(): boolean {
+  return matchesMedia('(forced-colors: active)');
+}
+
+/** High contrast from the OS, forced colours or a cybercore-css `[data-contrast="high"]` ancestor */
 export function prefersHighContrast(element: Element): boolean {
   return (
-    matchesMedia('(prefers-contrast: more)') || element.closest('[data-contrast="high"]') !== null
+    matchesMedia('(prefers-contrast: more)') ||
+    forcedColors() ||
+    element.closest('[data-contrast="high"]') !== null
   );
+}
+
+/**
+ * System colour of the tokens charts read. Neighbours in SERIES_PALETTE differ, and the grid (also
+ * the track of a gauge) is none of the series colours.
+ */
+const SYSTEM_COLORS =
+  '--color-accent:LinkText;' +
+  '--color-accent-dark:LinkText;' +
+  '--cyber-cyan-500:LinkText;' +
+  '--cyber-cyan-700:LinkText;' +
+  '--cyber-magenta-500:GrayText;' +
+  '--cyber-magenta-700:GrayText;' +
+  '--cyber-green-500:CanvasText;' +
+  '--cyber-green-700:CanvasText;' +
+  '--cyber-yellow-500:CanvasText;' +
+  '--cyber-yellow-700:CanvasText;' +
+  '--cyber-violet-500:LinkText;' +
+  '--cyber-amber-500:GrayText;' +
+  '--color-text-primary:CanvasText;' +
+  '--color-text-secondary:CanvasText;' +
+  '--color-text-muted:CanvasText;' +
+  '--color-border-strong:CanvasText;' +
+  '--color-border-default:color-mix(in srgb,CanvasText,Canvas);' +
+  '--color-bg-primary:Canvas;' +
+  '--focus-ring-color:Highlight;';
+
+/**
+ * Forced colours (Windows contrast themes) replace the page's colours, but not the paint of SVG
+ * shapes: a light system theme would show the chart's light text on a light page. Points the
+ * tokens at system colours, for the chart and for any stylesheet that reads them.
+ */
+export function applySystemColors(svg: SVGSVGElement): void {
+  if (forcedColors()) {
+    svg.style.cssText += SYSTEM_COLORS;
+  }
 }

@@ -3,11 +3,12 @@
  * SVG line chart with cyberpunk styling, area fills, and glow effects
  */
 
+import { annotationValues } from '../features/annotations';
+import { appendWindow } from '../features/stream';
 import { formatNumber, fitLabel } from '../utils/format';
 import {
   clamp,
   createBandScale,
-  createInvertedScale,
   createLinearScale,
   cssEasing,
   generateTicks,
@@ -26,23 +27,23 @@ import {
   pointsToPath,
 } from '../utils/svg';
 import { uiColors } from '../utils/theme';
-import { TooltipManager } from '../utils/TooltipManager';
 
-import { BaseChart } from './BaseChart';
+import { CartesianChart } from './CartesianChart';
+import { mergeOptions } from './options';
 import {
   formatX,
   hasValue,
   isPresent,
   normalizeSeries,
   pointLabel,
-  seriesPaint,
-  seriesSummary,
   seriesTable,
   xKey,
 } from './series';
 
+import type { ChartItem } from './BaseChart';
+import type { UndefaultedOptionKeys } from './series';
 import type {
-  ChartPadding,
+  AppendOptions,
   DataPoint,
   DataSeries,
   LineChartOptions,
@@ -50,13 +51,14 @@ import type {
   Point,
 } from '../types';
 import type { ChartDataTable } from '../utils/a11y';
-import type { UndefaultedOptionKeys } from './series';
 
 // ============================================================================
 // Types and Defaults
 // ============================================================================
 
-type LineDefaults = Required<Omit<LineChartOptions, 'data' | UndefaultedOptionKeys>>;
+type LineDefaults = Required<
+  Omit<LineChartOptions, 'data' | 'annotations' | 'syncGroup' | UndefaultedOptionKeys>
+>;
 type ResolvedLineOptions = LineDefaults & LineChartOptions;
 
 /** A data point placed on screen */
@@ -64,9 +66,26 @@ interface Plotted extends Point {
   datum: DataPoint;
 }
 
+/** A drawn point. Streaming moves it to another datum instead of replacing it. */
+interface PointMark extends ChartItem {
+  datum: DataPoint;
+  showTooltip(): void;
+}
+
+/** The elements of a drawn series */
+interface SeriesPlot {
+  group: SVGGElement;
+  area?: SVGPathElement;
+  line?: SVGPathElement;
+  points?: SVGGElement;
+  marks: PointMark[];
+}
+
 interface LineScales {
-  /** Screen x of a point, or null when its x value cannot be placed */
-  xPos: (point: DataPoint) => number | null;
+  width: number;
+  height: number;
+  /** Screen position of an x value, or null when it cannot be placed */
+  xPos: (x: DataPoint['x']) => number | null;
   yScale: (value: number) => number;
   yTicks: number[];
   yMin: number;
@@ -128,6 +147,9 @@ const DEFAULT_OPTIONS: LineDefaults = {
 
 const TICK_FONT_SIZE = 11;
 
+/** Inline styles an entry animation leaves on lines and points */
+const ENTRY_STYLES = ['transition', 'stroke-dasharray', 'opacity', 'transform'];
+
 function linePath(points: Point[], interpolation: LineInterpolation): string {
   if (points.length < 2) {
     return points.length === 1 ? `M ${points[0].x} ${points[0].y}` : '';
@@ -150,11 +172,14 @@ function linePath(points: Point[], interpolation: LineInterpolation): string {
 // LineChart Class
 // ============================================================================
 
-export class LineChart extends BaseChart<ResolvedLineOptions, DataPoint[] | DataSeries[]> {
-  private series: DataSeries[] = [];
+export class LineChart extends CartesianChart<ResolvedLineOptions> {
+  /** Drawn series by index; streaming updates them in place */
+  private plots: SeriesPlot[] = [];
+  private entryAnimated = false;
+  private readonly drawLive = (): void => this.draw(true);
 
   constructor(container: HTMLElement | string, options: LineChartOptions) {
-    super(container, LineChart.mergeOptions(options), { width: 400, height: 300 });
+    super(container, mergeOptions(DEFAULT_OPTIONS, options), { width: 400, height: 300 });
     this.applyDimensions();
     this.series = normalizeSeries(this.options.data);
     this.createRoot(this.options.classPrefix, this.options.width, this.options.height);
@@ -166,23 +191,6 @@ export class LineChart extends BaseChart<ResolvedLineOptions, DataPoint[] | Data
   // ==========================================================================
   // Options
   // ==========================================================================
-
-  private static mergeOptions(options: LineChartOptions): ResolvedLineOptions {
-    const merged: ResolvedLineOptions = {
-      ...DEFAULT_OPTIONS,
-      ...options,
-      padding: { ...DEFAULT_OPTIONS.padding, ...options.padding },
-      animation: { ...DEFAULT_OPTIONS.animation, ...options.animation },
-      tooltip: { ...DEFAULT_OPTIONS.tooltip, ...options.tooltip },
-      xAxis: { ...DEFAULT_OPTIONS.xAxis, ...options.xAxis },
-      yAxis: { ...DEFAULT_OPTIONS.yAxis, ...options.yAxis },
-      legend: { ...DEFAULT_OPTIONS.legend, ...options.legend },
-    };
-    if (typeof options.glow === 'object') {
-      merged.glow = { enabled: true, ...options.glow };
-    }
-    return merged;
-  }
 
   private applyDimensions(): void {
     const dims = this.validateDimensions(this.options.width, this.options.height, 'LineChart');
@@ -201,7 +209,7 @@ export class LineChart extends BaseChart<ResolvedLineOptions, DataPoint[] | Data
     if (!this.defs) {
       return;
     }
-    this.addEffectDefinitions(this.options.glow, this.scanlinesEnabled());
+    this.addEffectDefinitions(this.options.glow, this.scanlinesEnabled(), true);
     this.series.forEach((series, index) => {
       const color = this.colorOf(series, index);
       this.defs?.appendChild(
@@ -213,10 +221,6 @@ export class LineChart extends BaseChart<ResolvedLineOptions, DataPoint[] | Data
     });
   }
 
-  private colorOf(series: DataSeries, index: number): string {
-    return seriesPaint(series, index, this.series.length, this.options.theme);
-  }
-
   // ==========================================================================
   // Rendering
   // ==========================================================================
@@ -225,25 +229,36 @@ export class LineChart extends BaseChart<ResolvedLineOptions, DataPoint[] | Data
    * Renders the chart.
    */
   render(): void {
+    this.draw(false);
+  }
+
+  /**
+   * @param live - Redraw after append(): lines and points are moved to the new
+   * data instead of built again, so a frame is cheap and keyboard focus stays
+   */
+  private draw(live: boolean): void {
     if (!this.svg) {
       return;
     }
     const animate = this.takeEntryAnimation();
-    this.resetItems();
-    this.chartArea?.remove();
-
-    this.chartArea = createGroup(`${this.options.classPrefix}__area`);
-    this.svg.appendChild(this.chartArea);
-
-    const padding = this.options.padding as ChartPadding;
-    const chartWidth = Math.max(0, this.options.width - padding.left - padding.right);
-    const chartHeight = Math.max(0, this.options.height - padding.top - padding.bottom);
-    const scales = this.calculateScales(chartWidth, chartHeight);
-
-    if (this.options.xAxis.show || this.options.yAxis.show) {
-      this.renderAxes(chartWidth, chartHeight, scales);
+    if (live && this.chartArea) {
+      for (const layer of [...this.chartArea.children]) {
+        if (!layer.hasAttribute('data-series-id')) {
+          layer.remove();
+        }
+      }
+    } else {
+      this.resetItems();
+      this.plots = [];
+      this.chartArea?.remove();
+      this.chartArea = createGroup(`${this.options.classPrefix}__area`);
+      this.svg.appendChild(this.chartArea);
     }
+
+    const scales = this.calculateScales();
     this.renderSeries(scales, animate);
+    const { firstElementChild: first, lastElementChild: last } = this.chartArea;
+    this.chartArea.prepend(...this.renderAxes(scales));
 
     if (this.options.legend.show && this.series.length > 1) {
       this.renderLegend(
@@ -251,16 +266,38 @@ export class LineChart extends BaseChart<ResolvedLineOptions, DataPoint[] | Data
         'line'
       );
     }
+    this.renderAnnotations(first, last);
     if (this.scanlinesEnabled()) {
       this.chartArea.appendChild(this.createScanlinesOverlay());
     }
 
-    this.updateAccessibility('Line chart', seriesSummary(this.series, this.options.locale));
+    this.syncLink();
+    const describe = () => this.describe('Line chart');
+    if (live) {
+      this.refreshActiveMark();
+      this.describeLive(describe);
+    } else {
+      describe();
+    }
   }
 
-  private calculateScales(chartWidth: number, chartHeight: number): LineScales {
-    let dataMin = Infinity;
-    let dataMax = -Infinity;
+  /** The mark under the pointer or focus shows another point now: so do its tooltip and cursor */
+  private refreshActiveMark(): void {
+    const active = this.plots.flatMap((plot) => plot.marks).find((m) => m === this.activeItem);
+    if (active) {
+      active.showTooltip();
+      this.activeItemChanged(active);
+    }
+  }
+
+  private calculateScales(): LineScales {
+    const { yAxis, xAxis, annotations } = this.options;
+    const padding = this.getPadding();
+    const width = Math.max(0, this.options.width - padding.left - padding.right);
+    const height = Math.max(0, this.options.height - padding.top - padding.bottom);
+    const marked = annotationValues(annotations);
+    let dataMin = Math.min(...marked);
+    let dataMax = Math.max(...marked);
     const xs = new Map<string, DataPoint['x']>();
 
     for (const series of this.series) {
@@ -279,16 +316,15 @@ export class LineChart extends BaseChart<ResolvedLineOptions, DataPoint[] | Data
       }
     }
 
-    const { yAxis, xAxis } = this.options;
-    const hasData = dataMin <= dataMax;
     const [niceMin, niceMax] = niceExtent(
-      yAxis.min ?? (hasData ? Math.min(0, dataMin) : 0),
-      yAxis.max ?? (hasData ? Math.max(0, dataMax) : 100),
+      yAxis.min ?? Math.min(0, dataMin),
+      // Without any value the axis runs to 100
+      yAxis.max ?? (dataMin <= dataMax ? Math.max(0, dataMax) : 100),
       yAxis.ticks
     );
     const yMin = yAxis.min ?? niceMin;
     const yMax = yAxis.max ?? niceMax;
-    const yScale = createInvertedScale(yMin, yMax, 0, chartHeight);
+    const yScale = createLinearScale(yMin, yMax, height, 0);
     const yTicks = generateTicks(yMin, yMax, yAxis.ticks).filter(
       (tick) => tick >= yMin - 1e-9 && tick <= yMax + 1e-9
     );
@@ -296,7 +332,9 @@ export class LineChart extends BaseChart<ResolvedLineOptions, DataPoint[] | Data
     const xValues = [...xs.values()];
     const first = xValues[0];
     const isNumeric = typeof first === 'number' || first instanceof Date;
-    let xPos: (point: DataPoint) => number | null;
+    let xPos: (x: DataPoint['x']) => number | null;
+    // Half the room a category has on the axis; none on a continuous one
+    let reach = 0;
 
     if (isNumeric) {
       const toNumber = (x: DataPoint['x']): number =>
@@ -317,118 +355,111 @@ export class LineChart extends BaseChart<ResolvedLineOptions, DataPoint[] | Data
         lo -= 1;
         hi += 1;
       }
-      const scale = createLinearScale(lo, hi, 0, chartWidth);
-      xPos = (point) => {
-        const n = toNumber(point.x);
+      const scale = createLinearScale(lo, hi, 0, width);
+      xPos = (x) => {
+        const n = toNumber(x);
         return Number.isFinite(n) ? scale(n) : null;
       };
     } else {
       const band = createBandScale(
         xValues.map((x) => xKey(x)),
         0,
-        chartWidth,
+        width,
         0.1
       );
-      xPos = (point) => band.scale(xKey(point.x)) + band.bandwidth / 2;
+      reach = width / xValues.length / 2;
+      xPos = (x) => (xs.has(xKey(x)) ? band.scale(xKey(x)) + band.bandwidth / 2 : null);
     }
+    this.xValues = xValues;
+    this.frame = {
+      width,
+      height,
+      flipped: false,
+      value: yScale,
+      slot: (x) => {
+        const centre = xPos(x);
+        return centre === null ? null : [centre - reach, centre, centre + reach];
+      },
+    };
 
     const step = Math.max(1, Math.ceil(xValues.length / (xAxis.ticks || 5)));
     const xTicks = xValues
       .filter((_, i) => i % step === 0)
       .map((x) => ({
-        x: xPos({ x, y: 0 }) ?? 0,
+        x: xPos(x) ?? 0,
         text: xAxis.formatLabel
           ? xAxis.formatLabel(x as number | string)
           : formatX(x, this.options.locale),
       }));
-    const xLabelWidth = xTicks.length > 0 ? chartWidth / xTicks.length - 4 : chartWidth;
+    const xLabelWidth = xTicks.length > 0 ? width / xTicks.length - 4 : width;
 
-    return { xPos, yScale, yTicks, yMin, yMax, xTicks, xLabelWidth };
+    return { width, height, xPos, yScale, yTicks, yMin, yMax, xTicks, xLabelWidth };
   }
 
-  private renderAxes(chartWidth: number, chartHeight: number, scales: LineScales): void {
-    const prefix = this.options.classPrefix;
-    const padding = this.options.padding as ChartPadding;
-    const axisGroup = createGroup(`${prefix}__axes`, `translate(${padding.left}, ${padding.top})`);
-    axisGroup.setAttribute('aria-hidden', 'true');
-
-    if (this.options.yAxis.show) {
-      const yAxisGroup = createGroup(`${prefix}__y-axis`);
-      yAxisGroup.appendChild(
-        createLine(0, 0, 0, chartHeight, {
-          stroke: uiColors.axis,
-          className: `${prefix}__axis-line`,
+  private renderAxes(scales: LineScales): SVGGElement[] {
+    const { classPrefix: prefix, locale, xAxis, yAxis } = this.options;
+    if (!xAxis.show && !yAxis.show) {
+      return [];
+    }
+    const { width, height } = scales;
+    const { left, top } = this.getPadding();
+    const axes = createGroup(`${prefix}__axes`, `translate(${left}, ${top})`);
+    axes.setAttribute('aria-hidden', 'true');
+    let axis = axes;
+    const line = (kind: 'axis' | 'grid', x1: number, y1: number, x2: number, y2: number) =>
+      axis.appendChild(
+        createLine(x1, y1, x2, y2, {
+          stroke: uiColors[kind],
+          strokeDasharray: kind === 'grid' ? '4 4' : undefined,
+          className: `${prefix}__${kind}-line`,
         })
       );
-      const format =
-        this.options.yAxis.formatLabel ??
-        ((v: number | string) => formatNumber(Number(v), this.options.locale));
+    const label = (
+      x: number,
+      y: number,
+      text: string,
+      maxWidth: number,
+      textAnchor: 'end' | 'middle'
+    ) =>
+      axis.appendChild(
+        createText(x, y, fitLabel(text, maxWidth, TICK_FONT_SIZE), {
+          fill: uiColors.text,
+          fontSize: TICK_FONT_SIZE,
+          textAnchor,
+          className: `${prefix}__tick-label`,
+          title: text,
+        })
+      );
 
+    if (yAxis.show) {
+      axis = axes.appendChild(createGroup(`${prefix}__y-axis`));
+      line('axis', 0, 0, 0, height);
       for (const tick of scales.yTicks) {
         const y = scales.yScale(tick);
-        if (this.options.yAxis.showGrid) {
-          yAxisGroup.appendChild(
-            createLine(0, y, chartWidth, y, {
-              stroke: uiColors.grid,
-              strokeDasharray: '4 4',
-              className: `${prefix}__grid-line`,
-            })
-          );
+        if (yAxis.showGrid) {
+          line('grid', 0, y, width, y);
         }
-        if (this.options.yAxis.showLabels) {
-          const text = format(tick);
-          yAxisGroup.appendChild(
-            createText(-10, y, fitLabel(text, padding.left - 12, TICK_FONT_SIZE), {
-              fill: uiColors.text,
-              fontSize: TICK_FONT_SIZE,
-              textAnchor: 'end',
-              className: `${prefix}__tick-label`,
-              title: text,
-            })
-          );
+        if (yAxis.showLabels) {
+          const text = yAxis.formatLabel?.(tick) ?? formatNumber(tick, locale);
+          label(-10, y, text, left - 12, 'end');
         }
       }
-      axisGroup.appendChild(yAxisGroup);
     }
 
-    if (this.options.xAxis.show) {
-      const xAxisGroup = createGroup(`${prefix}__x-axis`);
-      xAxisGroup.appendChild(
-        createLine(0, chartHeight, chartWidth, chartHeight, {
-          stroke: uiColors.axis,
-          className: `${prefix}__axis-line`,
-        })
-      );
-      for (const tick of scales.xTicks) {
-        if (this.options.xAxis.showGrid) {
-          xAxisGroup.appendChild(
-            createLine(tick.x, 0, tick.x, chartHeight, {
-              stroke: uiColors.grid,
-              strokeDasharray: '4 4',
-              className: `${prefix}__grid-line`,
-            })
-          );
+    if (xAxis.show) {
+      axis = axes.appendChild(createGroup(`${prefix}__x-axis`));
+      line('axis', 0, height, width, height);
+      for (const { x, text } of scales.xTicks) {
+        if (xAxis.showGrid) {
+          line('grid', x, 0, x, height);
         }
-        if (this.options.xAxis.showLabels) {
-          xAxisGroup.appendChild(
-            createText(
-              tick.x,
-              chartHeight + 20,
-              fitLabel(tick.text, scales.xLabelWidth, TICK_FONT_SIZE),
-              {
-                fill: uiColors.text,
-                fontSize: TICK_FONT_SIZE,
-                className: `${prefix}__tick-label`,
-                title: tick.text,
-              }
-            )
-          );
+        if (xAxis.showLabels) {
+          label(x, height + 20, text, scales.xLabelWidth, 'middle');
         }
       }
-      axisGroup.appendChild(xAxisGroup);
     }
 
-    this.chartArea?.appendChild(axisGroup);
+    return [axes];
   }
 
   /**
@@ -439,7 +470,7 @@ export class LineChart extends BaseChart<ResolvedLineOptions, DataPoint[] | Data
     const runs: Plotted[][] = [];
     let run: Plotted[] = [];
     for (const datum of series.data) {
-      const x = hasValue(datum) ? scales.xPos(datum) : null;
+      const x = hasValue(datum) ? scales.xPos(datum.x) : null;
       if (x === null) {
         if (!this.options.connectNulls && run.length > 0) {
           runs.push(run);
@@ -461,12 +492,11 @@ export class LineChart extends BaseChart<ResolvedLineOptions, DataPoint[] | Data
    */
   private reduceRuns(runs: Plotted[][]): Plotted[][] {
     const { maxPoints, simplifyTolerance } = this.options;
-    const total = runs.reduce((sum, run) => sum + run.length, 0);
-    if (!(maxPoints > 0) || !Number.isFinite(maxPoints) || total <= maxPoints) {
+    if (!(maxPoints > 0) || runs.flat().length <= maxPoints) {
       return runs;
     }
     let reduced = runs.map((run) => simplifyIndices(run, simplifyTolerance).map((i) => run[i]));
-    const remaining = reduced.reduce((sum, run) => sum + run.length, 0);
+    const remaining = reduced.flat().length;
     if (remaining > maxPoints) {
       const every = Math.ceil(remaining / maxPoints);
       reduced = reduced.map((run) => run.filter((_, i) => i % every === 0));
@@ -475,22 +505,76 @@ export class LineChart extends BaseChart<ResolvedLineOptions, DataPoint[] | Data
   }
 
   private renderSeries(scales: LineScales, animate: boolean): void {
-    const prefix = this.options.classPrefix;
-    const padding = this.options.padding as ChartPadding;
+    const { classPrefix: prefix, showArea, showPoints } = this.options;
+    const { left, top } = this.getPadding();
     const baseline = scales.yScale(clamp(0, scales.yMin, scales.yMax));
-    const single = this.series.length === 1;
 
     this.series.forEach((series, seriesIndex) => {
+      const plot = (this.plots[seriesIndex] ??= {
+        group: createGroup(`${prefix}__series`, `translate(${left}, ${top})`),
+        marks: [],
+      });
       if (series.visible === false) {
         return;
       }
-      const group = createGroup(`${prefix}__series`, `translate(${padding.left}, ${padding.top})`);
+      const { group, marks } = plot;
       group.setAttribute('data-series-id', series.id);
       const color = this.colorOf(series, seriesIndex);
       const runs = this.reduceRuns(this.plotRuns(series, scales));
       const paths = runs.map((run) => linePath(run, this.options.interpolation));
+      if (this.entryAnimated) {
+        // New data ends the entry animation: its dash length and origins no longer fit
+        for (const element of [plot.line, ...marks.map((mark) => mark.element)]) {
+          ENTRY_STYLES.forEach((property) => element?.style.removeProperty(property));
+        }
+      }
 
-      if (this.options.showArea) {
+      /** Draws a path under what is there, or moves the one drawn before */
+      const drawPath = (
+        part: 'line' | 'area',
+        d: string,
+        style: Parameters<typeof createPath>[1]
+      ): SVGPathElement | null => {
+        const drawn = plot[part];
+        drawn?.setAttribute('d', d);
+        if (drawn || !d) {
+          return null;
+        }
+        const path = createPath(d, style);
+        path.setAttribute('aria-hidden', 'true');
+        group.prepend(path);
+        return (plot[part] = path);
+      };
+
+      if (showPoints) {
+        const points = (plot.points ??= group.appendChild(createGroup(`${prefix}__points`)));
+        const plotted = runs.flat();
+        plotted.forEach((point, i) => {
+          if (marks[i]) {
+            this.moveMark(marks[i], point, color);
+          } else {
+            marks.push(this.createMark(seriesIndex, point, color, points));
+          }
+          if (animate) {
+            this.animatePoint(marks[i].element, point, i, plotted.length);
+          }
+        });
+        this.dropMarks(marks, plotted.length);
+      }
+
+      const line = drawPath('line', runs.some((run) => run.length > 1) ? paths.join(' ') : '', {
+        stroke: color,
+        strokeWidth: this.options.lineWidth,
+        className: `${prefix}__line`,
+      });
+      if (line) {
+        this.applyGlow(line);
+        if (animate) {
+          this.animatePath(line);
+        }
+      }
+
+      if (showArea) {
         const area = runs
           .map((run, i) =>
             run.length < 2
@@ -499,85 +583,90 @@ export class LineChart extends BaseChart<ResolvedLineOptions, DataPoint[] | Data
           )
           .filter(Boolean)
           .join(' ');
-        if (area) {
-          const areaPath = createPath(area, {
-            fill: this.url(`area-${seriesIndex}`),
-            stroke: 'none',
-            className: `${prefix}__area-fill`,
-          });
-          areaPath.setAttribute('aria-hidden', 'true');
-          group.appendChild(areaPath);
-        }
-      }
-
-      if (runs.some((run) => run.length > 1)) {
-        const line = createPath(paths.join(' '), {
-          stroke: color,
-          strokeWidth: this.options.lineWidth,
-          className: `${prefix}__line`,
+        drawPath('area', area, {
+          fill: this.url(`area-${seriesIndex}`),
+          stroke: 'none',
+          className: `${prefix}__area-fill`,
         });
-        line.setAttribute('aria-hidden', 'true');
-        this.applyGlow(line);
-        if (animate) {
-          this.animatePath(line);
-        }
-        group.appendChild(line);
       }
 
-      if (this.options.showPoints) {
-        const pointsGroup = createGroup(`${prefix}__points`);
-        const plotted = runs.flat();
-        plotted.forEach((point, index) => {
-          const circle = createCircle(point.x, point.y, this.options.pointRadius, {
-            fill: color,
-            className: `${prefix}__point`,
-          });
-          this.addPointItem(circle, point.datum, series, color, single);
-          if (animate) {
-            this.animatePoint(circle, point, index, plotted.length);
-          }
-          pointsGroup.appendChild(circle);
-        });
-        group.appendChild(pointsGroup);
+      if (!group.parentNode) {
+        this.chartArea?.appendChild(group);
       }
-
-      this.chartArea?.appendChild(group);
     });
+    this.items = this.plots.flatMap((plot) => plot.marks);
+    this.entryAnimated = animate;
   }
 
-  private addPointItem(
-    circle: SVGCircleElement,
-    point: DataPoint,
-    series: DataSeries,
+  private createMark(
+    seriesIndex: number,
+    { x, y, datum }: Plotted,
     color: string,
-    single: boolean
-  ): void {
-    const xLabel = pointLabel(point, this.options.locale);
-    const value = formatNumber(point.y, this.options.locale);
-    this.addItem({
-      element: circle,
-      label: single ? `${xLabel}: ${value}` : `${series.name}, ${xLabel}: ${value}`,
+    points: SVGGElement
+  ): PointMark {
+    const { locale } = this.options;
+    const element = createCircle(x, y, this.options.pointRadius, {
+      fill: this.markColor(datum, color),
+      className: `${this.options.classPrefix}__point`,
+    });
+    const single = this.series.length === 1;
+    // Read when they are used: streaming changes the datum and the series
+    const seriesOf = () => this.series[seriesIndex];
+    const emit = (type: 'pointHover' | 'pointClick', originalEvent?: MouseEvent) =>
+      this.emit(type, {
+        type,
+        target: element,
+        data: { point: mark.datum, series: seriesOf() },
+        originalEvent,
+      });
+    const mark: PointMark = {
+      element,
+      datum,
+      get x() {
+        return mark.datum.x;
+      },
+      get label() {
+        const text = `${pointLabel(mark.datum, locale)}: ${formatNumber(mark.datum.y, locale)}`;
+        return single ? text : `${seriesOf().name}, ${text}`;
+      },
+      showTooltip: () => {
+        const swatch = this.markColor(mark.datum, color);
+        this.showTooltip(this.tooltipContent(mark.datum, seriesOf(), swatch), element);
+      },
       enter: (event) => {
-        this.emit('pointHover', {
-          type: 'pointHover',
-          target: circle,
-          data: { point, series },
-          originalEvent: event,
-        });
-        const content = this.options.tooltip.formatter
-          ? this.options.tooltip.formatter(point, series)
-          : TooltipManager.createDataPointContent(series.name, color, xLabel, value, 'circle');
-        this.showTooltip(content, circle);
+        emit('pointHover', event);
+        mark.showTooltip();
       },
       leave: () => this.hideTooltip(),
-      activate: (event) =>
-        this.emit('pointClick', {
-          type: 'pointClick',
-          target: circle,
-          data: { point, series },
-          originalEvent: event,
-        }),
-    });
+      activate: (event) => emit('pointClick', event),
+    };
+    points.appendChild(element);
+    this.addItem(mark);
+    return mark;
+  }
+
+  /** Shows another point with a drawn mark */
+  private moveMark(mark: PointMark, { x, y, datum }: Plotted, color: string): void {
+    mark.element.setAttribute('cx', String(x));
+    mark.element.setAttribute('cy', String(y));
+    if (mark.datum.color !== datum.color) {
+      mark.element.style.setProperty('fill', this.markColor(datum, color));
+    }
+    mark.datum = datum;
+  }
+
+  /** Removes the marks past `count`. A tab stop, and focus with it, moves to the last one left. */
+  private dropMarks(marks: PointMark[], count: number): void {
+    for (const { element } of marks.splice(count)) {
+      const last = marks[count - 1]?.element;
+      if (last && element.getAttribute('tabindex') === '0') {
+        last.setAttribute('tabindex', '0');
+        if (element.matches(':focus')) {
+          last.focus();
+        }
+      }
+      element.remove();
+    }
   }
 
   private animatePath(path: SVGPathElement): void {
@@ -594,7 +683,7 @@ export class LineChart extends BaseChart<ResolvedLineOptions, DataPoint[] | Data
     });
   }
 
-  private animatePoint(circle: SVGCircleElement, point: Point, index: number, count: number): void {
+  private animatePoint(circle: SVGElement, point: Point, index: number, count: number): void {
     const { duration } = this.options.animation;
     circle.style.opacity = '0';
     circle.style.transform = 'scale(0)';
@@ -632,10 +721,32 @@ export class LineChart extends BaseChart<ResolvedLineOptions, DataPoint[] | Data
   }
 
   /**
+   * Adds points to the end of a series without replaying the entry animation.
+   * Calls between two frames are drawn together.
+   */
+  append(points: DataPoint | DataPoint[], options: AppendOptions = {}): void {
+    if (!this.svg) {
+      return;
+    }
+    const { window, series: id = this.series[0]?.id ?? 'series-0' } = options;
+    const target = this.series.find((series) => series.id === id);
+    if (!target) {
+      const name = options.series ?? 'Series 1';
+      this.series = [...this.series, { id, name, data: appendWindow([], points, window) }];
+      this.rebuildDefinitions();
+      this.render();
+      return;
+    }
+    const extended = { ...target, data: appendWindow(target.data, points, window) };
+    this.series = this.series.map((series) => (series === target ? extended : series));
+    this.queueRedraw(this.drawLive);
+  }
+
+  /**
    * Update chart options. Data, theme, size and effects may all change.
    */
   setOptions(options: Partial<LineChartOptions>): void {
-    this.options = LineChart.mergeOptions({ ...this.options, ...options });
+    this.options = mergeOptions(DEFAULT_OPTIONS, { ...this.options, ...options });
     if (!this.svg) {
       return;
     }
@@ -651,7 +762,7 @@ export class LineChart extends BaseChart<ResolvedLineOptions, DataPoint[] | Data
    * Destroy chart and clean up
    */
   override destroy(): void {
-    this.series = [];
+    this.plots = [];
     super.destroy();
   }
 }

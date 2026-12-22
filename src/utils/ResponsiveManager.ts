@@ -24,12 +24,12 @@ export interface ResponsiveManagerOptions {
  * Follows SRP by handling only resize-related concerns
  */
 export class ResponsiveManager {
-  private resizeObserver: ResizeObserver | null = null;
   private container: HTMLElement;
   private callback: ResizeCallback;
   private enabled: boolean;
-  private windowResizeHandler: (() => void) | null = null;
   private throttleMs: number;
+  /** Ends the observation; null while there is none */
+  private stop: (() => void) | null = null;
   private rafId: number | null = null;
   private pendingResize: { width: number; height: number } | null = null;
   private lastResizeTime: number = 0;
@@ -47,50 +47,31 @@ export class ResponsiveManager {
   }
 
   /**
-   * Throttled callback wrapper using requestAnimationFrame
-   * Ensures smooth resizing at max 60fps
+   * Reports a size now, or on the next frame when the last report is younger than the throttle
+   * interval. A box without area (a hidden container) is not reported.
    */
-  private throttledCallback(width: number, height: number): void {
-    // Store the pending resize dimensions
+  private report({ width, height }: { width: number; height: number }): void {
+    if (!(width > 0 && height > 0)) {
+      return;
+    }
     this.pendingResize = { width, height };
-
-    // If throttling is disabled, call directly
-    if (this.throttleMs <= 0) {
-      this.callback(width, height);
-      return;
-    }
-
-    // If we already have a RAF scheduled, skip (it will use the latest pending values)
-    if (this.rafId !== null) {
-      return;
-    }
-
-    const now = performance.now();
-    const timeSinceLastResize = now - this.lastResizeTime;
-
-    // If enough time has passed, execute immediately
-    if (timeSinceLastResize >= this.throttleMs) {
+    if (performance.now() - this.lastResizeTime >= this.throttleMs) {
       this.executeResize();
-      return;
+    } else {
+      this.rafId ??= requestAnimationFrame(() => this.executeResize());
     }
-
-    // Schedule the resize for the next animation frame
-    this.rafId = requestAnimationFrame(() => {
-      this.executeResize();
-    });
   }
 
   /**
    * Execute the pending resize callback
    */
   private executeResize(): void {
+    const size = this.pendingResize;
     this.rafId = null;
+    this.pendingResize = null;
     this.lastResizeTime = performance.now();
-
-    if (this.pendingResize) {
-      const { width, height } = this.pendingResize;
-      this.pendingResize = null;
-      this.callback(width, height);
+    if (size) {
+      this.callback(size.width, size.height);
     }
   }
 
@@ -99,39 +80,20 @@ export class ResponsiveManager {
    * Includes fallback for browsers without ResizeObserver support
    */
   setup(): void {
-    if (!this.enabled) {
+    if (!this.enabled || typeof window === 'undefined') {
       return;
     }
-
-    if (typeof window === 'undefined') {
-      return; // SSR guard
+    if (typeof ResizeObserver === 'undefined') {
+      const onResize = () => this.report(this.container.getBoundingClientRect());
+      window.addEventListener('resize', onResize);
+      this.stop = () => window.removeEventListener('resize', onResize);
+      return;
     }
-
-    // Check for ResizeObserver support at runtime
-    // Using typeof check to avoid TypeScript's type narrowing issues
-    const hasResizeObserver = typeof ResizeObserver !== 'undefined';
-
-    if (hasResizeObserver) {
-      this.resizeObserver = new ResizeObserver((entries) => {
-        const entry = entries[0];
-        if (entry) {
-          const { width, height } = entry.contentRect;
-          if (width > 0 && height > 0) {
-            this.throttledCallback(width, height);
-          }
-        }
-      });
-      this.resizeObserver.observe(this.container);
-    } else {
-      // Fallback for older browsers - use window resize
-      this.windowResizeHandler = () => {
-        const rect = this.container.getBoundingClientRect();
-        if (rect.width > 0 && rect.height > 0) {
-          this.throttledCallback(rect.width, rect.height);
-        }
-      };
-      window.addEventListener('resize', this.windowResizeHandler);
-    }
+    const observer = new ResizeObserver((entries) => {
+      entries.slice(0, 1).forEach((entry) => this.report(entry.contentRect));
+    });
+    observer.observe(this.container);
+    this.stop = () => observer.disconnect();
   }
 
   /**
@@ -179,23 +141,12 @@ export class ResponsiveManager {
    * Clean up the ResizeObserver
    */
   destroy(): void {
-    // Cancel any pending RAF
     if (this.rafId !== null) {
       cancelAnimationFrame(this.rafId);
       this.rafId = null;
     }
-
     this.pendingResize = null;
-
-    if (this.resizeObserver) {
-      this.resizeObserver.disconnect();
-      this.resizeObserver = null;
-    }
-
-    // Clean up fallback handler if it exists
-    if (this.windowResizeHandler) {
-      window.removeEventListener('resize', this.windowResizeHandler);
-      this.windowResizeHandler = null;
-    }
+    this.stop?.();
+    this.stop = null;
   }
 }

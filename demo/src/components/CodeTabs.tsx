@@ -83,8 +83,12 @@ function CodeTabs({ label, tabs }: CodeTabsProps) {
           hidden={index !== active}
           className="site-tabs__panel"
         >
-          <CodeBlock code={tab.code} language={tab.language} title={tab.label} />
-          {tab.note ? <p className="site-tabs__note">{tab.note}</p> : null}
+          {index === active ? (
+            <>
+              <CodeBlock code={tab.code} language={tab.language} title={tab.label} />
+              {tab.note ? <p className="site-tabs__note">{tab.note}</p> : null}
+            </>
+          ) : null}
         </div>
       ))}
     </div>

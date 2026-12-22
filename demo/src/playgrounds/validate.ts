@@ -1,3 +1,5 @@
+import { parseLocalDate } from '../lib/dates';
+
 /**
  * Checks for data typed into a playground. Each returns a sentence saying
  * what is wrong, or null when the value can go to the chart as it is.
@@ -111,5 +113,86 @@ export function validateThresholds(value: unknown): string | null {
       return `${where} needs a "theme" or a "color".`;
     }
     return null;
+  });
+}
+
+/** An array of { x, y } points where both are numbers, or an array of such series. */
+export function validateScatter(value: unknown): string | null {
+  const shape = validatePointsOrSeries(value);
+  if (shape) {
+    return shape;
+  }
+  type Row = Record<string, unknown>;
+  const points = (value as Row[]).flatMap((item) =>
+    Array.isArray(item.data) ? (item.data as Row[]) : [item]
+  );
+  return firstError(points, (point, index) => {
+    if (!isNumber(point.x)) {
+      return `Point ${index + 1} needs "x": a number. Both axes of a scatter chart are quantities.`;
+    }
+    return point.size !== undefined && !isNumber(point.size)
+      ? `Point ${index + 1}: "size" is a number.`
+      : null;
+  });
+}
+
+/** Cells { x, y, value } of a matrix, or days { date, value } of a calendar. */
+export function validateHeatmap(value: unknown): string | null {
+  const arrayError = nonEmptyArray(value);
+  if (arrayError) {
+    return arrayError;
+  }
+  return firstError(value as unknown[], (cell, index) => {
+    const where = `Cell ${index + 1}`;
+    if (!isRecord(cell)) {
+      return `${where} is not an object like { "x": "08h", "y": "Mon", "value": 12 }.`;
+    }
+    if ('date' in cell) {
+      if (!parseLocalDate(cell.date)) {
+        return `${where} needs "date": a day like "2026-03-01".`;
+      }
+    } else if (['x', 'y'].some((key) => typeof cell[key] !== 'string' && !isNumber(cell[key]))) {
+      return `${where} needs "x" and "y": labels or numbers.`;
+    }
+    return cell.value === null || isNumber(cell.value)
+      ? null
+      : `${where} needs "value": a number, or null for a missing cell.`;
+  });
+}
+
+const PRICES = ['open', 'high', 'low', 'close'];
+
+/** An array of { x, open, high, low, close } sessions. */
+export function validateSessions(value: unknown): string | null {
+  const arrayError = nonEmptyArray(value);
+  if (arrayError) {
+    return arrayError;
+  }
+  return firstError(value as unknown[], (session, index) => {
+    const where = `Session ${index + 1}`;
+    if (!isRecord(session)) {
+      return `${where} is not an object with "x", "open", "high", "low" and "close".`;
+    }
+    if (typeof session.x !== 'string' && !isNumber(session.x)) {
+      return `${where} needs "x": a day like "2026-03-02", a label or a number.`;
+    }
+    const missing = PRICES.find((key) => !isNumber(session[key]));
+    return missing ? `${where} needs "${missing}": a number.` : null;
+  });
+}
+
+/** An array of { label, value } tiles, or of { label, children } groups. */
+export function validateTiles(value: unknown): string | null {
+  const arrayError = nonEmptyArray(value);
+  if (arrayError) {
+    return arrayError;
+  }
+  return firstError(value as unknown[], (item, index) => {
+    if (isRecord(item) && Array.isArray(item.children)) {
+      const problem = typeof item.label === 'string' ? null : 'needs a "label".';
+      const child = item.children.length > 0 ? validateSegments(item.children) : null;
+      return problem || child ? `Group ${index + 1}: ${problem ?? child ?? ''}` : null;
+    }
+    return validateSegments([item])?.replace('Segment 1', `Tile ${index + 1}`) ?? null;
   });
 }

@@ -16,7 +16,7 @@ function ThemeSwitcher() {
 
   return (
     <div className="site-theme">
-      <label className="site-theme__label" htmlFor={id}>
+      <label className="cyber-sr-only" htmlFor={id}>
         Theme
       </label>
       <select

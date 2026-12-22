@@ -6,7 +6,7 @@ import { forwardRef } from 'react';
 
 import { LineChart } from '../charts/LineChart';
 
-import { splitProps, useChartBinding, useChartHandle } from './useChart';
+import { named, splitProps, useChartBinding, useChartHandle } from './useChart';
 
 import type { ChartHandle } from './useChart';
 import type { ChartEventHandler, DataPoint, DataSeries, LineChartOptions } from '../types';
@@ -42,6 +42,8 @@ const OPTION_KEYS: Record<keyof LineChartOptions, true> = {
   connectNulls: true,
   maxPoints: true,
   simplifyTolerance: true,
+  annotations: true,
+  syncGroup: true,
 };
 
 /**
@@ -77,26 +79,27 @@ export type CyberLineChartRef = ChartHandle<
  * <CyberLineChart data={points} theme="cyan" showArea responsive style={{ height: 280 }} />
  * ```
  */
-export const CyberLineChart = forwardRef<CyberLineChartRef, CyberLineChartProps>((props, ref) => {
-  const [options, rest] = splitProps<LineChartOptions, CyberLineChartProps>(props, OPTION_KEYS);
-  const { onPointHover, onPointClick, onResize, className, ...attributes } = rest;
+export const CyberLineChart = /* @__PURE__ */ named(
+  /* @__PURE__ */ forwardRef<CyberLineChartRef, CyberLineChartProps>((props, ref) => {
+    const [options, rest] = splitProps<LineChartOptions, CyberLineChartProps>(props, OPTION_KEYS);
+    const { onPointHover, onPointClick, onResize, className, ...attributes } = rest;
 
-  const { containerRef, getChart } = useChartBinding(LineChart, options, {
-    pointHover: onPointHover,
-    pointClick: onPointClick,
-    resize: onResize,
-  });
-  useChartHandle(ref, getChart, 'CyberLineChart');
+    const { containerRef, getChart } = useChartBinding(LineChart, options, {
+      pointHover: onPointHover,
+      pointClick: onPointClick,
+      resize: onResize,
+    });
+    useChartHandle(ref, getChart, 'CyberLineChart');
 
-  return (
-    <div
-      ref={containerRef}
-      className={className ? `cyber-chart-container ${className}` : 'cyber-chart-container'}
-      {...attributes}
-    />
-  );
-});
-
-CyberLineChart.displayName = 'CyberLineChart';
+    return (
+      <div
+        ref={containerRef}
+        className={className ? `cyber-chart-container ${className}` : 'cyber-chart-container'}
+        {...attributes}
+      />
+    );
+  }),
+  'CyberLineChart'
+);
 
 export default CyberLineChart;

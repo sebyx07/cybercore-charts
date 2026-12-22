@@ -4,7 +4,7 @@
  */
 
 import { fitLabel, formatNumber, textWidth } from '../utils/format';
-import { degToRad, sum } from '../utils/math';
+import { clamp, degToRad, sum } from '../utils/math';
 import {
   createGroup,
   createPath,
@@ -13,12 +13,15 @@ import {
   describeDonutSegment,
 } from '../utils/svg';
 import { seriesColor, themeColor, uiColors } from '../utils/theme';
-import { TooltipManager } from '../utils/TooltipManager';
+import { segmentContent } from '../utils/Tooltip';
 
 import { BaseChart } from './BaseChart';
+import { mergeOptions } from './options';
+import { drawLegend, layoutLegend, LEGEND_FONT_SIZE, LEGEND_ICON } from './legend';
 
 import type { DonutChartOptions, DonutSegment } from '../types';
 import type { ChartDataTable } from '../utils/a11y';
+import type { LegendLayout, LegendSlot } from './legend';
 import type { UndefaultedOptionKeys } from './series';
 
 // ============================================================================
@@ -75,6 +78,12 @@ const DEFAULT_OPTIONS: DonutDefaults = {
 
 /** Width reserved for the legend; it is dropped on charts narrower than twice this */
 const LEGEND_WIDTH = 120;
+/** Between the ring and the legend */
+const LEGEND_GAP = 20;
+const LEGEND_ICON_SIZE = 12;
+/** Row height of the legend column, and the least it shrinks to with many segments */
+const LEGEND_ROW = 24;
+const LEGEND_MIN_ROW = 14;
 const LABEL_FONT_SIZE = 11;
 /** Gap between the ring and its outside labels */
 const LABEL_OFFSET = 20;
@@ -90,7 +99,7 @@ export class DonutChart extends BaseChart<ResolvedDonutOptions, DonutSegment[]> 
   private segmentAngles: SegmentArc[] = [];
 
   constructor(container: HTMLElement | string, options: DonutChartOptions) {
-    super(container, DonutChart.mergeOptions(options), { width: 300, height: 300 });
+    super(container, mergeOptions(DEFAULT_OPTIONS, options), { width: 300, height: 300 });
     this.applyDimensions();
     this.setSegments(this.options.data);
     this.createRoot(
@@ -106,21 +115,6 @@ export class DonutChart extends BaseChart<ResolvedDonutOptions, DonutSegment[]> 
   // ==========================================================================
   // Options and Data
   // ==========================================================================
-
-  private static mergeOptions(options: DonutChartOptions): ResolvedDonutOptions {
-    const merged: ResolvedDonutOptions = {
-      ...DEFAULT_OPTIONS,
-      ...options,
-      padding: { ...DEFAULT_OPTIONS.padding, ...options.padding },
-      animation: { ...DEFAULT_OPTIONS.animation, ...options.animation },
-      tooltip: { ...DEFAULT_OPTIONS.tooltip, ...options.tooltip },
-      legend: { ...DEFAULT_OPTIONS.legend, ...options.legend },
-    };
-    if (typeof options.glow === 'object') {
-      merged.glow = { enabled: true, ...options.glow };
-    }
-    return merged;
-  }
 
   private applyDimensions(): void {
     const dims = this.validateDimensions(this.options.width, this.options.height, 'DonutChart');
@@ -204,11 +198,12 @@ export class DonutChart extends BaseChart<ResolvedDonutOptions, DonutSegment[]> 
     this.chartArea = createGroup(`${this.options.classPrefix}__area`);
     this.svg.appendChild(this.chartArea);
 
-    const { width, height } = this.options;
-    const legendWidth = this.options.legend.show && width >= LEGEND_WIDTH * 2 ? LEGEND_WIDTH : 0;
-    const plotWidth = width - legendWidth;
-    const centerX = plotWidth / 2;
-    const centerY = height / 2;
+    const legend = this.layoutSegmentLegend();
+    const { left, right, top, bottom } = legend.inset;
+    const plotWidth = this.options.width - left - right;
+    const plotHeight = Math.max(0, this.options.height - top - bottom);
+    const centerX = left + plotWidth / 2;
+    const centerY = top + plotHeight / 2;
     const padding = Math.max(
       this.options.padding.top ?? 0,
       this.options.padding.right ?? 0,
@@ -216,19 +211,21 @@ export class DonutChart extends BaseChart<ResolvedDonutOptions, DonutSegment[]> 
       this.options.padding.left ?? 0
     );
     const labelSpace = this.options.showLabels ? 30 : 0;
-    const ringRadius = Math.max(0, Math.min(centerX, centerY) - padding - labelSpace);
-    const outerRadius = this.options.showLabels ? this.fitLabels(centerX, ringRadius) : ringRadius;
+    const ringRadius = Math.max(0, Math.min(plotWidth, plotHeight) / 2 - padding - labelSpace);
+    const outerRadius = this.options.showLabels
+      ? this.fitLabels(plotWidth / 2, ringRadius)
+      : ringRadius;
     const innerRadius = outerRadius * Math.max(0, Math.min(1, this.options.innerRadius));
 
     this.renderSegments(centerX, centerY, outerRadius, innerRadius, animate);
     if (this.options.showLabels) {
-      this.renderLabels(centerX, centerY, outerRadius, plotWidth, animate);
+      this.renderLabels(centerX, centerY, outerRadius, [left, left + plotWidth], animate);
     }
     if (this.options.innerRadius > 0 && (this.options.centerText || this.options.centerSubtext)) {
       this.renderCenterText(centerX, centerY);
     }
-    if (legendWidth > 0) {
-      this.renderSegmentLegend(plotWidth);
+    if (legend.slots.length > 0) {
+      this.renderSegmentLegend(legend);
     }
 
     this.updateAccessibility('Donut chart', this.summary());
@@ -294,11 +291,7 @@ export class DonutChart extends BaseChart<ResolvedDonutOptions, DonutSegment[]> 
           data: segment,
           originalEvent: event,
         });
-        this.showTooltip(
-          TooltipManager.createSegmentContent(segment.label, color, value, percentage),
-          path,
-          event
-        );
+        this.showTooltip(segmentContent(segment.label, color, value, percentage), path, event);
       },
       leave: () => {
         path.style.transform = 'scale(1)';
@@ -324,11 +317,11 @@ export class DonutChart extends BaseChart<ResolvedDonutOptions, DonutSegment[]> 
    * Shrinks the ring until every side label fits between it and the plot edge, down to half
    * its size: below that the ring stops being readable and the labels are shortened instead.
    */
-  private fitLabels(centerX: number, radius: number): number {
+  private fitLabels(halfWidth: number, radius: number): number {
     let fitted = radius;
     for (const { start, end, segment } of this.segmentAngles) {
       const reach = Math.abs(Math.cos(degToRad((start + end) / 2 - 90)));
-      const room = centerX - LABEL_EDGE - textWidth(this.labelText(segment), LABEL_FONT_SIZE);
+      const room = halfWidth - LABEL_EDGE - textWidth(this.labelText(segment), LABEL_FONT_SIZE);
       if (reach > 0.01) {
         fitted = Math.min(fitted, room / reach - LABEL_OFFSET);
       }
@@ -340,7 +333,7 @@ export class DonutChart extends BaseChart<ResolvedDonutOptions, DonutSegment[]> 
     centerX: number,
     centerY: number,
     outerRadius: number,
-    plotWidth: number,
+    [plotLeft, plotRight]: [number, number],
     animate: boolean
   ): void {
     const group = createGroup(`${this.options.classPrefix}__labels`);
@@ -356,7 +349,7 @@ export class DonutChart extends BaseChart<ResolvedDonutOptions, DonutSegment[]> 
       const x = centerX + labelRadius * Math.cos(angleRad);
       const leftHalf = normalized > 180 && normalized < 360;
       // Shorten labels to the room between the ring and the plot edge
-      const room = leftHalf ? x - LABEL_EDGE : plotWidth - x - LABEL_EDGE;
+      const room = (leftHalf ? x - plotLeft : plotRight - x) - LABEL_EDGE;
       const label = createText(
         x,
         centerY + labelRadius * Math.sin(angleRad),
@@ -414,36 +407,74 @@ export class DonutChart extends BaseChart<ResolvedDonutOptions, DonutSegment[]> 
     this.chartArea?.appendChild(group);
   }
 
-  private renderSegmentLegend(plotWidth: number): void {
-    const prefix = this.options.classPrefix;
-    const group = createGroup(`${prefix}__legend`);
-    group.setAttribute('aria-hidden', 'true');
-    const startX = plotWidth + 20;
-    const itemHeight = 24;
-    const iconSize = 12;
-    const startY = (this.options.height - this.segments.length * itemHeight) / 2;
+  /**
+   * Legend beside the ring as a column, or in rows above or below it. A column closes up to stay
+   * inside the chart, then counts the segments left over in a last "+n".
+   */
+  private layoutSegmentLegend(): LegendLayout {
+    const { legend, width, height } = this.options;
+    const inset = { top: 0, right: 0, bottom: 0, left: 0 };
+    const { position = 'right', align = 'center' } = legend;
+    const titles = this.segments.map(
+      (segment) => `${segment.label} (${this.percentage(segment.value, 0)})`
+    );
+    if (legend.show && (position === 'top' || position === 'bottom')) {
+      return layoutLegend(titles, { position, align }, { width, height });
+    }
+    if (!legend.show || width < LEGEND_WIDTH * 2) {
+      return { slots: [], inset };
+    }
 
-    this.segments.forEach((segment, index) => {
-      const y = startY + index * itemHeight;
-      group.appendChild(
-        createRect(startX, y - iconSize / 2, iconSize, iconSize, {
-          fill: this.colorOf(segment, index),
+    inset[position === 'left' ? 'left' : 'right'] = LEGEND_WIDTH;
+    const x = position === 'left' ? LEGEND_GAP / 2 : width - LEGEND_WIDTH + LEGEND_GAP;
+    const count = titles.length;
+    const space = height - LEGEND_ICON_SIZE;
+    const rowHeight = clamp(space / Math.max(1, count), LEGEND_MIN_ROW, LEGEND_ROW);
+    const shown = count * rowHeight > space ? Math.floor(space / rowHeight) - 1 : count;
+    const rows = Math.min(count, shown + 1);
+    const start = {
+      start: LEGEND_ICON_SIZE,
+      center: (height - rows * rowHeight) / 2,
+      end: height - LEGEND_ICON_SIZE - (rows - 1) * rowHeight,
+    }[align];
+
+    const slots: LegendSlot[] = titles.slice(0, shown).map((title, index) => ({
+      x,
+      y: start + index * rowHeight,
+      text: this.legendText(title, this.segments[index].label),
+      title,
+      index,
+    }));
+    if (shown < count) {
+      const text = `+${count - shown}`;
+      slots.push({ x, y: start + shown * rowHeight, text, title: text });
+    }
+    return { slots, inset };
+  }
+
+  /** The name and share when they fit, else the name alone: whole it says more than a cut share */
+  private legendText(full: string, name: string): string {
+    const room = LEGEND_WIDTH - LEGEND_GAP - LEGEND_ICON;
+    const fitting = [full, name].find((text) => textWidth(text, LEGEND_FONT_SIZE) <= room);
+    // Fonts without a narrow ellipsis draw it as wide as the font size
+    return fitting ?? fitLabel(name, room - LEGEND_FONT_SIZE / 2, LEGEND_FONT_SIZE);
+  }
+
+  private renderSegmentLegend(layout: LegendLayout): void {
+    const prefix = this.options.classPrefix;
+    const size = LEGEND_ICON_SIZE;
+    const entries = this.segments.map((segment, index) => ({
+      name: segment.label,
+      color: this.colorOf(segment, index),
+    }));
+    this.chartArea?.appendChild(
+      drawLegend(layout, entries, prefix, ({ color }, x, y) =>
+        createRect(x, y - size / 2, size, size, {
+          fill: color,
           className: `${prefix}__legend-icon`,
         })
-      );
-      const text = `${segment.label} (${this.percentage(segment.value, 0)})`;
-      group.appendChild(
-        createText(startX + iconSize + 8, y, fitLabel(text, LEGEND_WIDTH - iconSize - 28, 11), {
-          fill: uiColors.text,
-          fontSize: 11,
-          textAnchor: 'start',
-          className: `${prefix}__legend-text`,
-          title: text,
-        })
-      );
-    });
-
-    this.chartArea?.appendChild(group);
+      )
+    );
   }
 
   private summary(): string {
@@ -488,7 +519,7 @@ export class DonutChart extends BaseChart<ResolvedDonutOptions, DonutSegment[]> 
    * Update chart options. Data, theme, size and effects may all change.
    */
   setOptions(options: Partial<DonutChartOptions>): void {
-    this.options = DonutChart.mergeOptions({ ...this.options, ...options });
+    this.options = mergeOptions(DEFAULT_OPTIONS, { ...this.options, ...options });
     if (!this.svg) {
       return;
     }

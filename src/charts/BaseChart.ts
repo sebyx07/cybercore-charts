@@ -4,25 +4,29 @@
  * Eliminates code duplication and follows SRP/SOLID principles.
  */
 
-import { LAYOUT } from '../constants';
-import { createDataTable } from '../utils/a11y';
-import { fitLabel } from '../utils/format';
+import { ANIMATION, DEFAULT_PADDING, LEGEND } from '../constants';
+import { createDataTable, hideTable } from '../utils/a11y';
+import { standaloneSVG } from '../utils/export';
 import { ResponsiveManager } from '../utils/ResponsiveManager';
 import {
   clearElement,
   createDefs,
   createGlowFilter,
-  createGroup,
   createLine,
   createRect,
   createSVGElement,
   createSVGRoot,
   createScanlinesPattern,
-  createText,
-  svgToString,
 } from '../utils/svg';
-import { prefersHighContrast, prefersReducedMotion, uiColors } from '../utils/theme';
-import { TooltipManager } from '../utils/TooltipManager';
+import {
+  applySystemColors,
+  prefersHighContrast,
+  prefersReducedMotion,
+  uiColors,
+} from '../utils/theme';
+import { Tooltip } from '../utils/Tooltip';
+
+import { drawLegend, layoutSeriesLegend } from './legend';
 
 import type {
   BaseChartOptions,
@@ -30,9 +34,12 @@ import type {
   ChartEventHandler,
   ChartEventType,
   ChartPadding,
+  DataPoint,
   GlowConfig,
+  LegendConfig,
 } from '../types';
 import type { ChartDataTable } from '../utils/a11y';
+import type { TooltipManager } from '../utils/TooltipManager';
 
 // ============================================================================
 // Types
@@ -56,6 +63,8 @@ export interface ChartItem {
   element: SVGElement;
   /** Accessible label, e.g. "Revenue, Jan: 1,200" */
   label: string;
+  /** The mark's `x` value, shown on the other charts of a `syncGroup` */
+  x?: DataPoint['x'];
   /** Pointer entered or keyboard focus arrived (no event for focus) */
   enter(event?: MouseEvent): void;
   /** Pointer or focus left */
@@ -73,6 +82,9 @@ export interface LegendEntry {
 let instanceCount = 0;
 
 const ITEM_ATTRIBUTE = 'data-item';
+
+/** Milliseconds between updates of the accessible text while data streams in */
+const LIVE_TEXT_INTERVAL = 5000;
 
 // ============================================================================
 // BaseChart Abstract Class
@@ -128,6 +140,9 @@ export abstract class BaseChart<
   /** Interactive marks of the current render */
   protected items: ChartItem[] = [];
 
+  /** Mark under the pointer or keyboard focus */
+  protected activeItem: ChartItem | null = null;
+
   /** Tooltip, created on first use */
   protected tooltipManager: TooltipManager | null = null;
 
@@ -140,9 +155,12 @@ export abstract class BaseChart<
 
   private frameQueue: Array<() => void> = [];
   private queuedFrame: number | null = null;
+  private startsTransition = false;
   private animateOnRender = true;
-  private activeItem: ChartItem | null = null;
-  private dataTable: HTMLTableElement | null = null;
+  private itemOf = new WeakMap<Element, ChartItem>();
+  private liveTextTimer: ReturnType<typeof setTimeout> | null = null;
+  /** Hidden box holding the data table */
+  private dataTable: HTMLElement | null = null;
   private titleElement: SVGTitleElement | null = null;
   private descElement: SVGDescElement | null = null;
   private savedFocusStroke = new WeakMap<SVGElement, [string, string]>();
@@ -246,15 +264,14 @@ export abstract class BaseChart<
     svg.setAttribute('tabindex', '-1');
     svg.style.display = 'block';
     svg.style.fontFamily = uiColors.font;
+    applySystemColors(svg);
 
-    const title = createSVGElement('title', { id: this.ref('title') });
-    const desc = createSVGElement('desc', { id: this.ref('desc') });
-    svg.setAttribute('aria-labelledby', this.ref('title'));
-    svg.setAttribute('aria-describedby', this.ref('desc'));
-    this.defs = createDefs();
-    svg.append(title, desc, this.defs);
-    this.titleElement = title;
-    this.descElement = desc;
+    const [titleId, descId] = [this.ref('title'), this.ref('desc')];
+    svg.setAttribute('aria-labelledby', titleId);
+    svg.setAttribute('aria-describedby', descId);
+    this.titleElement = svg.appendChild(createSVGElement('title', { id: titleId }));
+    this.descElement = svg.appendChild(createSVGElement('desc', { id: descId }));
+    this.defs = svg.appendChild(createDefs());
 
     this.bindInteractions(svg);
     this.container.appendChild(svg);
@@ -269,7 +286,7 @@ export abstract class BaseChart<
   protected refresh(): void {
     this.updateSVGDimensions(this.options.width ?? 0, this.options.height ?? 0);
     this.rebuildDefinitions();
-    this.syncResponsive();
+    this.syncResponsive(false);
     this.render();
   }
 
@@ -281,14 +298,26 @@ export abstract class BaseChart<
     }
   }
 
-  /** Adds the shared glow filter (and scanlines pattern) to <defs> */
-  protected addEffectDefinitions(glow: boolean | GlowConfig | undefined, scanlines = false): void {
+  /**
+   * Adds the shared glow filter (and scanlines pattern) to <defs>.
+   * @param lines - The glow goes on lines. A straight one has a bounding box without width or
+   * height, and a filter sized by that box would hide it: the region is the whole chart instead.
+   */
+  protected addEffectDefinitions(
+    glow: boolean | GlowConfig | undefined,
+    scanlines = false,
+    lines = false
+  ): void {
     if (!this.defs) {
       return;
     }
     if (this.glowEnabled()) {
       const config = typeof glow === 'object' ? glow : {};
-      this.defs.appendChild(createGlowFilter(this.ref('glow'), 'cyan', config));
+      const filter = createGlowFilter(this.ref('glow'), 'cyan', config);
+      if (lines) {
+        filter.setAttribute('filterUnits', 'userSpaceOnUse');
+      }
+      this.defs.appendChild(filter);
     }
     if (scanlines) {
       this.defs.appendChild(createScanlinesPattern(this.ref('scanlines')));
@@ -364,8 +393,8 @@ export abstract class BaseChart<
    */
   protected staggerDelay(index: number, count: number): number {
     const animation = this.options.animation ?? {};
-    const duration = animation.duration ?? LAYOUT.ANIMATION.DEFAULT_DURATION;
-    const stagger = animation.stagger ?? LAYOUT.ANIMATION.DEFAULT_STAGGER;
+    const duration = animation.duration ?? ANIMATION.DEFAULT_DURATION;
+    const stagger = animation.stagger ?? ANIMATION.DEFAULT_STAGGER;
     const step = Math.min(stagger, duration / Math.max(1, count));
     return (animation.delay ?? 0) + index * step;
   }
@@ -373,18 +402,44 @@ export abstract class BaseChart<
   /**
    * Runs a callback on the next animation frame. Callbacks are batched into a
    * single frame and dropped on destroy.
+   * @param startsTransition - The callback sets the end state of a transition
    */
-  protected nextFrame(callback: () => void): void {
+  protected nextFrame(callback: () => void, startsTransition = true): void {
     this.frameQueue.push(callback);
+    this.startsTransition ||= startsTransition;
     if (this.queuedFrame !== null || typeof requestAnimationFrame !== 'function') {
       return;
     }
     this.queuedFrame = requestAnimationFrame(() => {
-      const queue = this.frameQueue;
-      this.frameQueue = [];
       this.queuedFrame = null;
-      queue.forEach((run) => run());
+      if (this.startsTransition && this.chartArea) {
+        // The browser must have computed the start state, or there is nothing to transition from
+        void getComputedStyle(this.chartArea).opacity;
+      }
+      this.runFrameQueue();
     });
+  }
+
+  private runFrameQueue(): void {
+    const queue = this.frameQueue;
+    this.frameQueue = [];
+    this.startsTransition = false;
+    queue.forEach((run) => run());
+  }
+
+  /** Runs `draw` on the next frame, once however often it is asked before that */
+  protected queueRedraw(draw: () => void): void {
+    if (!this.frameQueue.includes(draw)) {
+      this.nextFrame(draw, false);
+    }
+  }
+
+  /**
+   * Brings the drawing to its final state before an export. A chart that runs
+   * its own `animationFrame` loop overrides this to jump to the loop's end.
+   */
+  protected settle(): void {
+    this.runFrameQueue();
   }
 
   // ==========================================================================
@@ -435,6 +490,12 @@ export abstract class BaseChart<
     this.activeItem = null;
   }
 
+  /**
+   * Called when the pointer or focus reaches a mark (`null` when it leaves or
+   * Escape dismisses it). Does nothing here.
+   */
+  protected activeItemChanged(_item: ChartItem | null): void {}
+
   /** Whether marks are focusable */
   protected keyboardEnabled(): boolean {
     return (this.options as BaseChartOptions).keyboard !== false;
@@ -447,6 +508,7 @@ export abstract class BaseChart<
   protected addItem(item: ChartItem): void {
     const index = this.items.length;
     this.items.push(item);
+    this.itemOf.set(item.element, item);
     item.element.setAttribute(ITEM_ATTRIBUTE, String(index));
     if (this.keyboardEnabled()) {
       item.element.setAttribute('tabindex', index === 0 ? '0' : '-1');
@@ -463,7 +525,7 @@ export abstract class BaseChart<
     if (!el || !this.svg.contains(el)) {
       return null;
     }
-    return this.items[Number(el.getAttribute(ITEM_ATTRIBUTE))] ?? null;
+    return this.itemOf.get(el) ?? null;
   }
 
   private enterItem(item: ChartItem, event?: MouseEvent): void {
@@ -473,12 +535,14 @@ export abstract class BaseChart<
     this.activeItem?.leave();
     this.activeItem = item;
     item.enter(event);
+    this.activeItemChanged(item);
   }
 
   private leaveActiveItem(): void {
     const item = this.activeItem;
     this.activeItem = null;
     item?.leave();
+    this.activeItemChanged(null);
   }
 
   private focusItem(index: number): void {
@@ -528,7 +592,7 @@ export abstract class BaseChart<
       event.preventDefault();
       item.activate();
     } else if (event.key === 'Escape') {
-      item.leave();
+      this.leaveActiveItem();
     }
   }
 
@@ -548,6 +612,8 @@ export abstract class BaseChart<
     svg.addEventListener('focusin', (event) => {
       const item = this.itemFor(event.target);
       if (item) {
+        // Streaming moves marks to newer points without rewriting every label
+        item.element.setAttribute('aria-label', item.label);
         this.setFocusRing(item.element, true);
         this.enterItem(item);
       }
@@ -579,31 +645,42 @@ export abstract class BaseChart<
   /**
    * Updates <title>, <desc>, the root role and the data table. Call at the
    * end of render() with a generated summary of the data.
+   * @param extra - Added to the description even when the `description` option replaces the summary
    */
-  protected updateAccessibility(name: string, summary: string): void {
+  protected updateAccessibility(name: string, summary: string, extra = ''): void {
     if (!this.svg || !this.titleElement || !this.descElement) {
       return;
     }
     const opts = this.options as BaseChartOptions;
     this.titleElement.textContent = opts.ariaLabel || name;
-    this.descElement.textContent = opts.description || summary;
+    this.descElement.textContent = (opts.description || summary) + extra;
     // Focusable marks inside role="img" would be hidden from assistive tech
     const interactive = this.keyboardEnabled() && this.items.length > 0;
     this.svg.setAttribute('role', interactive ? 'group' : 'img');
     this.renderDataTable();
   }
 
+  /**
+   * Runs `describe` once in a while during streaming: rewriting the labels and
+   * the data table on every frame would flood a screen reader.
+   */
+  protected describeLive(describe: () => void): void {
+    this.liveTextTimer ??= setTimeout(() => {
+      this.liveTextTimer = null;
+      if (this.keyboardEnabled()) {
+        this.items.forEach((item) => item.element.setAttribute('aria-label', item.label));
+      }
+      describe();
+    }, LIVE_TEXT_INTERVAL);
+  }
+
   private renderDataTable(): void {
     const data =
       (this.options as BaseChartOptions).dataTable === false ? null : this.getTableData();
-    const table = data ? createDataTable(data, `${this.classPrefix()}__table`) : null;
-    if (this.dataTable) {
-      this.dataTable.remove();
-    }
-    this.dataTable = table;
-    if (table) {
-      this.container.appendChild(table);
-    }
+    this.dataTable?.remove();
+    this.dataTable = data
+      ? this.container.appendChild(hideTable(createDataTable(data, `${this.classPrefix()}__table`)))
+      : null;
   }
 
   // ==========================================================================
@@ -623,7 +700,7 @@ export abstract class BaseChart<
       return;
     }
     if (!this.tooltipManager) {
-      this.tooltipManager = new TooltipManager(this.container, { enabled: true });
+      this.tooltipManager = new Tooltip(this.container, { enabled: true });
     }
     if (event) {
       this.tooltipManager.show(content, event.clientX, event.clientY);
@@ -643,41 +720,25 @@ export abstract class BaseChart<
   // ==========================================================================
 
   /**
-   * Right-aligned single-row legend along the top edge, drawn into the chart
-   * area. Names are shortened to their slot; the full name stays available
-   * as a <title>.
+   * Legend drawn into the chart area: one right-aligned row along the top edge,
+   * or where `legend.position` and `legend.align` put it. It wraps when the row
+   * is too narrow. Cut names stay available as a <title>.
    */
   protected renderLegend(entries: LegendEntry[], icon: 'line' | 'square'): void {
-    if (!this.chartArea) {
-      return;
-    }
-    const legend = createGroup(`${this.classPrefix()}__legend`);
-    legend.setAttribute('aria-hidden', 'true');
-    const { ITEM_SPACING, ICON_SIZE, TOP_MARGIN, ICON_TEXT_GAP } = LAYOUT.LEGEND;
-    const width = this.options.width ?? 0;
-    const y = TOP_MARGIN;
-
-    entries.forEach((entry, i) => {
-      const x = width - (entries.length - i) * ITEM_SPACING;
-      legend.appendChild(
+    const { legend } = this.options as { legend?: LegendConfig };
+    const size = LEGEND.ICON_SIZE;
+    const layout = layoutSeriesLegend(
+      entries.map((entry) => entry.name),
+      legend,
+      this.options
+    );
+    this.chartArea?.appendChild(
+      drawLegend(layout, entries, this.classPrefix(), ({ color }, x, y) =>
         icon === 'line'
-          ? createLine(x, y, x + ICON_SIZE, y, { stroke: entry.color, strokeWidth: 2 })
-          : createRect(x, y - ICON_SIZE / 2, ICON_SIZE, ICON_SIZE, { fill: entry.color, rx: 2 })
-      );
-      const textX = x + ICON_SIZE + ICON_TEXT_GAP;
-      const maxWidth = ITEM_SPACING - ICON_SIZE - ICON_TEXT_GAP * 2;
-      legend.appendChild(
-        createText(textX, y, fitLabel(entry.name, maxWidth, 11), {
-          fill: uiColors.text,
-          fontSize: 11,
-          textAnchor: 'start',
-          className: `${this.classPrefix()}__legend-text`,
-          title: entry.name,
-        })
-      );
-    });
-
-    this.chartArea.appendChild(legend);
+          ? createLine(x, y, x + size, y, { stroke: color, strokeWidth: 2 })
+          : createRect(x, y - size / 2, size, size, { fill: color, rx: 2 })
+      )
+    );
   }
 
   // ==========================================================================
@@ -697,29 +758,37 @@ export abstract class BaseChart<
   }
 
   /**
-   * Exports the chart as an SVG string. Theme colours are CSS custom
-   * properties with built-in fallbacks, so the export renders standalone.
+   * Exports the chart as an SVG string that stands alone: theme colours and
+   * stylesheet rules are written into the markup as they look on the page, and
+   * animations are at their end.
    * @returns The complete SVG markup as a string
    * @throws Error if the chart has not been initialized
    */
   toSVG(): string {
-    if (!this.svg) {
-      throw new Error('Chart not initialized');
-    }
-    return svgToString(this.svg);
+    this.settle();
+    return standaloneSVG(this.getSVG());
   }
 
   // ==========================================================================
   // Responsive
   // ==========================================================================
 
-  /** Starts or stops following the container size to match `responsive` */
-  protected syncResponsive(): void {
+  /**
+   * Starts or stops following the container size to match `responsive`.
+   * @param entry - The chart is new: its first size arrives right after the first render and
+   * would cut the entry animation short, so the render at that size plays it
+   */
+  protected syncResponsive(entry = true): void {
     const wanted = Boolean(this.options.responsive);
     if (wanted && !this.responsiveManager) {
       this.responsiveManager = new ResponsiveManager(
         this.container,
-        (width, height) => this.handleContainerResize(width, height),
+        (width, height) => {
+          this.animateOnRender = entry;
+          entry = false;
+          this.handleContainerResize(width, height);
+          this.animateOnRender = false;
+        },
         true
       );
       this.responsiveManager.setup();
@@ -779,6 +848,10 @@ export abstract class BaseChart<
       this.queuedFrame = null;
     }
     this.frameQueue = [];
+    if (this.liveTextTimer !== null) {
+      clearTimeout(this.liveTextTimer);
+      this.liveTextTimer = null;
+    }
 
     this.responsiveManager?.destroy();
     this.responsiveManager = null;
@@ -813,13 +886,12 @@ export abstract class BaseChart<
    * @returns The padding object with all sides defined
    */
   protected getPadding(): ChartPadding {
-    const defaultPadding = LAYOUT.DEFAULT_PADDING;
     const padding = (this.options as BaseChartOptions).padding;
     return {
-      top: padding?.top ?? defaultPadding.top,
-      right: padding?.right ?? defaultPadding.right,
-      bottom: padding?.bottom ?? defaultPadding.bottom,
-      left: padding?.left ?? defaultPadding.left,
+      top: padding?.top ?? DEFAULT_PADDING.top,
+      right: padding?.right ?? DEFAULT_PADDING.right,
+      bottom: padding?.bottom ?? DEFAULT_PADDING.bottom,
+      left: padding?.left ?? DEFAULT_PADDING.left,
     };
   }
 

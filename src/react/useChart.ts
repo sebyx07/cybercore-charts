@@ -176,6 +176,19 @@ export function splitProps<TOptions extends object, TProps extends TOptions>(
 }
 
 /**
+ * Gives a component its name in React's developer tools. A function call can be
+ * marked as pure, an assignment to `displayName` cannot: bundlers would keep
+ * every chart an app does not import.
+ */
+export function named<TComponent extends { displayName?: string }>(
+  component: TComponent,
+  name: string
+): TComponent {
+  component.displayName = name;
+  return component;
+}
+
+/**
  * Mounts any chart class into a container and keeps its options in sync.
  * The lower-level building block behind the `Cyber*` components.
  *

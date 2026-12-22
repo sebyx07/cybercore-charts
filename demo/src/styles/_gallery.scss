@@ -1,0 +1,158 @@
+// ------------------------------------------------------------
+// Gallery: a wall of recipes, four columns at its widest
+// ------------------------------------------------------------
+
+.site-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2xs);
+  margin-bottom: var(--space-md);
+}
+
+.site-chip {
+  min-height: 2.25rem;
+  padding: 0 var(--space-xs);
+  border: 1px solid var(--color-border-strong);
+  font-family: var(--font-display);
+  font-size: var(--text-sm);
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--color-text-secondary);
+  background: transparent;
+  cursor: pointer;
+
+  &:hover {
+    border-color: var(--site-accent);
+    color: var(--color-text-primary);
+  }
+
+  &[aria-pressed='true'] {
+    border-color: var(--site-accent);
+    color: var(--color-text-on-accent);
+    background: var(--site-accent);
+  }
+}
+
+.site-wall {
+  display: grid;
+  gap: var(--space-xs);
+  list-style: none;
+}
+
+@media (width >= 44rem) {
+  .site-wall {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .site-recipe--wide {
+    grid-column: span 2;
+  }
+}
+
+@media (width >= 68rem) {
+  .site-wall {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+.site-wall[data-filtered='true'] .site-recipe {
+  grid-column: auto;
+}
+
+@media (width >= 68rem) {
+  .site-wall[data-filtered='true'] {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+.site-recipe {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  padding: var(--space-xs) var(--space-xs) var(--space-2xs);
+  border: 1px solid var(--site-line);
+  background: var(--color-bg-secondary);
+
+  &:hover,
+  &:focus-within {
+    border-color: color-mix(in srgb, var(--site-accent) 60%, transparent);
+  }
+
+  &:focus {
+    outline: none;
+  }
+}
+
+.site-recipe__head {
+  display: flex;
+  gap: var(--space-2xs);
+  align-items: start;
+  justify-content: space-between;
+}
+
+.site-recipe__title {
+  font-size: var(--text-base);
+  line-height: 1.25;
+}
+
+.site-recipe__text {
+  margin-block: var(--space-3xs) var(--space-xs);
+  font-size: var(--text-sm);
+  line-height: 1.45;
+  color: var(--color-text-secondary);
+}
+
+.site-recipe__chart {
+  display: grid;
+  min-width: 0;
+  margin-top: auto;
+  place-items: center;
+
+  // Charts fill the box; a sparkline keeps its own size in the middle of it.
+  > div.cyber-chart-container {
+    width: 100%;
+    height: 100%;
+  }
+}
+
+.site-deferred {
+  width: 100%;
+  height: 100%;
+}
+
+// ------------------------------------------------------------
+// Dialogs
+// ------------------------------------------------------------
+
+.site-dialog {
+  --modal-width: 56rem;
+}
+
+.site-dialog__head {
+  display: flex;
+  gap: var(--space-sm);
+  align-items: center;
+  justify-content: space-between;
+  padding: var(--space-xs) var(--space-sm);
+  border-bottom: 1px solid var(--site-line);
+}
+
+.site-dialog__title {
+  font-size: var(--text-xl);
+}
+
+.site-dialog__body {
+  display: grid;
+  gap: var(--space-sm);
+  min-height: 0;
+  padding: var(--space-sm);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+}
+
+.site-dialog__text {
+  color: var(--color-text-secondary);
+}

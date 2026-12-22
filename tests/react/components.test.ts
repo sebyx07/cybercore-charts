@@ -18,6 +18,7 @@ import {
   CyberSparkline,
   useChart,
 } from '../../src/react';
+import * as library from '../../src/react';
 import { resetDocument } from '../helpers/dom';
 
 import type {
@@ -27,6 +28,7 @@ import type {
   CyberSparklineRef,
 } from '../../src/react';
 import type { DataPoint, DonutSegment } from '../../src/types';
+import type { ExportableChart } from '../../src/utils/export';
 
 const POINTS: DataPoint[] = [
   { x: 'Mon', y: 12 },
@@ -58,6 +60,22 @@ describe('React components', () => {
 
     unmount();
     expect(document.querySelectorAll('svg')).toHaveLength(0);
+  });
+
+  it('are named in the developer tools', () => {
+    const components = Object.entries(library).filter(([name]) => name.startsWith('Cyber'));
+    expect(components).toHaveLength(10);
+    for (const [name, component] of components) {
+      expect(component).toHaveProperty('displayName', name);
+    }
+  });
+
+  it('hand a ref to the functions that export a chart to a file', () => {
+    const ref = createRef<CyberLineChartRef>();
+    render(createElement(CyberLineChart, { ref, data: POINTS, animate: false }));
+    const chart: ExportableChart = ref.current!;
+    expect(chart.toSVG()).toContain('<svg');
+    expect(chart.getSVG().isConnected).toBe(true);
   });
 
   it('survives the StrictMode double mount with a single chart', () => {

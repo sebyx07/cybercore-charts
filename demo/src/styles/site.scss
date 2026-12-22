@@ -10,11 +10,21 @@
 // cybercore-css site, so the two read as one family.
 // ============================================================
 
+@use 'fonts';
+@use 'palette';
+@use 'docs';
+@use 'gallery';
+@use 'dashboard';
+
 // ------------------------------------------------------------
 // Site tokens
 // ------------------------------------------------------------
 
 :root {
+  --font-display: 'Rajdhani', 'Rajdhani Fallback', system-ui, sans-serif;
+  --font-orbitron: 'Orbitron', 'Orbitron Fallback', system-ui, sans-serif;
+  --font-body: 'Exo 2', 'Exo 2 Fallback', system-ui, sans-serif;
+  --font-mono: 'JetBrains Mono', 'JetBrains Mono Fallback', ui-monospace, monospace;
   --site-max: 78rem;
   --site-gutter: clamp(1rem, 4vw, 2rem);
   --site-header: 4.25rem;
@@ -149,18 +159,28 @@
   align-items: center;
 }
 
-.site-theme__label {
-  font-family: var(--font-display);
-  font-size: var(--text-xs);
-  font-weight: 700;
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
-  color: var(--color-text-secondary);
+// The header stays on one row down to small laptops: what the footer and the
+// command palette also offer goes first.
+@media (48rem < width < 88rem) {
+  .site-header__extra {
+    display: none;
+  }
+}
+
+@media (48rem < width < 68rem) {
+  .site-theme,
+  .site-search__key {
+    display: none;
+  }
+
+  .site-search {
+    min-width: 0;
+  }
 }
 
 .site-theme__select {
   width: auto;
-  min-width: 9rem;
+  min-width: 7.5rem;
 }
 
 // ------------------------------------------------------------
@@ -285,6 +305,46 @@
   }
 }
 
+.site-hero__cdn {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2xs) var(--space-xs);
+  align-items: center;
+  font-size: var(--text-sm);
+  color: var(--color-text-secondary);
+}
+
+// Four measured facts under the fold line of the hero.
+.site-facts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+  gap: var(--space-sm);
+  margin-top: clamp(2rem, 5vw, 3.5rem);
+}
+
+.site-facts__item {
+  display: flex;
+  flex-direction: column-reverse;
+  justify-content: flex-end;
+  padding-inline-start: var(--space-xs);
+  border-inline-start: 2px solid var(--site-accent);
+}
+
+.site-facts__value {
+  font-family: var(--font-orbitron);
+  font-size: var(--text-xl);
+  font-weight: 700;
+  line-height: 1.1;
+  color: var(--site-accent);
+  font-variant-numeric: tabular-nums;
+}
+
+.site-facts__label {
+  margin-top: var(--space-3xs);
+  font-size: var(--text-sm);
+  color: var(--color-text-secondary);
+}
+
 .site-hero__panel {
   display: grid;
   gap: var(--space-sm);
@@ -333,8 +393,16 @@
   }
 }
 
+@media (width >= 56rem) {
+  .site-split--flip {
+    grid-template-columns: minmax(0, 1.2fr) minmax(0, 0.8fr);
+    align-items: center;
+  }
+}
+
 .site-stack {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--space-md);
   min-width: 0;
 }
@@ -611,6 +679,21 @@
 // Brand, hero additions
 // ------------------------------------------------------------
 
+.site-brand {
+  font-family: 'Orbitron', 'Orbitron Fallback', var(--font-display);
+
+  // One row: with the menu button on a phone, with the links on a small laptop.
+  @media (width < 90rem) {
+    font-size: 1rem;
+    letter-spacing: 0.08em;
+  }
+
+  @media (48rem < width < 56rem) {
+    font-size: 0.8125rem;
+    letter-spacing: 0;
+  }
+}
+
 .site-brand__sub {
   color: var(--site-accent);
 }
@@ -680,37 +763,24 @@
 }
 
 .site-deck__chart {
-  height: 13.5rem;
+  height: 13rem;
   min-width: 0;
 }
 
 .site-deck__row {
   display: grid;
-  grid-template-columns: minmax(0, 9rem) minmax(0, 1fr);
-  gap: var(--space-md);
-  align-items: center;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-xs);
 }
 
-.site-deck__meter {
-  display: grid;
-  gap: var(--space-3xs);
-  min-width: 0;
-  text-align: center;
+.site-deck__cell {
+  height: 8.5rem;
 }
 
-.site-deck__gauge {
-  height: 7.5rem;
-}
-
-.site-deck__stats {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(8.5rem, 1fr));
-  gap: var(--space-sm);
-  min-width: 0;
-
-  // Two readouts share half a panel: a step down from the framework's size.
-  .cyber-stat__value {
-    font-size: var(--text-2xl);
+.site-deck__chart,
+.site-deck__cell {
+  > .cyber-chart-container {
+    height: 100%;
   }
 }
 
@@ -734,18 +804,28 @@
 }
 
 // ------------------------------------------------------------
-// Themes band
+// Home: linked charts and themes
 // ------------------------------------------------------------
 
-.site-themes {
-  display: grid;
-  gap: var(--space-lg);
-  align-items: start;
+.site-linked {
+  min-width: 0;
 }
 
-@media (width >= 56rem) {
-  .site-themes {
-    grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.2fr);
+.site-linked__plot > .cyber-chart-container {
+  height: 100%;
+}
+
+.site-trio {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr));
+  gap: var(--space-md) var(--space-sm);
+
+  > * {
+    min-width: 0;
+  }
+
+  .cyber-chart-container {
+    height: 100%;
   }
 }
 
@@ -753,16 +833,6 @@
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-sm);
-}
-
-.site-themes__sample {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr));
-  gap: var(--space-md);
-  min-width: 0;
-  padding: var(--space-sm);
-  border: 1px solid var(--site-line);
-  background: var(--color-bg-secondary);
 }
 
 // ------------------------------------------------------------
@@ -776,7 +846,7 @@
   list-style: none;
 }
 
-// Five chart types: one row once there is room for it.
+// Five to a row once there is room: ten chart types fill two.
 @media (width >= 72rem) {
   .site-gallery {
     grid-template-columns: repeat(5, minmax(0, 1fr));
@@ -871,36 +941,6 @@
 
 .site-table__number {
   text-align: right;
-}
-
-.site-toc {
-  margin-bottom: var(--space-xl);
-
-  ul {
-    display: flex;
-    flex-wrap: wrap;
-    gap: var(--space-2xs) var(--space-md);
-    list-style: none;
-  }
-
-  a {
-    display: inline-block;
-    padding-block: 0.375rem;
-    font-family: var(--font-display);
-    font-weight: 600;
-    letter-spacing: 0.05em;
-    text-transform: uppercase;
-  }
-}
-
-.site-docs__content {
-  max-width: 52rem;
-}
-
-.site-docs__try {
-  display: grid;
-  gap: var(--space-xs);
-  margin-bottom: var(--space-md);
 }
 
 // ------------------------------------------------------------
@@ -1050,83 +1090,6 @@
 
 .site-data__error:empty {
   display: none;
-}
-
-// ------------------------------------------------------------
-// Dashboard: 12 columns from 64rem, 2 from 40rem, 1 below.
-// ------------------------------------------------------------
-
-.site-dash__header {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-md) var(--space-xl);
-  align-items: end;
-  justify-content: space-between;
-}
-
-.site-dash__feed {
-  display: grid;
-  gap: var(--space-2xs);
-}
-
-.site-dash {
-  display: grid;
-  gap: var(--space-md);
-  margin-bottom: var(--space-2xl);
-
-  > * {
-    min-width: 0;
-  }
-}
-
-@media (width >= 40rem) {
-  .site-dash {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-
-  .site-dash__wide,
-  .site-dash__main {
-    grid-column: 1 / -1;
-  }
-}
-
-@media (width >= 64rem) {
-  .site-dash {
-    grid-template-columns: repeat(12, minmax(0, 1fr));
-  }
-
-  .site-dash__main {
-    grid-column: span 8;
-  }
-
-  .site-dash__side {
-    grid-column: span 4;
-  }
-
-  .site-dash__third {
-    grid-column: span 4;
-  }
-}
-
-.site-dash__stats {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 10.5rem), 1fr));
-  gap: var(--space-md);
-}
-
-.site-dash__zones {
-  margin-top: var(--space-sm);
-  font-size: var(--text-sm);
-
-  .site-specs__row {
-    padding-block: var(--space-2xs);
-  }
-}
-
-.site-dash__gauges {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(8rem, 1fr));
-  gap: var(--space-sm);
 }
 
 // ------------------------------------------------------------

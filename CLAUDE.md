@@ -1,6 +1,6 @@
 # cybercore-charts
 
-Zero-dependency SVG chart library with a cyberpunk look: line/area, bar, donut/pie, gauge, sparkline. TypeScript; React and Ember adapters; npm `cybercore-charts`, served by jsDelivr and unpkg (`CyberCharts` UMD global), demo at https://sebyx07.github.io/cybercore-charts/. Public repo, default branch `main`, maintained by the developerz.ai agent (`.dz/`). Companion: cybercore-css, whose tokens the charts read.
+Zero-dependency SVG chart library with a cyberpunk look: ten chart types. TypeScript; React, Ember and custom-element adapters; npm `cybercore-charts`, served by jsDelivr and unpkg (`CyberCharts` UMD global), demo at https://sebyx07.github.io/cybercore-charts/. Public repo, default branch `main`, maintained by the developerz.ai agent (`.dz/`). Companion: cybercore-css, whose tokens the charts read.
 
 ## Response rules
 
@@ -65,11 +65,13 @@ No `.env`, no services, no secrets. bun is the package manager and script runner
 src/types.ts            every option, data and event type: the public contract
 src/index.ts            ESM/CJS entry (charts, createChart, helpers, VERSION)
 src/cdn.ts              UMD entry: the CyberCharts global
-src/charts/             BaseChart + LineChart, BarChart, DonutChart, GaugeChart, Sparkline
+src/charts/             BaseChart, one class per chart, and what they share (axes, legend, ticks, markers)
 src/utils/              math, svg, theme (token map), colors, a11y, format, tooltip/resize/event managers
 src/adapters/           chart-binding: the lifecycle the adapters drive
 src/react/              Cyber* components and hooks → cybercore-charts/react
 src/ember/              the cyberChart modifier → cybercore-charts/ember
+src/element/            <cyber-chart> → cybercore-charts/element, /element/auto
+src/features/           annotations, streaming, linked charts
 src/styles/             optional stylesheet, shipped as SCSS → cybercore-charts/styles
 dist/                   build output, never committed
 tests/                  vitest: charts, a11y, theme, ssr, utils, adapters, the gate itself

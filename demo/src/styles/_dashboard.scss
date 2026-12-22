@@ -1,0 +1,215 @@
+// ------------------------------------------------------------
+// Mission control. Twelve columns from 70rem, two from 44rem, one below.
+// ------------------------------------------------------------
+
+.site-wrap--wide {
+  --site-max: 96rem;
+}
+
+.site-mc {
+  padding-block-start: var(--space-sm);
+}
+
+.site-mc__bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-xs) var(--space-lg);
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: var(--space-md);
+}
+
+.site-mc__id,
+.site-mc__controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2xs) var(--space-sm);
+  align-items: center;
+}
+
+.site-mc__title {
+  font-size: var(--text-2xl);
+  line-height: 1;
+}
+
+.site-mc__sub {
+  font-family: var(--font-mono);
+  font-size: var(--text-sm);
+  color: var(--color-text-secondary);
+}
+
+.site-mc__clock {
+  color: var(--site-accent);
+  font-variant-numeric: tabular-nums;
+}
+
+.site-mc__rate {
+  display: flex;
+  margin: 0;
+  gap: var(--space-2xs);
+  align-items: center;
+
+  .cyber-select {
+    width: 6.5rem;
+  }
+}
+
+.site-mc__grid {
+  display: grid;
+  gap: var(--space-md) var(--space-sm);
+  margin-bottom: var(--space-md);
+
+  > * {
+    min-width: 0;
+  }
+
+  .cyber-hud {
+    padding: var(--space-sm);
+  }
+}
+
+.site-mc__side {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-md);
+  align-content: space-between;
+}
+
+.site-mc__stats {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr));
+  gap: var(--space-sm);
+}
+
+.site-mc__stat {
+  min-width: 0;
+
+  .cyber-stat__value {
+    font-size: var(--text-2xl);
+  }
+}
+
+.site-mc__unit {
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  font-weight: 400;
+  color: var(--color-text-secondary);
+  text-shadow: none;
+}
+
+.site-mc__plot {
+  margin-block: var(--space-3xs) 0;
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  font-weight: 400;
+  letter-spacing: 0.04em;
+  text-transform: none;
+  color: var(--color-text-secondary);
+}
+
+.site-mc__note {
+  margin-top: var(--space-2xs);
+  font-size: var(--text-xs);
+  color: var(--color-text-secondary);
+  font-variant-numeric: tabular-nums;
+}
+
+.site-mc__core {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-xs);
+}
+
+.site-mc__gauges {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-2xs);
+}
+
+.site-mc__dial {
+  min-width: 0;
+  text-align: center;
+}
+
+.site-mc__radar {
+  height: 260px;
+}
+
+.site-mc__sectors,
+.site-mc__power {
+  min-height: calc(280px + var(--space-sm) * 2);
+}
+
+.site-mc__entries {
+  display: grid;
+  gap: var(--space-2xs);
+  list-style: none;
+}
+
+.site-mc__entry {
+  display: grid;
+  grid-template-columns: auto 4.25rem minmax(0, 1fr);
+  gap: var(--space-xs);
+  align-items: baseline;
+  justify-items: start;
+  padding-bottom: var(--space-3xs);
+  border-bottom: 1px solid var(--site-line);
+  font-size: var(--text-sm);
+  line-height: 1.35;
+
+  &:last-child {
+    border-bottom: 0;
+  }
+}
+
+.site-mc__when {
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  color: var(--color-text-secondary);
+  font-variant-numeric: tabular-nums;
+}
+
+.site-mc__theme {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-xs) var(--space-md);
+  align-items: center;
+  margin-bottom: var(--space-2xl);
+  padding: var(--space-xs) var(--space-sm);
+  border: 1px solid var(--site-line);
+  background: var(--color-bg-secondary);
+}
+
+@media (width >= 44rem) {
+  .site-mc__grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .site-mc__stats,
+  .site-mc__link,
+  .site-mc__side {
+    grid-column: 1 / -1;
+  }
+}
+
+@media (width >= 70rem) {
+  .site-mc__grid {
+    grid-template-columns: repeat(12, minmax(0, 1fr));
+  }
+
+  .site-mc__link {
+    grid-column: span 8;
+  }
+
+  .site-mc__side {
+    grid-column: span 4;
+  }
+
+  .site-mc__sectors {
+    grid-column: span 7;
+  }
+
+  .site-mc__power {
+    grid-column: span 5;
+  }
+}

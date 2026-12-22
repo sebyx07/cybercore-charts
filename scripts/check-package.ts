@@ -8,7 +8,8 @@
 //    the React entry starts with the 'use client' directive (Next.js App Router).
 // 3. Installs the tarball with npm, and again with bun, into empty temporary projects, next to the
 //    optional peers at the versions this repo develops against, and uses it from there:
-//    - `import` and `require` of "." and "./react" in Node (createChart, the React components),
+//    - `import` and `require` of ".", "./react" and "./element" in Node (createChart, the React
+//      components, defineCyberChart),
 //      `VERSION` equal to package.json "version";
 //    - the UMD bundle in a bare global scope (window.CyberCharts);
 //    - "./ember", "./styles" and "./package.json" resolve;
@@ -59,6 +60,15 @@ const REQUIRED = [
   'dist/react/index.d.cts',
   'dist/ember/index.js',
   'dist/ember/index.d.ts',
+  'dist/element/index.js',
+  'dist/element/index.cjs',
+  'dist/element/index.d.ts',
+  'dist/element/index.d.cts',
+  'dist/element/auto.js',
+  'dist/element/auto.cjs',
+  'dist/element/auto.d.ts',
+  'dist/element/auto.d.cts',
+  'dist/element/jsx.d.ts',
   'src/styles/cyber-charts.scss',
 ];
 const ALLOWED = [
@@ -200,21 +210,26 @@ try {
   ]);
 
   const probes: Record<string, string> = {
-    'import "." and "./react"': `
+    'import ".", "./react" and "./element"': `
       const core = await import('${pkg.name}');
       if (typeof core.createChart !== 'function') throw new Error('createChart is not a function');
       if (typeof core.LineChart !== 'function') throw new Error('LineChart is not a class');
       if (core.VERSION !== '${pkg.version}') throw new Error('VERSION is ' + core.VERSION + ', package.json says ${pkg.version}');
       const react = await import('${pkg.name}/react');
       if (!react.CyberLineChart) throw new Error('CyberLineChart is missing');
+      const element = await import('${pkg.name}/element');
+      if (typeof element.defineCyberChart !== 'function') throw new Error('defineCyberChart is missing');
+      await import('${pkg.name}/element/auto');
     `,
-    'require "." and "./react"': `
+    'require ".", "./react" and "./element"': `
       const { createRequire } = await import('node:module');
       const require = createRequire(process.cwd() + '/index.cjs');
       const core = require('${pkg.name}');
       if (typeof core.createChart !== 'function') throw new Error('createChart is not a function');
       if (core.VERSION !== '${pkg.version}') throw new Error('VERSION is ' + core.VERSION);
       if (!require('${pkg.name}/react').CyberLineChart) throw new Error('CyberLineChart is missing');
+      if (typeof require('${pkg.name}/element').defineCyberChart !== 'function') throw new Error('defineCyberChart is missing');
+      require('${pkg.name}/element/auto');
     `,
     'resolve "./ember", "./styles", "./package.json"': `
       for (const s of ['${pkg.name}/ember', '${pkg.name}/styles', '${pkg.name}/package.json']) {
@@ -272,7 +287,12 @@ try {
     join(app, 'bundler.ts'),
     `${imports}
     import { cyberChart } from '${pkg.name}/ember';
+    import { defineCyberChart } from '${pkg.name}/element';
+    import '${pkg.name}/element/auto';
+    import type {} from '${pkg.name}/element/jsx';
     export const modifier: unknown = cyberChart;
+    export const define: () => unknown = () => defineCyberChart();
+    export const element: HTMLElement = document.createElement('cyber-chart');
     ${usage}`
   );
   const compilerOptions = { strict: true, noEmit: true, lib: ['ES2022', 'DOM', 'DOM.Iterable'] };

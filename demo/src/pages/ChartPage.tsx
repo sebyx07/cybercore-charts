@@ -1,22 +1,25 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 
 import { Link, useParams } from 'react-router';
 
+import { downloadChart } from '@cybercore-charts/index';
+
+import AnyChart from '../components/AnyChart';
 import CodeTabs from '../components/CodeTabs';
 import Controls from '../components/Controls';
 import DataEditor from '../components/DataEditor';
+import OptionsTable from '../components/OptionsTable';
 import RichText from '../components/RichText';
-import ScrollTable from '../components/ScrollTable';
-import { emberSnippet, reactSnippet, vanillaSnippet } from '../lib/snippets';
+import { chartCodeTabs } from '../lib/chart-code';
+import { ownOptions, sharedOptions, usesSharedOptions } from '../lib/reference';
 import { PLAYGROUNDS } from '../playgrounds';
 import { CHART_ROUTES } from '../routes';
-import { API_URL } from '../site';
 
 import NotFound from './NotFound';
 
-import type { CodeTab } from '../components/CodeTabs';
 import type { Control, ControlValue, PlaygroundDef } from '../playgrounds/types';
 import type { ChartRoute } from '../routes';
+import type { ExportableChart } from '@cybercore-charts/index';
 
 function initialValues(controls: Control[]): Record<string, ControlValue> {
   return Object.fromEntries(
@@ -44,62 +47,41 @@ function buildOptions(
   for (const control of def.controls) {
     const value = values[control.key] ?? control.default;
     if (value !== control.default) {
-      setPath(options, control.key, value);
+      const custom = control.kind === 'switch' && value === true ? control.value : undefined;
+      setPath(options, control.key, custom ?? value);
     }
   }
   return { ...options, ...def.fixed };
 }
 
-function typeOf(control: Control): string {
-  switch (control.kind) {
-    case 'switch':
-      return 'boolean';
-    case 'range':
-      return 'number';
-    case 'select':
-      return control.options.map((option) => `'${option.value}'`).join(' | ');
-    default:
-      return 'string';
-  }
-}
-
-function defaultOf(control: Control): string {
-  if (control.kind === 'range' && control.default < control.min) {
-    return 'required';
-  }
-  return control.default === '' ? "''" : String(control.default);
-}
-
 function Playground({ def, route }: { def: PlaygroundDef; route: ChartRoute }) {
   const [values, setValues] = useState(() => initialValues(def.controls));
-  const [data, setData] = useState<unknown>(def.presets[0]?.value);
+  const [json, setJson] = useState<unknown>(def.presets[0]?.value);
+  const chartRef = useRef<ExportableChart>(null);
   // Remounting the chart replays its entrance animation.
   const [run, setRun] = useState(0);
   // Remounting the editor puts its text back to the first preset.
   const [resets, setResets] = useState(0);
 
   const options = useMemo(() => buildOptions(def, values), [def, values]);
+  const data = useMemo(() => def.revive?.(json) ?? json, [def, json]);
 
-  const tabs = useMemo<CodeTab[]>(() => {
-    const input = {
-      className: def.className,
-      reactName: def.reactName,
-      emberType: def.slug,
-      options,
-      dataKey: def.dataKey,
-      data,
-      height: def.height,
-    };
-    return [
-      { id: 'vanilla', label: 'Vanilla JS', language: 'js', code: vanillaSnippet(input) },
-      { id: 'react', label: 'React', language: 'tsx', code: reactSnippet(input) },
-      { id: 'ember', label: 'Ember', language: 'gts', code: emberSnippet(input) },
-    ];
-  }, [def, options, data]);
+  const tabs = useMemo(
+    () =>
+      chartCodeTabs({
+        type: route.slug,
+        className: route.className,
+        options,
+        dataKey: def.dataKey,
+        data,
+        height: def.height,
+      }),
+    [def, route, options, data]
+  );
 
   const reset = () => {
     setValues(initialValues(def.controls));
-    setData(def.presets[0]?.value);
+    setJson(def.presets[0]?.value);
     setResets((count) => count + 1);
   };
 
@@ -115,7 +97,11 @@ function Playground({ def, route }: { def: PlaygroundDef; route: ChartRoute }) {
             className={def.height === null ? 'site-chart site-chart--inline' : 'site-chart'}
             style={def.height === null ? undefined : { height: def.height }}
           >
-            {def.render({ ...options, [def.dataKey]: data })}
+            <AnyChart
+              ref={chartRef}
+              type={route.slug}
+              options={{ ...options, [def.dataKey]: data }}
+            />
           </div>
         </div>
         <div className="site-play__actions">
@@ -125,6 +111,15 @@ function Playground({ def, route }: { def: PlaygroundDef; route: ChartRoute }) {
             onClick={() => setRun((count) => count + 1)}
           >
             Replay animation
+          </button>
+          <button
+            type="button"
+            className="cyber-btn cyber-btn--sm"
+            onClick={() =>
+              chartRef.current && void downloadChart(chartRef.current, `${route.slug}-chart.png`)
+            }
+          >
+            Save PNG
           </button>
           <button
             type="button"
@@ -151,7 +146,8 @@ function Playground({ def, route }: { def: PlaygroundDef; route: ChartRoute }) {
           shape={def.dataShape}
           presets={def.presets}
           validate={def.validate}
-          onChange={setData}
+          onChange={setJson}
+          onPreset={(preset) => setValues((current) => ({ ...current, ...preset.controls }))}
         />
       </section>
 
@@ -206,7 +202,7 @@ function ChartPage() {
 
         <section className="site-section" aria-labelledby="a11y-title">
           <h2 className="site-section__title" id="a11y-title">
-            Accessibility
+            Keyboard and screen readers
           </h2>
           <ul className="site-list">
             {def.accessibility.map((item) => (
@@ -220,36 +216,25 @@ function ChartPage() {
 
       <section className="site-section" aria-labelledby="reference-title">
         <h2 className="site-section__title" id="reference-title">
-          Options on this page
+          Every option
         </h2>
         <p>
-          The options the controls above set. The <a href={API_URL}>README</a> lists the rest:
-          padding, axes, tooltips and animation timing.
+          Read from the TypeScript sources of the library, defaults included. The{' '}
+          <Link to="/docs/options">options reference</Link> has all charts on one page.
         </p>
-        <ScrollTable label={`${route.name} chart options`}>
-          <table className="cyber-table cyber-table--compact site-table">
-            <thead>
-              <tr>
-                <th scope="col">Option</th>
-                <th scope="col">Type</th>
-                <th scope="col">Default</th>
-                <th scope="col">What it does</th>
-              </tr>
-            </thead>
-            <tbody>
-              {def.controls.map((control) => (
-                <tr key={control.key}>
-                  <th scope="row" className="site-table__key">
-                    {control.key}
-                  </th>
-                  <td className="site-table__value">{typeOf(control)}</td>
-                  <td className="site-table__value">{defaultOf(control)}</td>
-                  <td>{control.help}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </ScrollTable>
+        <OptionsTable
+          label={`${route.name} chart options`}
+          rows={ownOptions(route.optionsType, route.className)}
+        />
+        {usesSharedOptions(route.optionsType) ? (
+          <details className="site-details">
+            <summary>Options shared by every chart, with this chart&rsquo;s defaults</summary>
+            <OptionsTable
+              label={`Shared options of the ${route.name.toLowerCase()} chart`}
+              rows={sharedOptions(route.className)}
+            />
+          </details>
+        ) : null}
       </section>
 
       <nav className="site-pager" aria-label="Chart types">
@@ -267,9 +252,9 @@ function ChartPage() {
             {next.name}
           </Link>
         ) : (
-          <Link to="/dashboard" className="site-pager__link site-pager__link--next">
+          <Link to="/gallery" className="site-pager__link site-pager__link--next">
             <span className="site-pager__hint">Next</span>
-            Dashboard example
+            Gallery
           </Link>
         )}
       </nav>

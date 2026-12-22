@@ -1,113 +1,218 @@
 # CYBERCORE CHARTS
 
+[![Maintained by developerz.ai](https://img.shields.io/badge/maintained%20by-developerz.ai-6f42c1)](https://developerz.ai)
 [![CI](https://github.com/sebyx07/cybercore-charts/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/sebyx07/cybercore-charts/actions/workflows/ci.yml)
 [![npm version](https://img.shields.io/npm/v/cybercore-charts)](https://www.npmjs.com/package/cybercore-charts)
 [![npm downloads](https://img.shields.io/npm/dm/cybercore-charts)](https://www.npmjs.com/package/cybercore-charts)
-[![bundle size](https://img.shields.io/bundlephobia/minzip/cybercore-charts?label=min%2Bgzip)](https://bundlephobia.com/package/cybercore-charts)
 [![License: MIT](https://img.shields.io/npm/l/cybercore-charts)](LICENSE)
-[![Maintained by developerz.ai](https://img.shields.io/badge/maintained%20by-developerz.ai-6f42c1)](https://developerz.ai)
 
-Neon charts in plain SVG: line, bar, donut, gauge and sparkline in one small
-TypeScript library. No dependencies, keyboard and screen-reader access built in,
-adapters for React and Ember.
+Neon charts in plain SVG: line, bar, donut, gauge, sparkline, radar, scatter,
+heatmap, candlestick and treemap in one TypeScript library. No dependencies.
+Keyboard and screen-reader access are built in.
 
-[![The Cybercore Charts demo: a telemetry panel with a two-series area chart, a gauge and two sparklines, in neon cyan and magenta on a dark background](assets/hero.png)](https://sebyx07.github.io/cybercore-charts/)
+[![A mission-control dashboard drawn with Cybercore Charts: live line charts with linked markers and limits, gauges, a radar chart and sparklines, in neon on a dark background](assets/hero.png)](https://sebyx07.github.io/cybercore-charts/dashboard/)
+
+Save this as an `.html` file and open it:
+
+```html
+<!doctype html>
+<body style="background: #06061a">
+  <div id="traffic" style="height: 300px"></div>
+
+  <script src="https://cdn.jsdelivr.net/npm/cybercore-charts@0.3.0/dist/cybercore-charts.umd.min.js"></script>
+  <script>
+    CyberCharts.createChart('line', '#traffic', {
+      data: [
+        { x: 'Mon', y: 12 },
+        { x: 'Tue', y: 30 },
+        { x: 'Wed', y: 18 },
+        { x: 'Thu', y: 41 },
+      ],
+      ariaLabel: 'Requests per day',
+      showArea: true,
+      responsive: true,
+    });
+  </script>
+</body>
+```
 
 **[Live demo and playgrounds](https://sebyx07.github.io/cybercore-charts/)** ·
-[Line](https://sebyx07.github.io/cybercore-charts/charts/line/) ·
-[Bar](https://sebyx07.github.io/cybercore-charts/charts/bar/) ·
-[Donut](https://sebyx07.github.io/cybercore-charts/charts/donut/) ·
-[Gauge](https://sebyx07.github.io/cybercore-charts/charts/gauge/) ·
-[Sparkline](https://sebyx07.github.io/cybercore-charts/charts/sparkline/) ·
+[Docs](https://sebyx07.github.io/cybercore-charts/docs/) ·
 [Dashboard example](https://sebyx07.github.io/cybercore-charts/dashboard/) ·
-[Docs](https://sebyx07.github.io/cybercore-charts/docs/)
+[API reference in one file](llms.txt) · [Upgrading from 0.3](docs/MIGRATION.md)
 
-- **Zero dependencies.** `npm install cybercore-charts` installs one package.
-  Scales, paths and colour math are in the library.
-- **SVG, not canvas.** Sharp at any zoom, printable, styleable with CSS,
-  readable by assistive technology. `toSVG()` exports a chart as markup.
-- **Accessible by default.** Every chart has a title and a description, a data
-  table for screen readers, and keyboard navigation. Reduced motion and high
-  contrast are respected.
-- **Themeable.** Colours are CSS custom properties with built-in fallbacks. With
+- **One package.** Scales, paths and colour math are in the library, so
+  installing it installs nothing else.
+- **SVG, not canvas.** Sharp at any zoom, printable, styleable with CSS.
+- **Accessible by default.** Title, description, data table, keyboard
+  navigation, reduced motion and high contrast need no configuration.
+- **Themeable.** Colours are CSS custom properties. With
   [cybercore-css](https://github.com/sebyx07/cybercore-css) on the page, charts
   follow its theme live.
-- **Works where you work.** ES modules, CommonJS, a `<script>` tag, React
-  components, an Ember modifier. Safe to import during server rendering.
-- **Typed.** Written in TypeScript; every option is documented in the types.
-- **AI-ready.** One-file API reference for coding agents:
-  [`llms.txt`](llms.txt).
+- **Works where you work.** npm, a script tag, a custom element, React, Ember.
+  Safe to import during server rendering.
 
-## Quick start
+## Install
 
-### npm (ES modules)
+### npm, bun, pnpm
 
 ```bash
-npm install cybercore-charts
+npm install cybercore-charts   # or: bun add cybercore-charts
+                               # or: pnpm add cybercore-charts
 ```
 
 ```html
-<div id="traffic" style="height: 280px"></div>
+<div id="latency" style="height: 280px"></div>
 ```
 
 ```ts
-import { createChart } from 'cybercore-charts';
+import { BarChart } from 'cybercore-charts';
 
-const chart = createChart('line', '#traffic', {
+const chart = new BarChart('#latency', {
   data: [
-    { x: 'Mon', y: 12 },
-    { x: 'Tue', y: 30 },
-    { x: 'Wed', y: 18 },
+    { x: 'api', y: 45 },
+    { x: 'db', y: 72 },
+    { x: 'cache', y: 8 },
   ],
-  ariaLabel: 'Requests per day',
-  showArea: true,
+  ariaLabel: 'Latency by service, in milliseconds',
   responsive: true,
 });
 
 // later
 chart.update([
-  { x: 'Mon', y: 14 },
-  { x: 'Tue', y: 26 },
-  { x: 'Wed', y: 31 },
+  { x: 'api', y: 38 },
+  { x: 'db', y: 64 },
+  { x: 'cache', y: 9 },
 ]);
 chart.setOptions({ theme: 'magenta' });
 chart.destroy();
 ```
 
-`createChart(type, container, options)` takes `'line'`, `'bar'`, `'donut'`,
-`'gauge'` or `'sparkline'`, and an element or a CSS selector. The classes
-(`LineChart`, `BarChart`, `DonutChart`, `GaugeChart`, `Sparkline`) take the same
-container and options.
+The first argument is an element or a CSS selector. Importing a chart class
+bundles that chart only. `createChart('bar', '#latency', options)` does the same
+with the chart type as a string, and bundles all of them.
 
-### CDN (no build step)
+### CDN
 
-Pin the version, so a new release never changes your page under you:
+The page at the top is complete. Pin the version, so a new release never changes
+your page under you. The same file is on unpkg:
+`https://unpkg.com/cybercore-charts@0.3.0/dist/cybercore-charts.umd.min.js`. The
+[docs page](https://sebyx07.github.io/cybercore-charts/docs/) prints the tag
+with a Subresource Integrity hash.
+
+### Custom element
+
+`<cyber-chart>` draws any chart from HTML alone:
 
 ```html
-<div id="storage"></div>
+<script
+  type="module"
+  src="https://cdn.jsdelivr.net/npm/cybercore-charts@0.3.0/dist/element/auto.js"
+></script>
 
-<script src="https://cdn.jsdelivr.net/npm/cybercore-charts@0.3.0/dist/cybercore-charts.umd.min.js"></script>
+<cyber-chart
+  type="donut"
+  data='[{"label":"Logs","value":35},{"label":"Media","value":25},{"label":"Backups","value":40}]'
+  options='{"ariaLabel":"Storage by kind","centerText":"100 GB","showLabels":false,"legend":{"position":"bottom"}}'
+></cyber-chart>
+```
+
+`data` is the chart's data (a number for a gauge), `options` every other option.
+Attributes hold JSON. The properties of the same names hold objects:
+
+```ts
+import 'cybercore-charts/element/auto';
+
+const element = document.createElement('cyber-chart');
+element.type = 'scatter';
+element.data = [
+  { x: 12, y: 3200, size: 40 },
+  { x: 55, y: 6900, size: 420 },
+];
+element.addEventListener('cyber-point-click', (event) => {
+  console.log(event.detail.data);
+});
+document.body.append(element);
+```
+
+### Vue, Svelte, Angular, Astro
+
+Use the custom element. Add `import 'cybercore-charts/element/auto';` to the
+file that starts your app, then bind `data` and `options` as properties. Assign
+a new array to update the chart.
+
+**Vue.** Tell the compiler about the tag, in `vite.config.js`:
+`vue({ template: { compilerOptions: { isCustomElement: (tag) => tag === 'cyber-chart' } } })`.
+
+```vue
+<script setup>
+import { ref } from 'vue';
+
+const rows = ref([
+  { x: 'Jan', y: 4 },
+  { x: 'Feb', y: 9 },
+]);
+const options = { ariaLabel: 'Signups by month', showValues: true };
+const log = (event) => console.log(event.detail.data);
+</script>
+
+<template>
+  <cyber-chart
+    type="bar"
+    :data="rows"
+    :options="options"
+    @cyber-bar-click="log"
+  />
+</template>
+```
+
+**Svelte**
+
+```svelte
 <script>
-  CyberCharts.createChart('donut', '#storage', {
-    data: [
-      { label: 'Logs', value: 35 },
-      { label: 'Media', value: 25 },
-      { label: 'Backups', value: 40 },
-    ],
-    ariaLabel: 'Storage by kind',
-    centerText: '100 GB',
-  });
+  let rows = $state([
+    { x: 'Jan', y: 4 },
+    { x: 'Feb', y: 9 },
+  ]);
+  const options = { ariaLabel: 'Signups by month', showValues: true };
+  const log = (event) => console.log(event.detail.data);
+</script>
+
+<cyber-chart type="bar" data={rows} {options} oncyber-bar-click={log}></cyber-chart>
+```
+
+**Angular.** Add `CUSTOM_ELEMENTS_SCHEMA` to the `schemas` of the component.
+
+```html
+<cyber-chart
+  type="bar"
+  [data]="rows"
+  [options]="options"
+  (cyber-bar-click)="log($event)"
+></cyber-chart>
+```
+
+**Astro.** The page is HTML, so pass JSON:
+
+```astro
+---
+const rows = [
+  { x: 'Jan', y: 4 },
+  { x: 'Feb', y: 9 },
+];
+const options = { ariaLabel: 'Signups by month', showValues: true };
+---
+
+<cyber-chart type="bar" data={JSON.stringify(rows)} options={JSON.stringify(options)}></cyber-chart>
+
+<script>
+  import 'cybercore-charts/element/auto';
 </script>
 ```
 
-The same file is on unpkg:
-`https://unpkg.com/cybercore-charts@0.3.0/dist/cybercore-charts.umd.min.js`. The
-[docs page](https://sebyx07.github.io/cybercore-charts/docs/) prints this tag
-with a Subresource Integrity hash.
-
 ### React
 
-React 18 or later. Every chart option is a prop; the chart is created after
+React 18 or later. Every chart option is a prop. The chart is created after
 mount, updated in place when props change, and destroyed on unmount.
 
 ```tsx
@@ -137,10 +242,10 @@ export function Status() {
 }
 ```
 
-Components: `CyberLineChart`, `CyberBarChart`, `CyberDonutChart`,
-`CyberGaugeChart`, `CyberSparkline`. A ref gives you `update`, `setOptions`,
-`resize`, `getSVG`, `toSVG` and `getChart`. The components render an empty
-container on the server and draw in the browser.
+There is one component per chart, named after its class: `CyberLineChart`,
+`CyberHeatmapChart`, `CyberSparkline`. A ref gives you `update`, `setOptions`,
+`resize`, `getSVG`, `toSVG` and `getChart`. On the server the components render
+an empty container.
 
 ### Ember
 
@@ -169,57 +274,72 @@ export { default } from 'cybercore-charts/ember';
 
 ## Charts
 
-[![The dashboard example: four stat tiles with sparklines, a two-series area chart and two gauges inside cybercore-css frames](assets/dashboard.png)](https://sebyx07.github.io/cybercore-charts/dashboard/)
+Each name links to a playground where you change options and data and copy the
+code for vanilla JS, React, Ember or the custom element.
 
-Each chart has a
-[playground](https://sebyx07.github.io/cybercore-charts/charts/) where you
-change options and data and copy the resulting code for vanilla JS, React or
-Ember.
+| Chart                                                                         | Class              | What it draws                                                            |
+| ----------------------------------------------------------------------------- | ------------------ | ------------------------------------------------------------------------ |
+| [Line](https://sebyx07.github.io/cybercore-charts/charts/line/)               | `LineChart`        | One or several series; straight, smooth or stepped; optional area fill   |
+| [Bar](https://sebyx07.github.io/cybercore-charts/charts/bar/)                 | `BarChart`         | Vertical or horizontal; grouped or stacked series; value labels          |
+| [Donut](https://sebyx07.github.io/cybercore-charts/charts/donut/)             | `DonutChart`       | Parts of a whole with a centre readout; a full pie with `innerRadius: 0` |
+| [Gauge](https://sebyx07.github.io/cybercore-charts/charts/gauge/)             | `GaugeChart`       | One value against a range, with threshold zones and ticks                |
+| [Sparkline](https://sebyx07.github.io/cybercore-charts/charts/sparkline/)     | `Sparkline`        | A word-sized trend line for table cells and stat tiles                   |
+| [Radar](https://sebyx07.github.io/cybercore-charts/charts/radar/)             | `RadarChart`       | A profile over named axes, on one shared scale or one scale per axis     |
+| [Scatter](https://sebyx07.github.io/cybercore-charts/charts/scatter/)         | `ScatterChart`     | Two quantities per point, a third as bubble size; trend lines            |
+| [Heatmap](https://sebyx07.github.io/cybercore-charts/charts/heatmap/)         | `HeatmapChart`     | A matrix of cells or a calendar of days; sequential or diverging colours |
+| [Candlestick](https://sebyx07.github.io/cybercore-charts/charts/candlestick/) | `CandlestickChart` | Open, high, low, close and volume; missing sessions leave a gap          |
+| [Treemap](https://sebyx07.github.io/cybercore-charts/charts/treemap/)         | `TreemapChart`     | Many parts of a whole as areas, with one level of groups                 |
 
-| Chart     | Type          | What it draws                                                            |
-| --------- | ------------- | ------------------------------------------------------------------------ |
-| Line      | `'line'`      | One or several series; straight, smooth or stepped; optional area fill   |
-| Bar       | `'bar'`       | Vertical or horizontal; grouped or stacked series; value labels          |
-| Donut     | `'donut'`     | Parts of a whole with a centre readout; a full pie with `innerRadius: 0` |
-| Gauge     | `'gauge'`     | One value against a range, with threshold zones and ticks                |
-| Sparkline | `'sparkline'` | A word-sized trend line for table cells and stat tiles                   |
+Every option, type and default is in [`llms.txt`](llms.txt) and in the types
+your editor shows.
 
-Every chart instance has `update(data)`, `setOptions(options)`,
-`resize(width, height)`, `getSVG()`, `toSVG()`, `on(event, handler)`,
-`off(event, handler)` and `destroy()`.
+## Live data, annotations, export
 
-The options shared by line, bar, donut and gauge:
+```ts
+import { downloadChart, LineChart } from 'cybercore-charts';
 
-| Option        | Default        | Meaning                                                          |
-| ------------- | -------------- | ---------------------------------------------------------------- |
-| `width`       | 400            | Pixels                                                           |
-| `height`      | 300            | Pixels                                                           |
-| `responsive`  | false          | Follow the size of the container                                 |
-| `theme`       | `'accent'`     | `'accent'`, `'cyan'`, `'magenta'`, `'green'` or `'yellow'`       |
-| `animate`     | true           | Entry animation; always off when the user prefers reduced motion |
-| `glow`        | true           | Neon glow around the marks                                       |
-| `scanlines`   | false          | Decorative scanline overlay                                      |
-| `tooltip`     | enabled        | `enabled` and a `formatter` that returns text                    |
-| `ariaLabel`   | the chart name | Accessible name                                                  |
-| `description` | generated      | Accessible description                                           |
-| `dataTable`   | true           | Hidden data table for screen readers                             |
-| `keyboard`    | true           | Data marks reachable with the keyboard                           |
-| `locale`      | runtime locale | BCP 47 locale for numbers and dates                              |
+const chart = new LineChart('#load', {
+  data: [
+    { x: '10:00', y: 52 },
+    { x: '10:01', y: 61 },
+  ],
+  ariaLabel: 'Load, in percent',
+  annotations: [
+    { type: 'line', y: 80, label: 'Limit', theme: 'magenta' },
+    { type: 'band', y: [40, 65], label: 'Normal', theme: 'green' },
+  ],
+  syncGroup: 'ops',
+});
 
-The full list per chart, with types and defaults, is in [`llms.txt`](llms.txt)
-and in the types your editor shows.
+// Add a point, keep the latest 60
+chart.append({ x: '10:02', y: 74 }, { window: 60 });
+
+// Save what the page shows, as PNG or SVG
+await downloadChart(chart, 'load.png');
+```
+
+- **Streaming.** `append()` on line charts and sparklines. Calls between two
+  frames are drawn once.
+- **Annotations.** Thresholds, ranges and event markers on line and bar charts,
+  included in the accessible description.
+- **Linked charts.** Line and bar charts with the same `syncGroup` show the same
+  position together.
+- **Export.** `downloadChart()` saves a file, `toPNG()` returns a `Blob`,
+  `chart.toSVG()` returns markup. Theme colours are written into it.
+- **Events.** `chart.on('pointClick', handler)`; React and Ember take
+  `onPointClick`, the custom element dispatches `cyber-point-click`.
 
 ## Theming with cybercore-css
 
 Every colour a chart uses is a CSS custom property with a built-in fallback.
 Load [cybercore-css](https://github.com/sebyx07/cybercore-css) and the charts
-take its palette, fonts and accent; leave it out and they render the same neon
+take its palette, fonts and accent. Leave it out and they render the same neon
 look on their own.
 
 ```html
 <link
   rel="stylesheet"
-  href="https://cdn.jsdelivr.net/npm/cybercore-css@0.3.0/dist/cybercore.min.css"
+  href="https://cdn.jsdelivr.net/npm/cybercore-css@0.4.0/dist/cybercore.min.css"
 />
 
 <section data-theme="magenta">
@@ -228,9 +348,8 @@ look on their own.
 ```
 
 The default chart theme, `'accent'`, follows `--color-accent`, so a `data-theme`
-on the page or on any section retints the charts inside it, live, with no call
-into the library. To restyle without the framework, set the same tokens
-yourself:
+on the page or on any section retints the charts inside it, live. Without the
+framework, set the same tokens yourself:
 
 ```css
 :root {
@@ -241,70 +360,52 @@ yourself:
 }
 ```
 
-The tokens a chart reads: `--color-accent` (and its `-light` and `-dark` steps)
-for the accent theme; `--cyber-cyan-500`, `--cyber-magenta-500`,
-`--cyber-green-500`, `--cyber-yellow-500`, `--cyber-violet-500` and
-`--cyber-amber-500` for named themes and series; `--color-text-secondary` and
-`--color-text-muted` for labels; `--color-border-strong` and
-`--color-border-default` for axes and grid; `--color-bg-elevated`,
-`--color-border-accent` and `--color-text-primary` for the tooltip;
-`--focus-ring-color`; `--font-mono`.
-
 For one chart, use `theme`, or `color` on a series, a point, a segment or a
-threshold. An optional stylesheet adds hover and tooltip polish:
-`@use 'cybercore-charts/styles';` in Sass.
+threshold. The full token list is in [`llms.txt`](llms.txt). An optional
+stylesheet adds hover and tooltip polish: `@use 'cybercore-charts/styles';` in
+Sass.
 
 ## Accessibility
 
-Charts are accessible without configuration:
-
 - **Name and description.** The SVG has a `<title>` from `ariaLabel` and a
-  `<desc>` from `description`; when you give no description, a summary of the
-  data is generated.
-- **Data table.** A visually hidden table of the data follows each chart, so a
-  screen reader can read the values (`dataTable`, up to 500 rows).
+  `<desc>` from `description`, or a generated summary of the data.
+- **Data table.** A visually hidden table of the data follows each chart
+  (`dataTable`, up to 500 rows).
 - **Keyboard.** One tab stop per chart. Arrow keys, Home and End move between
-  data marks, Enter or Space activates one, Escape closes the tooltip. Each mark
-  has a label.
+  data marks, Enter or Space activates one, Escape closes the tooltip.
 - **Gauges are meters.** A gauge exposes its value, minimum and maximum to
   assistive technology.
-- **Reduced motion.** No animation when the system asks for less motion, or
-  inside an element with `data-motion="reduce"`.
-- **High contrast.** Text and lines strengthen when the system asks for more
-  contrast, or inside `data-contrast="high"`.
+- **Preferences.** No animation under reduced motion, stronger text and lines
+  under higher contrast. Both follow the system, or `data-motion="reduce"` and
+  `data-contrast="high"` on any ancestor.
 - **Not colour alone.** Series are named in the legend, the tooltip and the
-  table, and the series palette is ordered to stay distinguishable with the
-  common forms of colour blindness.
+  table, and the palette is ordered for the common forms of colour blindness.
 
-Give each chart an `ariaLabel` that says what it shows. Found a contrast,
-keyboard or screen-reader problem? That is a bug: please
+Give each chart an `ariaLabel` that says what it shows. A contrast, keyboard or
+screen-reader problem is a bug: please
 [open an issue](https://github.com/sebyx07/cybercore-charts/issues/new/choose).
 
-## Server rendering
+## Server rendering and browsers
 
 Importing the package in Node is safe: nothing touches the DOM at import time. A
-chart needs a DOM to draw, so create it in the browser, in your framework's
-mount hook; the React components and the Ember modifier already do. Creating one
-on the server throws an error that says so.
-
-## Browser support
+chart needs a DOM to draw, so create it in your framework's mount hook. The
+React components, the Ember modifier and the custom element already do. Creating
+a chart on the server throws an error that says so.
 
 Current versions of Chrome, Edge, Firefox and Safari. The ES module and CommonJS
-builds target ES2022 and the UMD bundle ES2020. `responsive` needs
-`ResizeObserver`.
+builds target ES2022, the UMD bundle ES2020.
 
 ## AI agents
 
 **This project is maintained by [developerz.ai](https://developerz.ai).** Its
-maintainer agent triages issues, reviews every pull request, merges every pull
-request once its author marks it ready and CI passes, and opens release pull
-requests. The policy is in
-[`.dz/maintainer/maintainer.yml`](.dz/maintainer/maintainer.yml). Breaking
+maintainer agent triages issues, reviews every pull request, merges it once its
+author marks it ready and CI passes, and opens release pull requests. The policy
+is in [`.dz/maintainer/maintainer.yml`](.dz/maintainer/maintainer.yml). Breaking
 changes and major releases stay with the owner.
 
 - **Using Cybercore Charts in your project?** Point your agent at
-  [`llms.txt`](llms.txt), the API reference in one file. Every code sample in it
-  is type-checked against the library on each change. Paste this into your
+  [`llms.txt`](llms.txt), the API reference in one file. Its code samples are
+  type-checked against the library on each change. Paste this into your
   project's `CLAUDE.md` / `AGENTS.md`:
 
   ```markdown
@@ -318,8 +419,7 @@ changes and major releases stay with the owner.
 - **Working on this repo?** [`CLAUDE.md`](CLAUDE.md) holds the agent
   instructions (`AGENTS.md` points at the same file): commands, layout,
   invariants, how to verify a change. Rendering rules are in
-  [`src/CLAUDE.md`](src/CLAUDE.md); Claude Code skills and the reviewer agent
-  live in `.claude/`.
+  [`src/CLAUDE.md`](src/CLAUDE.md).
 
 ## Contributing
 
@@ -334,23 +434,18 @@ bin/dev       # demo site with hot reload
 bin/check     # the same gate CI runs
 ```
 
-### Contributors
-
 Thank you to everyone who has sent a fix or a feature:
 
 [![Contributors](https://contrib.rocks/image?repo=sebyx07/cybercore-charts)](https://github.com/sebyx07/cybercore-charts/graphs/contributors)
 
 ## Related
 
-- **[cybercore-css](https://github.com/sebyx07/cybercore-css)**: the pure CSS
-  cyberpunk design framework these charts are themed by: components, effects,
-  tokens and icons with no JavaScript.
-  [Demo](https://sebyx07.github.io/cybercore-css/).
+**[cybercore-css](https://github.com/sebyx07/cybercore-css)** is the CSS design
+framework these charts take their theme from: components, effects, tokens and
+icons with no JavaScript. [Demo](https://sebyx07.github.io/cybercore-css/).
 
 ## License
 
 [MIT](LICENSE)
-
-## Star history
 
 [![Star History Chart](https://api.star-history.com/svg?repos=sebyx07/cybercore-charts&type=Date)](https://star-history.com/#sebyx07/cybercore-charts&Date)

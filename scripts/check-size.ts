@@ -22,22 +22,29 @@ import { rolldown } from 'rolldown';
 
 const DIST = resolve(import.meta.dirname, '../dist');
 const BUDGETS = [
-  { name: 'ESM', entry: 'cybercore-charts.esm.js', gzipBudget: 40 * 1024 },
-  { name: 'UMD', entry: 'cybercore-charts.umd.min.js', gzipBudget: 22 * 1024 },
+  // Ten charts since 1.0, five before. What one page pays is in IMPORT_BUDGETS: importing a chart
+  // brings none of the others. Only a script tag (UMD) and createChart() load them all.
+  { name: 'ESM', entry: 'cybercore-charts.esm.js', gzipBudget: 86 * 1024 },
+  { name: 'UMD', entry: 'cybercore-charts.umd.min.js', gzipBudget: 47 * 1024 },
 ];
 
 const CORE = 'cybercore-charts.esm.js';
 const REACT = 'react/index.js';
 // About 10% above what each one measured when it was added. A new chart: add its line.
 const IMPORT_BUDGETS: Record<string, { from: string; gzipBudget: number }> = {
-  LineChart: { from: CORE, gzipBudget: 12.6 * 1024 },
-  BarChart: { from: CORE, gzipBudget: 11.5 * 1024 },
-  DonutChart: { from: CORE, gzipBudget: 10.4 * 1024 },
+  // Line and bar carry annotations, linked charts and wrapping legends since 1.0; line also append().
+  LineChart: { from: CORE, gzipBudget: 15.2 * 1024 },
+  BarChart: { from: CORE, gzipBudget: 13.8 * 1024 },
+  DonutChart: { from: CORE, gzipBudget: 10.9 * 1024 },
   GaugeChart: { from: CORE, gzipBudget: 10.3 * 1024 },
-  Sparkline: { from: CORE, gzipBudget: 9.6 * 1024 },
-  // One React component costs all of them today: the forwardRef() and displayName statements in
-  // src/react/ are side effects to a bundler. The budget keeps that cost from growing.
-  CyberLineChart: { from: REACT, gzipBudget: 20.9 * 1024 },
+  Sparkline: { from: CORE, gzipBudget: 9.7 * 1024 },
+  CandlestickChart: { from: CORE, gzipBudget: 14 * 1024 },
+  HeatmapChart: { from: CORE, gzipBudget: 15.6 * 1024 },
+  RadarChart: { from: CORE, gzipBudget: 15.4 * 1024 },
+  ScatterChart: { from: CORE, gzipBudget: 15.8 * 1024 },
+  TreemapChart: { from: CORE, gzipBudget: 11.7 * 1024 },
+  // One React component brings one chart: the wrappers are marked pure for bundlers.
+  CyberLineChart: { from: REACT, gzipBudget: 16.4 * 1024 },
 };
 
 // Relative static imports of a built ES module: `from "./x.js"` and bare `import "./x.js"`.

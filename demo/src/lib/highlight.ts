@@ -84,10 +84,16 @@ function scanMarkup(source: string): Token[] {
   const tokens: Token[] = [];
   const tag = /<\/?[A-Za-z][\w-]*|<!--[\s\S]*?-->|<!doctype[^>]*>/gi;
   let index = 0;
+  // Grammar of the text up to the next tag: what sits in <script> and <style> is not markup.
+  let inside: Rule[] | null = null;
 
   for (let open = tag.exec(source); open; open = tag.exec(source)) {
+    if (inside && !/^<\/(?:script|style)$/i.test(open[0])) {
+      continue;
+    }
     if (open.index > index) {
-      tokens.push({ kind: 'plain', text: source.slice(index, open.index) });
+      const text = source.slice(index, open.index);
+      tokens.push(...(inside ? scan(text, inside) : [{ kind: 'plain', text } as const]));
     }
     if (!/^<\/?[A-Za-z]/.test(open[0])) {
       tokens.push(...scan(open[0], MARKUP_TEXT));
@@ -105,6 +111,8 @@ function scanMarkup(source: string): Token[] {
     }
     index = close === -1 ? source.length : close + 1;
     tag.lastIndex = index;
+    const name = open[0].toLowerCase();
+    inside = name === '<script' ? SCRIPT : name === '<style' ? STYLE : null;
   }
   if (index < source.length) {
     tokens.push({ kind: 'plain', text: source.slice(index) });

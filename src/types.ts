@@ -183,6 +183,92 @@ export interface BaseChartOptions {
 }
 
 // ============================================================================
+// Annotation, Streaming and Export Types
+// ============================================================================
+
+/**
+ * What every annotation has
+ */
+export interface AnnotationBase {
+  /** Text drawn next to it, kept inside the plot and added to the chart's description */
+  label?: string;
+  /** Color theme (default: 'yellow') */
+  theme?: ChartTheme;
+  /** Custom color; wins over `theme` */
+  color?: string;
+}
+
+/**
+ * A line across the plot: a threshold at `y`, or an event at `x`.
+ * The value axis grows to show `y` unless its `min` or `max` is set.
+ */
+export interface LineAnnotation extends AnnotationBase {
+  type: 'line';
+  /** Value of a threshold or target */
+  y?: number;
+  /** Position of an event, used when `y` is not set */
+  x?: DataPoint['x'];
+}
+
+/**
+ * A shaded range: values between two `y`, positions between two `x`, or both
+ */
+export interface BandAnnotation extends AnnotationBase {
+  type: 'band';
+  /** Value range, e.g. a target corridor (default: the whole axis) */
+  y?: [number, number];
+  /** Position range, e.g. a maintenance window (default: the whole axis) */
+  x?: [DataPoint['x'], DataPoint['x']];
+}
+
+/**
+ * A marker on one spot of the plot
+ */
+export interface PointAnnotation extends AnnotationBase {
+  type: 'point';
+  /** Position */
+  x: DataPoint['x'];
+  /** Value */
+  y: number;
+}
+
+/**
+ * Annotation of a line or bar chart
+ */
+export type ChartAnnotation = LineAnnotation | BandAnnotation | PointAnnotation;
+
+/**
+ * Options of `append()`
+ */
+export interface AppendOptions {
+  /** Keep only the latest `window` points (default: keep all) */
+  window?: number;
+  /**
+   * Line chart: id of the series to extend (default: the first one).
+   * An id the chart does not have yet starts a new series.
+   */
+  series?: string;
+}
+
+/**
+ * Options of `toPNG()` and `downloadChart()`
+ */
+export interface ExportOptions {
+  /** Pixels per chart pixel, PNG only (default: 2) */
+  scale?: number;
+  /**
+   * Any CSS color, `var()` included, or 'transparent'
+   * (default: the background the chart has on the page)
+   */
+  background?: string;
+}
+
+/**
+ * File formats of `downloadChart()`
+ */
+export type ExportFormat = 'png' | 'svg';
+
+// ============================================================================
 // Line Chart Types
 // ============================================================================
 
@@ -230,6 +316,13 @@ export interface LineChartOptions extends BaseChartOptions {
    * Only used when point count exceeds maxPoints.
    */
   simplifyTolerance?: number;
+  /** Lines, bands and points drawn over the plot: thresholds, target ranges, events */
+  annotations?: ChartAnnotation[];
+  /**
+   * Links line and bar charts: hovering or focusing one shows the same `x` on every chart
+   * with the same id
+   */
+  syncGroup?: string;
 }
 
 // ============================================================================
@@ -272,6 +365,13 @@ export interface BarChartOptions extends BaseChartOptions {
   showValues?: boolean;
   /** Value label position */
   valuePosition?: 'inside' | 'outside' | 'center';
+  /** Lines, bands and points drawn over the plot: thresholds, target ranges, events */
+  annotations?: ChartAnnotation[];
+  /**
+   * Links line and bar charts: hovering or focusing one shows the same `x` on every chart
+   * with the same id
+   */
+  syncGroup?: string;
 }
 
 // ============================================================================
@@ -314,7 +414,11 @@ export interface GaugeChartOptions extends BaseChartOptions {
  * Gauge threshold zone
  */
 export interface GaugeThreshold {
-  /** Threshold value */
+  /**
+   * Value the zone ends at, included; it starts after the previous threshold, or at `min`.
+   * The value arc takes the colour of the zone it ends in, and keeps the last zone's
+   * colour above the last threshold.
+   */
   value: number;
   /** Color for this threshold */
   color?: string;
@@ -414,6 +518,326 @@ export interface SparklineOptions {
   description?: string;
   /** BCP 47 locale for numbers in the generated description */
   locale?: string;
+}
+
+// ============================================================================
+// Radar Chart Types
+// ============================================================================
+
+/**
+ * One spoke of a radar chart
+ */
+export interface RadarAxis {
+  /** Axis name: the `x` value of the points that belong to it */
+  name: string;
+  /** Value at the centre (default: the shared minimum, or 0 when the axis has its own `max`) */
+  min?: number;
+  /** Value at the outer ring (default: the shared maximum) */
+  max?: number;
+}
+
+/**
+ * Radar chart specific options
+ */
+export interface RadarChartOptions extends BaseChartOptions {
+  /** Chart data - single series or multiple. `x` names the axis, `y` is the value on it */
+  data: DataPoint[] | DataSeries[];
+  /**
+   * Axes in clockwise order, by name or with their own scale
+   * (default: the distinct `x` values in order of appearance)
+   */
+  axes?: Array<string | RadarAxis>;
+  /** Value at the centre for axes without their own scale (default: 0, lower for negative data) */
+  min?: number;
+  /** Value at the outer ring for axes without their own scale (default: follows the data) */
+  max?: number;
+  /** Number of grid rings (default: 5). Without `max` it is a target: ring values stay round */
+  levels?: number;
+  /** Shape of the grid rings (default: 'polygon') */
+  gridShape?: 'polygon' | 'circle';
+  /** Fill the area inside each series (default: true) */
+  showArea?: boolean;
+  /** Area fill opacity (0-1, default: 0.18) */
+  areaOpacity?: number;
+  /** Show a marker on every value (default: true) */
+  showPoints?: boolean;
+  /** Marker radius (default: 4) */
+  pointRadius?: number;
+  /** Line width (default: 2) */
+  lineWidth?: number;
+  /** Show the axis names around the grid (default: true) */
+  showLabels?: boolean;
+  /** Show the ring values when all axes share one scale (default: true) */
+  showLevelLabels?: boolean;
+  /** Angle of the first axis in degrees, clockwise from twelve o'clock (default: 0) */
+  startAngle?: number;
+  /** Join the neighbours of a missing value instead of breaking the outline (default: false) */
+  connectNulls?: boolean;
+  /** Value formatter for ring labels, tooltips, mark labels and the data table */
+  formatValue?: (value: number) => string;
+  /** Legend configuration (default: shown for several series, bottom centre) */
+  legend?: LegendConfig;
+}
+
+// ============================================================================
+// Scatter Chart Types
+// ============================================================================
+
+/**
+ * Marker shapes. Every shape covers the same area at the same radius.
+ */
+export type MarkerShape =
+  'circle' | 'diamond' | 'triangle' | 'square' | 'cross' | 'triangle-down' | 'star';
+
+/**
+ * Scatter point: both coordinates are quantities, `x` may be a date
+ */
+export interface ScatterPoint extends DataPoint {
+  /** Position on the x axis */
+  x: number | Date;
+  /** Third quantity, drawn as the marker's area (bubble chart) */
+  size?: number;
+}
+
+/**
+ * Scatter series
+ */
+export interface ScatterSeries extends DataSeries {
+  /** Points in this series */
+  data: ScatterPoint[];
+  /** Marker shape (default: a different one per series) */
+  marker?: MarkerShape;
+}
+
+/**
+ * Scatter chart specific options
+ */
+export interface ScatterChartOptions extends BaseChartOptions {
+  /** Chart data - single series or multiple */
+  data: ScatterPoint[] | ScatterSeries[];
+  /** Radius of a point without a `size` (default: 5) */
+  pointRadius?: number;
+  /**
+   * Radius of the point with the largest `size` (default: 22, less on small charts).
+   * The other points are scaled by area.
+   */
+  maxRadius?: number;
+  /** Name of the `size` quantity in tooltips, labels and the data table (default: 'Size') */
+  sizeLabel?: string;
+  /** Draw a least-squares trend line per series (default: false) */
+  showTrendLine?: boolean;
+  /** Project the active point onto both axes (default: true) */
+  crosshair?: boolean;
+  /** X-axis configuration. `min`, `max` and `formatLabel` use epoch milliseconds for dates */
+  xAxis?: AxisConfig;
+  /** Y-axis configuration */
+  yAxis?: AxisConfig;
+  /** Legend configuration (default: shown for several series, top right) */
+  legend?: LegendConfig;
+  /**
+   * Number of interactive marks at most (default: 1000). Larger data is still drawn in full:
+   * points crowded by an interactive neighbour share one static shape per series.
+   * Set to 0 or Infinity to make every point interactive.
+   */
+  maxPoints?: number;
+}
+
+// ============================================================================
+// Heatmap Chart Types
+// ============================================================================
+
+/**
+ * Cell of a matrix heatmap. A `null` or non-finite value is a missing cell
+ */
+export interface HeatmapCell {
+  /** Column */
+  x: number | string | Date;
+  /** Row */
+  y: number | string | Date;
+  /** Value shown as colour */
+  value: number | null;
+  /** Optional label, used instead of the row and column names */
+  label?: string;
+  /** Optional metadata */
+  meta?: Record<string, unknown>;
+}
+
+/**
+ * Day of a calendar heatmap. A `null` or non-finite value is a missing day
+ */
+export interface HeatmapDay {
+  /** The day, read in local time: `new Date(2026, 0, 31)` */
+  date: Date;
+  /** Value shown as colour */
+  value: number | null;
+  /** Optional label, used instead of the date */
+  label?: string;
+  /** Optional metadata */
+  meta?: Record<string, unknown>;
+}
+
+/**
+ * Heatmap chart specific options
+ */
+export interface HeatmapChartOptions extends BaseChartOptions {
+  /**
+   * Cells of a matrix or days of a calendar. A later entry for the same place replaces an
+   * earlier one. Rows and columns keep the order of the data; numbers and dates are sorted
+   */
+  data: HeatmapCell[] | HeatmapDay[];
+  /** Cell arrangement (default: 'calendar' when the data has a `date`, otherwise 'matrix') */
+  layout?: 'matrix' | 'calendar';
+  /**
+   * 'sequential' runs from dark to the chart theme, 'diverging' runs from a neutral midpoint
+   * to one hue above it and another below it (default: 'sequential')
+   */
+  scale?: 'sequential' | 'diverging';
+  /** Low end of the colour scale (default: the smallest value; 0 for a calendar) */
+  min?: number;
+  /** High end of the colour scale (default: the largest value) */
+  max?: number;
+  /** Neutral value of a diverging scale (default: 0) */
+  midpoint?: number;
+  /**
+   * Hue below the midpoint of a diverging scale (default: 'magenta', or 'cyan' when `theme` is
+   * 'magenta'). Above it the hue is `theme`, with 'accent' drawn as cyan so the two never match
+   */
+  negativeTheme?: ChartTheme;
+  /** Number of colour steps, 0 for a continuous scale (default: 5 for a calendar, otherwise 0) */
+  levels?: number;
+  /** Write each value into its cell when the cells are large enough (default: false) */
+  showValues?: boolean;
+  /** Value formatter for cells, legend, tooltip, mark labels and the data table */
+  formatValue?: (value: number) => string;
+  /** Gap between cells in pixels (default: 2) */
+  cellGap?: number;
+  /** Cell corner radius (default: 2) */
+  cellRadius?: number;
+  /** First day of a calendar week: 0 Sunday, 1 Monday, 6 Saturday (default: 0) */
+  weekStart?: 0 | 1 | 6;
+  /** First day of a calendar (default: the first day in the data) */
+  from?: Date;
+  /** Last day of a calendar (default: the last day in the data) */
+  to?: Date;
+  /** Column labels: `show`, `showLabels`, `formatLabel` and `label` apply */
+  xAxis?: AxisConfig;
+  /** Row labels: `show`, `showLabels`, `formatLabel` and `label` apply */
+  yAxis?: AxisConfig;
+  /** Colour scale legend: `show`, `position` 'top' or 'bottom', `align` (default: top end) */
+  legend?: LegendConfig;
+}
+
+// ============================================================================
+// Candlestick Chart Types
+// ============================================================================
+
+/**
+ * One trading session. A session whose four prices are not all finite is a gap
+ */
+export interface CandlestickPoint {
+  /** Session: a date, a number or a label */
+  x: number | string | Date;
+  /** First price */
+  open: number;
+  /** Highest price */
+  high: number;
+  /** Lowest price */
+  low: number;
+  /** Last price */
+  close: number;
+  /** Traded volume */
+  volume?: number;
+  /** Optional label, used instead of `x` */
+  label?: string;
+  /** Optional metadata */
+  meta?: Record<string, unknown>;
+}
+
+/**
+ * Candlestick chart specific options
+ */
+export interface CandlestickChartOptions extends BaseChartOptions {
+  /** Sessions. Dates and numbers are sorted, labels keep the order of the data */
+  data: CandlestickPoint[];
+  /** Hue of sessions that close at or above their open, drawn hollow (default: 'green') */
+  upTheme?: ChartTheme;
+  /** Hue of sessions that close below their open, drawn solid (default: 'magenta') */
+  downTheme?: ChartTheme;
+  /** Draw volume bars under the prices when the data has volumes (default: true) */
+  showVolume?: boolean;
+  /**
+   * Leave an empty slot for sessions missing between two dates or numbers (default: true).
+   * Weekends are not missing unless the data trades on weekends, nor are the hours between two
+   * days of intraday data
+   */
+  showGaps?: boolean;
+  /** Project the active session onto the price axis (default: true) */
+  crosshair?: boolean;
+  /**
+   * Maximum number of candles drawn (default: one per 4 pixels). Beyond it neighbouring
+   * sessions are merged into one candle that keeps their open, close, highest high, lowest low
+   * and total volume. Set to 0 or Infinity to draw every session.
+   */
+  maxPoints?: number;
+  /** Price formatter for the axis, tooltip, mark labels and the data table */
+  formatValue?: (value: number) => string;
+  /** X-axis configuration */
+  xAxis?: AxisConfig;
+  /** Price axis configuration */
+  yAxis?: AxisConfig;
+  /** Legend configuration (default: shown, top right) */
+  legend?: LegendConfig;
+}
+
+// ============================================================================
+// Treemap Chart Types
+// ============================================================================
+
+/**
+ * Treemap tile. Its area is proportional to `value`; zero, negative and non-finite values
+ * have no tile
+ */
+export interface TreemapItem {
+  /** Tile label */
+  label: string;
+  /** Tile value */
+  value: number;
+  /** Optional custom color */
+  color?: string;
+  /** Optional theme */
+  theme?: ChartTheme;
+  /** Optional metadata */
+  meta?: Record<string, unknown>;
+}
+
+/**
+ * Group of treemap tiles
+ */
+export interface TreemapGroup {
+  /** Group label */
+  label: string;
+  /** Tiles in this group */
+  children: TreemapItem[];
+  /** Optional custom color for the group's tiles */
+  color?: string;
+  /** Optional theme for the group's tiles */
+  theme?: ChartTheme;
+}
+
+/**
+ * Treemap chart specific options
+ */
+export interface TreemapChartOptions extends BaseChartOptions {
+  /** Tiles, or groups of tiles */
+  data: Array<TreemapItem | TreemapGroup>;
+  /** Gap between tiles in pixels (default: 3) */
+  tileGap?: number;
+  /** Write labels into the tiles they fit in (default: true) */
+  showLabels?: boolean;
+  /** Write the value under the label when it fits (default: true) */
+  showValues?: boolean;
+  /** Value formatter for tiles, tooltip, mark labels and the data table */
+  formatValue?: (value: number) => string;
 }
 
 // ============================================================================

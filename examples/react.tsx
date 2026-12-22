@@ -8,24 +8,30 @@
  * draw after mount: in the Next.js App Router, put them in a client component.
  */
 
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
+import { downloadChart } from 'cybercore-charts';
 import {
   CyberBarChart,
   CyberDonutChart,
   CyberGaugeChart,
+  CyberHeatmapChart,
   CyberLineChart,
   CyberSparkline,
 } from 'cybercore-charts/react';
 
+import type { ChartAnnotation } from 'cybercore-charts';
 import type {
   ChartEvent,
   CyberDonutChartRef,
+  CyberLineChartRef,
   DataPoint,
   DonutSegment,
   GaugeThreshold,
+  HeatmapCell,
 } from 'cybercore-charts/react';
 
+// A zone ends at its value; the arc takes the colour of the zone it stops in.
 const ZONES: GaugeThreshold[] = [
   { value: 60, theme: 'green' },
   { value: 85, theme: 'yellow' },
@@ -45,7 +51,56 @@ const REGIONS: DataPoint[] = [
   { x: 'Berlin', y: 47 },
 ];
 
+const LIMIT: ChartAnnotation[] = [{ type: 'line', y: 80, label: 'Limit', theme: 'magenta' }];
+
+const LOAD: HeatmapCell[] = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri'].flatMap((y, day) =>
+  ['00h', '06h', '12h', '18h'].map((x, slot) => ({ x, y, value: 10 + slot * 20 + day * 4 }))
+);
+
+const FIRST_MINUTE: DataPoint[] = Array.from({ length: 60 }, (_, second) => ({
+  x: second,
+  y: Math.round(50 + 20 * Math.sin(second / 6)),
+}));
+
 const percent = (value: number) => `${Math.round(value)}%`;
+
+/** New points go to the chart directly: no render per point. */
+function LiveTraffic() {
+  const chart = useRef<CyberLineChartRef>(null);
+  const second = useRef(FIRST_MINUTE.length);
+  const [live, setLive] = useState(false);
+
+  useEffect(() => {
+    if (!live) {
+      return undefined;
+    }
+    const timer = setInterval(() => {
+      const x = second.current++;
+      const y = Math.round(50 + 20 * Math.sin(x / 6) + Math.random() * 20);
+      chart.current?.getChart()?.append({ x, y }, { window: 60 });
+    }, 1000);
+    return () => clearInterval(timer);
+  }, [live]);
+
+  return (
+    <section aria-labelledby="live-title">
+      <h2 id="live-title">Live traffic</h2>
+      <CyberLineChart
+        ref={chart}
+        data={FIRST_MINUTE}
+        annotations={LIMIT}
+        showPoints={false}
+        responsive
+        ariaLabel="Requests per second, last minute"
+        style={{ height: 240 }}
+      />
+      {/* Starts on a click, so nothing moves for people who prefer reduced motion. */}
+      <button type="button" aria-pressed={live} onClick={() => setLive(!live)}>
+        Live data
+      </button>
+    </section>
+  );
+}
 
 export function Dashboard() {
   const [points, setPoints] = useState<DataPoint[]>([
@@ -72,9 +127,8 @@ export function Dashboard() {
 
   const exportDonut = () => {
     // The ref exposes update, setOptions, resize, getSVG, toSVG and getChart.
-    const svg = donut.current?.toSVG();
-    if (svg) {
-      window.open(URL.createObjectURL(new Blob([svg], { type: 'image/svg+xml' })));
+    if (donut.current) {
+      void downloadChart(donut.current, 'protocols.svg');
     }
   };
 
@@ -103,6 +157,8 @@ export function Dashboard() {
         </button>
       </section>
 
+      <LiveTraffic />
+
       <section aria-labelledby="load-title">
         <h2 id="load-title">Core load</h2>
         <CyberGaugeChart
@@ -124,6 +180,17 @@ export function Dashboard() {
           responsive
           ariaLabel="Requests by region, thousands per minute"
           style={{ height: 240 }}
+        />
+      </section>
+
+      <section aria-labelledby="hours-title">
+        <h2 id="hours-title">Load by weekday</h2>
+        <CyberHeatmapChart
+          data={LOAD}
+          formatValue={percent}
+          responsive
+          ariaLabel="Load by weekday and hour"
+          style={{ height: 220 }}
         />
       </section>
 

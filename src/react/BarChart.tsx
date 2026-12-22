@@ -6,7 +6,7 @@ import { forwardRef } from 'react';
 
 import { BarChart } from '../charts/BarChart';
 
-import { splitProps, useChartBinding, useChartHandle } from './useChart';
+import { named, splitProps, useChartBinding, useChartHandle } from './useChart';
 
 import type { ChartHandle } from './useChart';
 import type { BarChartOptions, ChartEventHandler, DataPoint, DataSeries } from '../types';
@@ -40,6 +40,8 @@ const OPTION_KEYS: Record<keyof BarChartOptions, true> = {
   legend: true,
   showValues: true,
   valuePosition: true,
+  annotations: true,
+  syncGroup: true,
 };
 
 /**
@@ -71,26 +73,27 @@ export type CyberBarChartRef = ChartHandle<BarChart, BarChartOptions, DataPoint[
  * <CyberBarChart data={series} groupMode="stacked" responsive style={{ height: 280 }} />
  * ```
  */
-export const CyberBarChart = forwardRef<CyberBarChartRef, CyberBarChartProps>((props, ref) => {
-  const [options, rest] = splitProps<BarChartOptions, CyberBarChartProps>(props, OPTION_KEYS);
-  const { onBarHover, onBarClick, onResize, className, ...attributes } = rest;
+export const CyberBarChart = /* @__PURE__ */ named(
+  /* @__PURE__ */ forwardRef<CyberBarChartRef, CyberBarChartProps>((props, ref) => {
+    const [options, rest] = splitProps<BarChartOptions, CyberBarChartProps>(props, OPTION_KEYS);
+    const { onBarHover, onBarClick, onResize, className, ...attributes } = rest;
 
-  const { containerRef, getChart } = useChartBinding(BarChart, options, {
-    barHover: onBarHover,
-    barClick: onBarClick,
-    resize: onResize,
-  });
-  useChartHandle(ref, getChart, 'CyberBarChart');
+    const { containerRef, getChart } = useChartBinding(BarChart, options, {
+      barHover: onBarHover,
+      barClick: onBarClick,
+      resize: onResize,
+    });
+    useChartHandle(ref, getChart, 'CyberBarChart');
 
-  return (
-    <div
-      ref={containerRef}
-      className={className ? `cyber-chart-container ${className}` : 'cyber-chart-container'}
-      {...attributes}
-    />
-  );
-});
-
-CyberBarChart.displayName = 'CyberBarChart';
+    return (
+      <div
+        ref={containerRef}
+        className={className ? `cyber-chart-container ${className}` : 'cyber-chart-container'}
+        {...attributes}
+      />
+    );
+  }),
+  'CyberBarChart'
+);
 
 export default CyberBarChart;

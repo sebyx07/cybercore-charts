@@ -9,7 +9,7 @@ export const SITE_NAME = 'Cybercore Charts';
 export const SITE_URL = 'https://sebyx07.github.io/cybercore-charts';
 export const SITE_TAGLINE = 'Cyberpunk SVG charts, zero dependencies';
 export const SITE_DESCRIPTION =
-  'Cybercore Charts is a zero-dependency SVG chart library with a neon look: line, bar, donut, gauge and sparkline, with React and Ember adapters and keyboard access.';
+  'Zero-dependency SVG charts with a neon look: ten chart types, live data, annotations and keyboard access, for plain pages, React, Ember or as a custom element.';
 
 export const REPO_URL = 'https://github.com/sebyx07/cybercore-charts';
 export const NPM_URL = 'https://www.npmjs.com/package/cybercore-charts';
@@ -32,6 +32,9 @@ export const CDN_URLS = {
   jsdelivr: `https://cdn.jsdelivr.net/npm/cybercore-charts@${cdn.version}/${cdn.file}`,
   unpkg: `https://unpkg.com/cybercore-charts@${cdn.version}/${cdn.file}`,
 } as const;
+
+/** Registers `<cyber-chart>` when loaded as a module. It imports other files, so it has no hash. */
+export const CDN_ELEMENT_URL = `https://cdn.jsdelivr.net/npm/cybercore-charts@${cdn.version}/dist/element/auto.js`;
 
 export type CdnName = keyof typeof CDN_URLS;
 

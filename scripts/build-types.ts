@@ -4,8 +4,9 @@
 //
 //   node scripts/build-types.ts      (part of `npm run build:lib`)
 //
-// dist/index.d.ts, dist/react/index.d.ts, dist/ember/index.d.ts   ESM ("import" condition)
-// dist/index.d.cts, dist/react/index.d.cts                        CJS ("require" condition)
+// dist/index.d.ts, dist/{react,ember,element}/index.d.ts, dist/element/auto.d.ts   ESM ("import")
+// dist/index.d.cts, dist/{react,element}/index.d.cts, dist/element/auto.d.cts      CJS ("require")
+// dist/element/jsx.d.ts                                                            types only
 import { resolve } from 'node:path';
 
 import { build } from 'rolldown';
@@ -20,11 +21,20 @@ interface Target {
   extension: 'd.ts' | 'd.cts';
 }
 
-const core = { index: 'src/index.ts', 'react/index': 'src/react/index.ts' };
+const core = {
+  index: 'src/index.ts',
+  'react/index': 'src/react/index.ts',
+  'element/index': 'src/element/index.ts',
+  'element/auto': 'src/element/auto.ts',
+};
 const targets: Target[] = [
-  // tsconfig.ember.json adds the @ember/* types; one build, so all three entries share a chunk.
+  // tsconfig.ember.json adds the @ember/* types; one build, so all entries share a chunk.
   {
-    input: { ...core, 'ember/index': 'src/ember/index.ts' },
+    input: {
+      ...core,
+      'ember/index': 'src/ember/index.ts',
+      'element/jsx': 'src/element/jsx.d.ts',
+    },
     tsconfig: 'tsconfig.ember.json',
     extension: 'd.ts',
   },

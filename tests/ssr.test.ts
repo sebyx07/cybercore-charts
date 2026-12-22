@@ -13,6 +13,11 @@ describe('SSR safety', () => {
     const cdn = await import('../src/cdn');
     expect(lib.createChart).toBeTypeOf('function');
     expect(cdn.default.VERSION).toBe(lib.VERSION);
+    expect(cdn.default.toPNG).toBe(lib.toPNG);
+    expect(cdn.default.downloadChart).toBe(lib.downloadChart);
+    const element = await import('../src/element');
+    await import('../src/element/auto');
+    expect(() => element.defineCyberChart()).not.toThrow();
   });
 
   it('explains that a DOM is required instead of throwing a ReferenceError', async () => {

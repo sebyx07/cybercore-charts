@@ -1,4 +1,5 @@
 import TelemetryDeck from '../components/TelemetryDeck';
+import { CHART_ROUTES } from '../routes';
 
 /**
  * Source of demo/public/og.png: demo/scripts/make-og.mjs screenshots this
@@ -15,7 +16,8 @@ function OgCard() {
           Neon charts in <span className="site-hero__accent">plain SVG</span>
         </p>
         <p className="site-og__lead">
-          Line, bar, donut, gauge, sparkline. Zero dependencies. React and Ember adapters.
+          {CHART_ROUTES.length} chart types, live data, annotations. Zero dependencies. React and
+          Ember adapters.
         </p>
       </div>
       <div className="site-og__panel">

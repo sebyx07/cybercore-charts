@@ -263,6 +263,37 @@ $animation-easing: cubic-bezier(0.4, 0, 0.2, 1);
 }
 
 // ============================================================================
+// Heatmap, Candlestick and Treemap Styles
+// ============================================================================
+
+.cyber-chart__cell,
+.cyber-chart__candle,
+.cyber-chart__tile {
+  cursor: pointer;
+}
+
+.cyber-chart__candle:hover {
+  filter: brightness(1.2);
+}
+
+.cyber-chart__tile {
+  transition: fill-opacity $animation-duration $animation-easing;
+}
+
+// ============================================================================
+// Radar and Scatter Styles
+// ============================================================================
+
+.cyber-chart__marker {
+  cursor: pointer;
+  transition: fill-opacity $animation-duration $animation-easing;
+
+  &:hover {
+    fill-opacity: 0.8;
+  }
+}
+
+// ============================================================================
 // Sparkline Styles
 // ============================================================================
 
@@ -557,6 +588,10 @@ $animation-easing: cubic-bezier(0.4, 0, 0.2, 1);
     [filter] {
       filter: none;
     }
+
+    .cyber-chart__cell {
+      stroke: $chart-axis;
+    }
   }
 }
 
@@ -564,8 +599,26 @@ $animation-easing: cubic-bezier(0.4, 0, 0.2, 1);
   @include chart-high-contrast;
 }
 
+@media (forced-colors: active) {
+  @include chart-high-contrast;
+}
+
 [data-contrast='high'] {
   @include chart-high-contrast;
+}
+
+// ============================================================================
+// Forced Colors (Windows contrast themes)
+// Series are told apart by colour, and the system leaves SVG paint alone while it
+// replaces the page behind it: keep the chart's own dark surface under its light text.
+// ============================================================================
+
+@media (forced-colors: active) {
+  .cyber-chart,
+  .cyber-sparkline {
+    background-color: $chart-background;
+    forced-color-adjust: none;
+  }
 }
 
 // ============================================================================

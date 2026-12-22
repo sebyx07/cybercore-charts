@@ -5,11 +5,11 @@ interface CopyButtonProps {
   /** What gets copied, for screen readers: "Copy npm install command". */
   label: string;
   className?: string;
+  /** Text of the button; "Copy" unless there is more to say. */
+  children?: string;
 }
 
-const VISIBLE = { idle: 'Copy', copied: 'Copied', failed: 'Copy failed' } as const;
-
-function CopyButton({ text, label, className = '' }: CopyButtonProps) {
+function CopyButton({ text, label, className = '', children = 'Copy' }: CopyButtonProps) {
   const [state, copy] = useCopy(text);
   const announcement =
     state === 'copied' ? 'Copied to clipboard' : state === 'failed' ? 'Copy failed' : '';
@@ -23,7 +23,7 @@ function CopyButton({ text, label, className = '' }: CopyButtonProps) {
         aria-label={label}
         onClick={copy}
       >
-        {VISIBLE[state]}
+        {state === 'copied' ? 'Copied' : state === 'failed' ? 'Copy failed' : children}
       </button>
       <span className="cyber-sr-only" role="status">
         {announcement}

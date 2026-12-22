@@ -22,7 +22,7 @@
     <meta property="og:image:height" content="630" />
     <meta
       property="og:image:alt"
-      content="Cybercore Charts: a neon telemetry panel with a line chart, a gauge and a donut chart"
+      content="Cybercore Charts: a neon telemetry panel with a line chart, a gauge, a radar chart and a heatmap"
     />
 
     <meta name="twitter:card" content="summary_large_image" />
@@ -32,14 +32,16 @@
 
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link href="%FONTS_HREF%" rel="stylesheet" />
+    <!-- Loads without holding back the first paint; site.scss has fallbacks of the same size. -->
+    <link rel="stylesheet" href="%FONTS_HREF%" media="print" onload="this.media = 'all'" />
+    <noscript><link rel="stylesheet" href="%FONTS_HREF%" /></noscript>
 
     <script type="application/ld+json">
       {
         "@context": "https://schema.org",
         "@type": "SoftwareSourceCode",
         "name": "Cybercore Charts",
-        "description": "A zero-dependency SVG chart library with a neon look: line, bar, donut, gauge and sparkline, with React and Ember adapters.",
+        "description": "A zero-dependency SVG chart library with a neon look: ten chart types, live data and annotations, with React and Ember adapters and a custom element.",
         "url": "https://sebyx07.github.io/cybercore-charts/",
         "codeRepository": "https://github.com/sebyx07/cybercore-charts",
         "programmingLanguage": ["TypeScript", "JavaScript"],

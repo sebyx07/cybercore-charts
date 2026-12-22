@@ -8,6 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { BarChart } from '../src/charts/BarChart';
 import { LineChart } from '../src/charts/LineChart';
+import { cyberColors } from '../src/utils/colors';
 import { SERIES_PALETTE, seriesColor, themeColor, uiColors } from '../src/utils/theme';
 
 import { mount, resetDocument } from './helpers/dom';
@@ -42,6 +43,20 @@ describe('themeColor', () => {
   it('maps named hues to palette tokens with fallbacks', () => {
     expect(themeColor('magenta')).toBe('var(--cyber-magenta-500, #ff00aa)');
     expect(themeColor('green', 'dark')).toBe('var(--cyber-green-700, #00a858)');
+  });
+});
+
+describe('fallbacks', () => {
+  it('are the shades of the exported palette', () => {
+    for (const hue of ['cyan', 'magenta', 'green', 'yellow'] as const) {
+      expect(themeColor(hue, 'light')).toContain(cyberColors[hue][300]);
+      expect(themeColor(hue)).toContain(cyberColors[hue][500]);
+      expect(themeColor(hue, 'dark')).toContain(cyberColors[hue][700]);
+    }
+    expect(uiColors.text).toContain(cyberColors.chrome[200]);
+    expect(uiColors.textMuted).toContain(cyberColors.chrome[400]);
+    expect(uiColors.tooltipText).toContain(cyberColors.chrome[100]);
+    expect(uiColors.background).toContain(cyberColors.void[500]);
   });
 });
 

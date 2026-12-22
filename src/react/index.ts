@@ -21,6 +21,11 @@ export { CyberBarChart } from './BarChart';
 export { CyberGaugeChart } from './GaugeChart';
 export { CyberDonutChart } from './DonutChart';
 export { CyberSparkline } from './Sparkline';
+export { CyberHeatmapChart } from './HeatmapChart';
+export { CyberCandlestickChart } from './CandlestickChart';
+export { CyberTreemapChart } from './TreemapChart';
+export { CyberRadarChart } from './RadarChart';
+export { CyberScatterChart } from './ScatterChart';
 
 // ============================================================================
 // Component Types
@@ -31,6 +36,11 @@ export type { CyberBarChartProps, CyberBarChartRef } from './BarChart';
 export type { CyberGaugeChartProps, CyberGaugeChartRef } from './GaugeChart';
 export type { CyberDonutChartProps, CyberDonutChartRef } from './DonutChart';
 export type { CyberSparklineProps, CyberSparklineRef, SparklineStats } from './Sparkline';
+export type { CyberHeatmapChartProps, CyberHeatmapChartRef } from './HeatmapChart';
+export type { CyberCandlestickChartProps, CyberCandlestickChartRef } from './CandlestickChart';
+export type { CyberTreemapChartProps, CyberTreemapChartRef } from './TreemapChart';
+export type { CyberRadarChartProps, CyberRadarChartRef } from './RadarChart';
+export type { CyberScatterChartProps, CyberScatterChartRef } from './ScatterChart';
 
 // ============================================================================
 // Re-export common types for convenience
@@ -63,6 +73,20 @@ export type {
   DonutChartOptions,
   DonutSegment,
   SparklineOptions,
+  HeatmapChartOptions,
+  HeatmapCell,
+  HeatmapDay,
+  CandlestickChartOptions,
+  CandlestickPoint,
+  TreemapChartOptions,
+  TreemapItem,
+  TreemapGroup,
+  RadarChartOptions,
+  RadarAxis,
+  ScatterChartOptions,
+  ScatterPoint,
+  ScatterSeries,
+  MarkerShape,
 
   // Event types
   ChartEventType,

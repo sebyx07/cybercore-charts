@@ -9,20 +9,30 @@ import Modifier from 'ember-modifier';
 
 import { ChartBinding } from '../adapters/chart-binding';
 import { BarChart } from '../charts/BarChart';
+import { CandlestickChart } from '../charts/CandlestickChart';
 import { DonutChart } from '../charts/DonutChart';
 import { GaugeChart } from '../charts/GaugeChart';
+import { HeatmapChart } from '../charts/HeatmapChart';
 import { LineChart } from '../charts/LineChart';
+import { RadarChart } from '../charts/RadarChart';
+import { ScatterChart } from '../charts/ScatterChart';
 import { Sparkline } from '../charts/Sparkline';
+import { TreemapChart } from '../charts/TreemapChart';
 
 import type { ChartEventHandlers } from '../adapters/chart-binding';
 import type {
   BarChartOptions,
+  CandlestickChartOptions,
   ChartEventHandler,
   ChartEventType,
   DonutChartOptions,
   GaugeChartOptions,
+  HeatmapChartOptions,
   LineChartOptions,
+  RadarChartOptions,
+  ScatterChartOptions,
   SparklineOptions,
+  TreemapChartOptions,
 } from '../types';
 import type Owner from '@ember/owner';
 import type { ArgsFor } from 'ember-modifier';
@@ -30,7 +40,17 @@ import type { ArgsFor } from 'ember-modifier';
 /**
  * Chart names the modifier accepts as its first argument
  */
-export type CyberChartType = 'line' | 'bar' | 'donut' | 'gauge' | 'sparkline';
+export type CyberChartType =
+  | 'line'
+  | 'bar'
+  | 'donut'
+  | 'gauge'
+  | 'sparkline'
+  | 'heatmap'
+  | 'candlestick'
+  | 'treemap'
+  | 'radar'
+  | 'scatter';
 
 /**
  * Options per chart type
@@ -41,6 +61,11 @@ export interface CyberChartOptionsMap {
   donut: DonutChartOptions;
   gauge: GaugeChartOptions;
   sparkline: SparklineOptions;
+  heatmap: HeatmapChartOptions;
+  candlestick: CandlestickChartOptions;
+  treemap: TreemapChartOptions;
+  radar: RadarChartOptions;
+  scatter: ScatterChartOptions;
 }
 
 /**
@@ -52,6 +77,11 @@ export interface CyberChartInstanceMap {
   donut: DonutChart;
   gauge: GaugeChart;
   sparkline: Sparkline;
+  heatmap: HeatmapChart;
+  candlestick: CandlestickChart;
+  treemap: TreemapChart;
+  radar: RadarChart;
+  scatter: ScatterChart;
 }
 
 const EVENT_ARGS = {
@@ -99,6 +129,11 @@ const CHARTS: {
   donut: DonutChart,
   gauge: GaugeChart,
   sparkline: Sparkline,
+  heatmap: HeatmapChart,
+  candlestick: CandlestickChart,
+  treemap: TreemapChart,
+  radar: RadarChart,
+  scatter: ScatterChart,
 };
 
 // Inside the modifier the chart type is only known at run time, so the

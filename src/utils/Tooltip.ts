@@ -1,0 +1,248 @@
+/**
+ * CyberCore Charts - Tooltip
+ * The tooltip element and the builders of its content. The charts use these;
+ * the exported TooltipManager is the same class with the builders attached,
+ * which a bundler could not drop one by one.
+ */
+
+import { TOOLTIP } from '../constants';
+
+import { safeColor, uiColors } from './theme';
+
+// ============================================================================
+// Types
+// ============================================================================
+
+export interface TooltipOptions {
+  enabled: boolean;
+  backgroundColor?: string;
+  textColor?: string;
+  borderColor?: string;
+  padding?: string;
+  borderRadius?: string;
+  fontSize?: string;
+  zIndex?: number;
+}
+
+type RequiredTooltipOptions = Required<TooltipOptions>;
+
+// ============================================================================
+// Tooltip Class
+// ============================================================================
+
+/**
+ * One tooltip: creation, position and display
+ */
+export class Tooltip {
+  private element: HTMLDivElement | null = null;
+  private container: HTMLElement;
+  private options: RequiredTooltipOptions;
+
+  constructor(container: HTMLElement, options: Partial<TooltipOptions> = {}) {
+    this.container = container;
+    this.options = {
+      enabled: true,
+      backgroundColor: uiColors.tooltipBg,
+      textColor: uiColors.tooltipText,
+      borderColor: uiColors.tooltipBorder,
+      padding: '10px 14px',
+      borderRadius: '4px',
+      fontSize: '13px',
+      zIndex: 1000,
+      ...options,
+    };
+  }
+
+  /**
+   * Create the tooltip DOM element.
+   * This is called automatically on first show() if not called manually.
+   * Can be called explicitly for eager initialization if desired.
+   */
+  create(): void {
+    if (!this.options.enabled || this.element) {
+      return;
+    }
+
+    this.element = document.createElement('div');
+    this.element.className = 'cyber-chart-tooltip';
+    this.element.setAttribute('role', 'tooltip');
+    const { options } = this;
+    this.element.style.cssText =
+      'position:fixed;pointer-events:none;opacity:0;transition:opacity 0.15s ease;' +
+      `z-index:${options.zIndex};padding:${options.padding};color:${options.textColor};` +
+      `background:${options.backgroundColor};border:1px solid ${options.borderColor};` +
+      `border-radius:${options.borderRadius};box-shadow:0 4px 20px rgba(0, 0, 0, 0.5);` +
+      `font-family:${uiColors.font};font-size:${options.fontSize};`;
+    document.body.appendChild(this.element);
+  }
+
+  /**
+   * Show the tooltip with content at specified position.
+   * The tooltip DOM element is created lazily on first hover,
+   * saving DOM nodes for charts that never get hovered.
+   * @param content - HTML element or safe text content
+   * @param x - X coordinate (viewport-relative)
+   * @param y - Y coordinate (viewport-relative)
+   */
+  show(content: HTMLElement | string, x: number, y: number): void {
+    this.create();
+    const element = this.element;
+    if (!element) {
+      return;
+    }
+
+    // A string becomes a text node, never markup
+    element.replaceChildren(content);
+
+    // Position with viewport boundary detection
+    const { width, height } = element.getBoundingClientRect();
+    const { OFFSET_X, OFFSET_Y, BOUNDARY_THRESHOLD } = TOOLTIP;
+    let left = x + OFFSET_X;
+    let top = y - OFFSET_Y;
+
+    // Flip if too close to right edge
+    if (left + width > window.innerWidth - BOUNDARY_THRESHOLD) {
+      left = x - width - OFFSET_X;
+    }
+
+    // Flip if too close to bottom edge
+    if (top + height > window.innerHeight - BOUNDARY_THRESHOLD) {
+      top = y - height - OFFSET_Y;
+    }
+
+    element.style.left = `${left}px`;
+    element.style.top = `${top}px`;
+    element.style.opacity = '1';
+  }
+
+  /**
+   * Hide the tooltip
+   */
+  hide(): void {
+    if (this.element) {
+      this.element.style.opacity = '0';
+    }
+  }
+
+  /**
+   * Destroy the tooltip and clean up
+   */
+  destroy(): void {
+    this.element?.remove();
+    this.element = null;
+  }
+
+  /**
+   * Check if tooltip is enabled
+   */
+  isEnabled(): boolean {
+    return this.options.enabled;
+  }
+
+  /**
+   * Get the tooltip DOM element (if created)
+   */
+  getElement(): HTMLDivElement | null {
+    return this.element;
+  }
+
+  /**
+   * Get the container element
+   */
+  getContainer(): HTMLElement {
+    return this.container;
+  }
+}
+
+// ============================================================================
+// Content
+// ============================================================================
+
+/**
+ * First row: colour swatch and name. The colour goes through safeColor so a
+ * series colour cannot inject further CSS.
+ */
+function headerRow(color: string, borderRadius: string, name: string): HTMLElement {
+  const swatch = document.createElement('span');
+  swatch.style.cssText = `display: inline-block; width: 10px; height: 10px; border-radius: ${borderRadius};`;
+  swatch.style.setProperty('background', safeColor(color));
+  const row = valueRow('', name);
+  row.style.cssText = 'display: flex; align-items: center; gap: 8px; margin-bottom: 4px;';
+  row.prepend(swatch);
+  return row;
+}
+
+/** Text followed by a strong value */
+function valueRow(label: string, value: string | number): HTMLElement {
+  const strong = document.createElement('strong');
+  strong.textContent = String(value);
+  return stack(label, strong);
+}
+
+function stack(...children: Array<Node | string>): HTMLElement {
+  const element = document.createElement('div');
+  element.append(...children.filter(Boolean));
+  return element;
+}
+
+/**
+ * Helper to create tooltip content with color indicator
+ * @param color - The color for the indicator dot
+ * @param label - The label text
+ * @param value - The value to display
+ * @param extraInfo - Optional extra information to display
+ */
+export function coloredContent(
+  color: string,
+  label: string,
+  value: string | number,
+  extraInfo?: string
+): HTMLElement {
+  const content = stack(headerRow(color, '50%', label), valueRow('', value));
+  if (extraInfo) {
+    const extra = content.appendChild(stack(extraInfo));
+    extra.style.cssText = 'margin-top: 4px; opacity: 0.7; font-size: 11px;';
+  }
+  return content;
+}
+
+/**
+ * Helper to create tooltip content for data points (used by LineChart and BarChart)
+ * @param seriesName - The name of the series
+ * @param color - The color for the indicator
+ * @param xLabel - The X-axis label
+ * @param yValue - The Y-axis value
+ * @param indicatorShape - Shape of the color indicator ('circle' | 'square')
+ */
+export function dataPointContent(
+  seriesName: string,
+  color: string,
+  xLabel: string,
+  yValue: number | string,
+  indicatorShape: 'circle' | 'square' = 'circle'
+): HTMLElement {
+  return stack(
+    headerRow(color, indicatorShape === 'circle' ? '50%' : '2px', seriesName),
+    valueRow(`${xLabel}: `, yValue)
+  );
+}
+
+/**
+ * Helper to create tooltip content for donut/pie chart segments
+ * @param label - The segment label
+ * @param color - The segment color
+ * @param value - The segment value
+ * @param percentage - The percentage string (e.g., "25.5%")
+ */
+export function segmentContent(
+  label: string,
+  color: string,
+  value: number | string,
+  percentage: string
+): HTMLElement {
+  return stack(
+    headerRow(color, '2px', label),
+    valueRow('Value: ', value),
+    valueRow('Percentage: ', percentage)
+  );
+}

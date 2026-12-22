@@ -1,0 +1,52 @@
+// ------------------------------------------------------------
+// Fallback fonts. The web fonts load without blocking the page, so text is
+// first drawn in a local font. These faces give that font the measured width,
+// ascent and descent of the web font it stands in for (against Arial and
+// Courier New metrics), and nothing moves when the real one arrives.
+// ------------------------------------------------------------
+
+@font-face {
+  font-family: 'Exo 2 Fallback';
+  src:
+    local('Arial'), local('ArialMT'), local('Liberation Sans'), local('Nimbus Sans'),
+    local('Roboto');
+  size-adjust: 100.9%;
+  ascent-override: 99.1%;
+  descent-override: 19.8%;
+  line-gap-override: 0%;
+}
+
+@font-face {
+  font-family: 'Rajdhani Fallback';
+  src:
+    local('Arial Bold'), local('Arial-BoldMT'), local('Liberation Sans Bold'),
+    local('Nimbus Sans Bold'), local('Roboto Bold');
+  font-weight: 100 900;
+  size-adjust: 76.9%;
+  ascent-override: 121%;
+  descent-override: 45.5%;
+  line-gap-override: 0%;
+}
+
+@font-face {
+  font-family: 'Orbitron Fallback';
+  src:
+    local('Arial Bold'), local('Arial-BoldMT'), local('Liberation Sans Bold'),
+    local('Nimbus Sans Bold'), local('Roboto Bold');
+  font-weight: 100 900;
+  size-adjust: 116%;
+  ascent-override: 87.1%;
+  descent-override: 20.7%;
+  line-gap-override: 0%;
+}
+
+@font-face {
+  font-family: 'JetBrains Mono Fallback';
+  src:
+    local('Courier New'), local('CourierNewPSMT'), local('Liberation Mono'),
+    local('Nimbus Mono PS'), local('Roboto Mono');
+  size-adjust: 100%;
+  ascent-override: 102%;
+  descent-override: 30%;
+  line-gap-override: 0%;
+}
