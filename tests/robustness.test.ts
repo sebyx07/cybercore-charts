@@ -658,6 +658,31 @@ describe('a render under the pointer or the focus', () => {
       marks(el)[4].dispatchEvent(new MouseEvent('click', { bubbles: true }));
       expect(heard.mock.calls).toEqual([['b']]);
     });
+
+    it('does not redirect a removed unnamed point to another at the same x', () => {
+      const el = mount();
+      const data = [
+        { x: 1, y: 2 },
+        { x: 1, y: 3 },
+      ];
+      const chart = draw('scatter', el, { data });
+      const heard = vi.fn();
+      chart.on('pointHover', () => chart.update([data[1]]));
+      chart.on('pointClick', heard);
+      marks(el)[0].dispatchEvent(new MouseEvent('click', { bubbles: true }));
+      expect(heard).not.toHaveBeenCalled();
+    });
+
+    it('does not redirect a removed series to another with the same name', () => {
+      const el = mount();
+      const data = ['a', 'b'].map((id) => ({ id, name: 'S', data: points }));
+      const chart = draw('bar', el, { data });
+      const heard = vi.fn();
+      chart.on('barHover', () => chart.update([data[1]]));
+      chart.on('barClick', heard);
+      marks(el)[0].dispatchEvent(new MouseEvent('click', { bubbles: true }));
+      expect(heard).not.toHaveBeenCalled();
+    });
   });
 
   it.each(MARKED)('%s gives the focus to a mark when it has marks again', (type) => {
@@ -709,6 +734,21 @@ describe('a render under the pointer or the focus', () => {
     expect(marks(el).filter((mark) => mark.hasAttribute('tabindex'))).toHaveLength(0);
     expect(tooltips()).toHaveLength(0);
     expect(partner.querySelector('.cyber-chart__cursor')).toBeNull();
+  });
+
+  it('restores keyboard focus only when the chart still holds it', () => {
+    const el = mount();
+    const chart = draw('bar', el);
+    marks(el)[1].focus();
+    chart.setOptions({ keyboard: false });
+    expect(document.activeElement).toBe(el.querySelector('svg'));
+    chart.setOptions({ keyboard: true });
+    expect(marks(el)).toContain(document.activeElement);
+    chart.setOptions({ keyboard: false });
+    const input = document.body.appendChild(document.createElement('input'));
+    input.focus();
+    chart.setOptions({ keyboard: true });
+    expect(document.activeElement).toBe(input);
   });
 
   it.each(MARKED)('%s keeps focus and tooltip on the mark, without telling again', (type) => {
@@ -818,6 +858,20 @@ describe('a render under the pointer or the focus', () => {
 });
 
 describe('the container', () => {
+  it('releases its accessible SVG elements on repeated destruction', () => {
+    const chart = draw('bar', mount());
+    const refs = chart as unknown as {
+      titleElement: SVGTitleElement | null;
+      descElement: SVGDescElement | null;
+    };
+    expect(refs.titleElement).not.toBeNull();
+    expect(refs.descElement).not.toBeNull();
+    chart.destroy();
+    expect(refs.titleElement).toBeNull();
+    expect(refs.descElement).toBeNull();
+    expect(() => chart.destroy()).not.toThrow();
+  });
+
   it.each(TYPES)('%s takes the place of the chart before it', (type) => {
     const el = mount();
     const first = draw(type, el);

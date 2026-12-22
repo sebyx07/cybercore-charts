@@ -95,6 +95,7 @@ interface LineScales {
   yNames: string[];
   yMin: number;
   yMax: number;
+  xGrid: { x: number }[];
   xTicks: XTick[];
 }
 
@@ -203,8 +204,7 @@ export class LineChart extends CartesianChart<ResolvedLineOptions> {
    * Marks that still have the styles of an entry animation are built again. The first marks come
    * with a full render: the role of the chart changes, and it may hold the focus for them.
    */
-  private readonly drawLive = (): void =>
-    this.draw(!this.entryAnimated && (this.items.length > 0 || !this.options.showPoints));
+  private readonly drawLive = (): void => this.draw(!this.entryAnimated);
 
   constructor(container: HTMLElement | string, options: LineChartOptions) {
     super(container, mergeOptions(DEFAULT_OPTIONS, options), { width: 400, height: 300 });
@@ -280,7 +280,11 @@ export class LineChart extends CartesianChart<ResolvedLineOptions> {
     }
 
     const scales = this.calculateScales();
-    if (!this.renderSeries(scales, animate)) {
+    const empty = live && this.items.length === 0;
+    const complete = this.renderSeries(scales, animate);
+    if (!complete || (empty && this.items.length)) {
+      // Let resetItems see the focus waiting on the empty chart.
+      if (empty) this.items = [];
       this.render();
       return;
     }
@@ -429,7 +433,7 @@ export class LineChart extends CartesianChart<ResolvedLineOptions> {
     // The same distance for all
     const xTicks = apart(names, (a, b) => Math.abs(b.x - a.x) > right + left + 4 - EDGE);
 
-    return { width, height, xPos, yScale, yTicks, yNames, yMin, yMax, xTicks };
+    return { width, height, xPos, yScale, yTicks, yNames, yMin, yMax, xGrid: spread, xTicks };
   }
 
   private renderAxes(scales: LineScales): SVGGElement[] {
@@ -484,11 +488,13 @@ export class LineChart extends CartesianChart<ResolvedLineOptions> {
     if (xAxis.show) {
       axis = axes.appendChild(createGroup(`${prefix}__x-axis`));
       line('axis', 0, height, width, height);
-      for (const { x, at, room, text } of scales.xTicks) {
-        if (xAxis.showGrid) {
+      if (xAxis.showGrid) {
+        for (const { x } of scales.xGrid) {
           line('grid', x, 0, x, height);
         }
-        if (xAxis.showLabels) {
+      }
+      if (xAxis.showLabels) {
+        for (const { at, room, text } of scales.xTicks) {
           label(at, height + 20, text, room, 'middle');
         }
       }

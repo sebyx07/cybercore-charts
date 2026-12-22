@@ -190,8 +190,8 @@ export abstract class BaseChart<
   private writeLiveText: (() => void) | null = null;
   /** Hidden box holding the data table */
   private dataTable: HTMLElement | null = null;
-  private titleElement!: SVGTitleElement;
-  private descElement!: SVGDescElement;
+  private titleElement: SVGTitleElement | null = null;
+  private descElement: SVGDescElement | null = null;
   /** Classes of the root, and the prefix they were made with */
   private rootClass = ['', ''];
   /** What the tooltip shows, to show it again where the pointer goes */
@@ -515,8 +515,8 @@ export abstract class BaseChart<
     // Null is no mark, so it is at -1
     const indexOf = (item: ChartItem | null) => items.indexOf(item as ChartItem);
     const focus = this.container.querySelector(':focus');
-    // A chart without marks holds the focus for the first one that comes
-    const waiting = focus === this.svg && items.length === 0;
+    // The root holds focus while marks are absent or keyboard navigation is off.
+    const waiting = focus === this.svg;
     const focused = waiting ? 0 : indexOf(this.itemFor(focus));
     this.resume = [focused, indexOf(this.activeItem)];
     this.items = [];
@@ -666,13 +666,16 @@ export abstract class BaseChart<
       const item = this.itemFor(event.target);
       if (item) {
         const name = nameOf(item);
+        const matches = (mark: ChartItem) => nameOf(mark) === name;
+        const before = this.items.filter(matches);
+        const position = before.indexOf(item);
         // After a tap beside it, iOS does not say again that the pointer is over the mark
         this.enterItem(item, event);
-        // A handler may have drawn again: then it is the mark with the same name, first the one at
-        // the same place, as names can repeat
+        // Ambiguous names cannot identify a mark after one of its peers disappears.
+        const after = this.items.filter(matches);
         const now =
           this.itemFor(item.element) ??
-          [this.activeItem, ...this.items].find((mark) => mark && nameOf(mark) === name);
+          (before.length === after.length ? after[position] : undefined);
         now?.activate(event);
       }
     });
@@ -722,8 +725,8 @@ export abstract class BaseChart<
       return;
     }
     const opts = this.options as BaseChartOptions;
-    this.titleElement.textContent = opts.ariaLabel || name;
-    this.descElement.textContent = (opts.description || summary) + extra;
+    this.titleElement!.textContent = opts.ariaLabel || name;
+    this.descElement!.textContent = (opts.description || summary) + extra;
     // Focusable marks inside role="img" would be hidden from assistive tech
     const interactive = this.keyboardEnabled() && this.items.length > 0;
     this.svg.setAttribute('role', interactive ? 'group' : 'img');
@@ -934,6 +937,7 @@ export abstract class BaseChart<
     }
 
     this.svg = this.defs = this.chartArea = this.dataTable = null;
+    this.titleElement = this.descElement = null;
     this.resetItems();
     this.eventHandlers.clear();
   }

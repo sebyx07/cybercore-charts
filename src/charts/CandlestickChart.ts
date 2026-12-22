@@ -531,7 +531,10 @@ export class CandlestickChart extends BaseChart<ResolvedCandlestickOptions, Cand
       }
       const { x } = candle.point;
       const text = x instanceof Date ? format.format(x) : (candle.point.label ?? String(x));
-      return xAxis.formatLabel?.(typeof x === 'string' ? text : x) ?? text;
+      return (
+        (xAxis.showLabels ? xAxis.formatLabel?.(typeof x === 'string' ? text : x) : undefined) ??
+        text
+      );
     });
     const widest = widestText(texts, TICK_FONT_SIZE);
     const fitting = Math.max(1, Math.floor(layout.width / (widest + 12)));

@@ -260,6 +260,44 @@ describe('volume', () => {
   });
 });
 
+describe('x axis', () => {
+  const data = [session(on(7)), session(on(8)), { ...session(on(9)), close: NaN }, session(on(10))];
+
+  it.each([false, true])('does not format hidden labels with grid %s', (showGrid) => {
+    const formatLabel = vi.fn(() => 'formatted');
+    const { el } = draw(data, { xAxis: { showLabels: false, showGrid, formatLabel } });
+    const grids = el.querySelectorAll('.cyber-chart__axes line[stroke-dasharray="4 4"][x1="0"]');
+    const vertical = [
+      ...el.querySelectorAll('.cyber-chart__axes line[stroke-dasharray="4 4"]'),
+    ].filter((line) => line.getAttribute('x1') === line.getAttribute('x2'));
+
+    expect(formatLabel).not.toHaveBeenCalled();
+    expect(texts(el, '.cyber-chart__tick-label[text-anchor="middle"]')).toEqual([]);
+    expect(vertical.length).toBe(showGrid ? 3 : 0);
+    expect(grids.length).toBeGreaterThan(0);
+    expect(markup(el)).not.toMatch(/NaN|Infinity|undefined/);
+  });
+
+  it.each([false, true])(
+    'does not format labels when the axis is hidden with grid %s',
+    (showGrid) => {
+      const formatLabel = vi.fn(() => 'formatted');
+      const { el } = draw(data, { xAxis: { show: false, showGrid, formatLabel } });
+
+      expect(formatLabel).not.toHaveBeenCalled();
+      expect(texts(el, '.cyber-chart__tick-label[text-anchor="middle"]')).toEqual([]);
+    }
+  );
+
+  it('formats visible date labels', () => {
+    const formatLabel = vi.fn(() => 'formatted');
+    const { el } = draw(data, { xAxis: { showLabels: true, formatLabel } });
+
+    expect(formatLabel).toHaveBeenCalledWith(on(7));
+    expect(texts(el, '.cyber-chart__tick-label[text-anchor="middle"]')).toContain('formatted');
+  });
+});
+
 describe('interaction', () => {
   it('projects the focused session onto the price axis', () => {
     const { el } = draw([session('a', 10, 12), session('b', 12, 14)], {
