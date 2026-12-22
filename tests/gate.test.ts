@@ -7,6 +7,8 @@ import { join, resolve } from 'node:path';
 
 import { afterAll, describe, expect, it } from 'vitest';
 
+import playwright from '../playwright.config';
+
 const ROOT = resolve(import.meta.dirname, '..');
 const work = mkdtempSync(join(tmpdir(), 'cybercore-charts-gate-'));
 afterAll(() => rmSync(work, { recursive: true, force: true }));
@@ -103,7 +105,7 @@ const gateScripts = [...new Set(steps.flatMap(({ row }) => scriptsOf(row)))];
 describe.concurrent('bin/repo-guards: CI runs the whole gate', () => {
   it('passes on this repository', async ({ expect }) => {
     expect(steps.length).toBeGreaterThan(10);
-    expect(shards).toEqual(['static', 'test', 'build', 'visual']);
+    expect(shards).toEqual(['static', 'test', 'build', 'visual', 'behaviour']);
     expect(await guards()).toMatchObject({ code: 0 });
   });
 
@@ -411,4 +413,22 @@ it('bin/docs-check reads the migration guide too, when there is one', async () =
   writeFileSync(join(dir, 'docs/MIGRATION.md'), '');
   const { output } = await run(dir, 'bin/docs-check');
   expect(output).toContain('README.md,llms.txt,docs/MIGRATION.md\n');
+});
+
+describe('the browser tests', () => {
+  it('run every file in one of the two halves', () => {
+    const projects = playwright.projects ?? [];
+    const half = (names: string[]) => projects.filter(({ name }) => names.includes(name ?? ''));
+    // As scripts/visual.sh starts them
+    const script = readFileSync(join(ROOT, 'scripts/visual.sh'), 'utf8');
+    expect(script).toContain('--project=pages "$@"');
+    expect(script).toContain('--project=behaviour --project=webkit "$@"');
+    expect(projects.map(({ name }) => name).sort()).toEqual(['behaviour', 'pages', 'webkit']);
+    // The first half takes all but one file, whatever it is called, and the second takes that one.
+    expect(half(['pages'])).toMatchObject([{ testIgnore: 'behaviour.spec.ts' }]);
+    expect(half(['pages'])[0]).not.toHaveProperty('testMatch');
+    for (const project of half(['behaviour', 'webkit'])) {
+      expect(project).toMatchObject({ testMatch: 'behaviour.spec.ts' });
+    }
+  });
 });
