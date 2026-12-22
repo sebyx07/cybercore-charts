@@ -166,6 +166,7 @@ A shard is a bare 'run: bin/check --shard <name>', with nothing after it."
   allowed=$(sort <<'TXT'
 visual / Gate | if: steps.changes.outputs.code != 'false'
 visual / Upload the report (diffs) on failure | if: failure()
+behaviour / Upload the report (traces) on failure | if: failure()
 ci-ok | if: always()
 TXT
   )

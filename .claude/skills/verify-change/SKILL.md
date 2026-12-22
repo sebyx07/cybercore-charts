@@ -5,7 +5,7 @@ description: Use when proving a change in cybercore-charts before a commit or pu
 
 # Verify a change
 
-`bin/check` is the gate. CI runs the same steps as four shards, so green locally is green there (`bin/repo-guards` fails when the two drift).
+`bin/check` is the gate. CI runs the same steps as five shards, so green locally is green there (`bin/repo-guards` fails when the two drift).
 
 | Tier | Command | When |
 |---|---|---|

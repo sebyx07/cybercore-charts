@@ -429,6 +429,7 @@ describe('the browser tests', () => {
     expect(half(['pages'])[0]).not.toHaveProperty('testMatch');
     for (const project of half(['behaviour', 'webkit'])) {
       expect(project).toMatchObject({ testMatch: 'behaviour.spec.ts' });
+      expect(project).not.toHaveProperty('testIgnore');
     }
   });
 });

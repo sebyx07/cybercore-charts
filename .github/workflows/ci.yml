@@ -139,6 +139,15 @@ jobs:
       - *install
       # Always in the pinned image: the runner lacks what WebKit needs.
       - run: bin/check --shard behaviour
+      - name: Upload the report (traces) on failure
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: playwright-report-behaviour
+          path: |
+            playwright-report/
+            test-results/
+          retention-days: 7
 
   ci-ok:
     name: CI OK
