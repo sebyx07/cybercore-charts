@@ -66,7 +66,8 @@ build|bun run --silent build
 check:size|bun run --silent check:size
 check:package|bun run --silent check:package
 build:demo|bun run --silent build:demo
-test:visual|bun run --silent test:visual'
+test:visual|bun run --silent test:visual
+test:behaviour|bun run --silent test:behaviour'
 
 # What those steps run, as package.json writes it: a step whose script does nothing checks nothing.
 # A script that calls others: those too.
@@ -90,7 +91,8 @@ build:umd:min|vite build --mode umd-min
 check:size|node scripts/check-size.ts
 check:package|node scripts/check-package.ts
 build:demo|vite build --config demo/vite.config.ts
-test:visual|scripts/visual.sh
+test:visual|scripts/visual.sh pages
+test:behaviour|scripts/visual.sh behaviour
 TXT
 
 plan=$(bin/check --list) || fail "bin/check --list failed" "It prints the steps of the gate, one per line."
@@ -164,6 +166,7 @@ A shard is a bare 'run: bin/check --shard <name>', with nothing after it."
   allowed=$(sort <<'TXT'
 visual / Gate | if: steps.changes.outputs.code != 'false'
 visual / Upload the report (diffs) on failure | if: failure()
+behaviour / Upload the report (traces) on failure | if: failure()
 ci-ok | if: always()
 TXT
   )

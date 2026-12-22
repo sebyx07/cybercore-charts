@@ -3,8 +3,8 @@
 # there, so green here is green there.
 #
 #   bin/check                   every step in STEPS below; independent steps run in parallel
-#   bin/check --shard <name>…   only the steps of static, test, build or visual (one CI job each),
-#                               with the steps of other shards that those need
+#   bin/check --shard <name>…   only the steps of static, test, build, visual or behaviour (one CI
+#                               job each), with the steps of other shards that those need
 #   bin/check fast              inner loop: guards, lint, typecheck and unit tests
 #   bin/check files <path>…     only the named files: eslint on .ts/.tsx/.js, prettier on all of
 #                               them, vitest on the tests whose imports reach them
@@ -18,10 +18,10 @@
 # Exit: 0 green · 75 environment missing (nothing was graded: bin/doctor names the fix) · 1 a check
 # failed. Every failure prints the failing command and the command to rerun just that step.
 #
-# The static and visual shards need a running Docker daemon; static also needs the npm registry
+# The static, visual and behaviour shards need a running Docker daemon; static also needs the npm registry
 # (advisories). Without Docker: bin/check --shard test build.
 # `fast` blind spots: formatting, workflow lint, advisories, the docs truth check, the build
-# (library, types, UMD bundle, demo), size budgets, package contents and screenshots.
+# (library, types, UMD bundle, demo), size budgets, package contents and browser tests.
 # `files` also skips the repo guards and the type check of files no test imports.
 # Agents sharing this checkout run `bin/check files <their paths>` only.
 set -uo pipefail
@@ -47,6 +47,7 @@ STEPS=(
   'check:package|build|build|bun run --silent check:package'
   'build:demo|build||bun run --silent build:demo'
   'test:visual|visual|build:demo docker|bun run --silent test:visual'
+  'test:behaviour|behaviour|build:demo docker|bun run --silent test:behaviour'
 )
 FAST_STEPS=(guards lint typecheck test)
 

@@ -1,5 +1,5 @@
 {
-  "version": "0.3.0",
+  "version": "1.0.0",
   "date": "2026-12-22",
   "machine": "AMD EPYC 7282 16-Core Processor",
   "browser": "Chromium 159.0.8154.6",
@@ -7,7 +7,7 @@
     {
       "name": "LineChart",
       "data": "2 series, 50 points each",
-      "ms": 3.7
+      "ms": 3.2
     },
     {
       "name": "BarChart",
@@ -22,7 +22,7 @@
     {
       "name": "GaugeChart",
       "data": "one value",
-      "ms": 0.4
+      "ms": 0.5
     },
     {
       "name": "Sparkline",
@@ -32,91 +32,91 @@
     {
       "name": "RadarChart",
       "data": "2 series, 8 axes",
-      "ms": 1.3
+      "ms": 1.4
     },
     {
       "name": "ScatterChart",
       "data": "200 points",
-      "ms": 8.8
+      "ms": 8.9
     },
     {
       "name": "HeatmapChart",
       "data": "a year of days",
-      "ms": 12.5
+      "ms": 12.8
     },
     {
       "name": "CandlestickChart",
       "data": "60 sessions",
-      "ms": 6.3
+      "ms": 6.1
     },
     {
       "name": "TreemapChart",
       "data": "30 tiles",
-      "ms": 2.4
+      "ms": 2.7
     }
   ],
   "points": [
     {
       "points": 100,
-      "ms": 2.8
+      "ms": 2.5
     },
     {
       "points": 1000,
-      "ms": 9.8
+      "ms": 9.1
     },
     {
       "points": 10000,
-      "ms": 26.9
+      "ms": 13.7
     },
     {
       "points": 100000,
-      "ms": 428.9
+      "ms": 59
     }
   ],
-  "append": 1.6,
-  "update": 10.3,
+  "append": 1.5,
+  "update": 9.4,
   "sizes": [
     {
       "name": "LineChart",
-      "kb": 14.5
+      "kb": 16.4
     },
     {
       "name": "BarChart",
-      "kb": 13.1
+      "kb": 15
     },
     {
       "name": "DonutChart",
-      "kb": 10.3
+      "kb": 11.5
     },
     {
       "name": "GaugeChart",
-      "kb": 9.8
+      "kb": 10.7
     },
     {
       "name": "Sparkline",
-      "kb": 9.2
+      "kb": 10.1
     },
     {
       "name": "CandlestickChart",
-      "kb": 12.6
-    },
-    {
-      "name": "HeatmapChart",
-      "kb": 14.1
-    },
-    {
-      "name": "RadarChart",
       "kb": 14
     },
     {
+      "name": "HeatmapChart",
+      "kb": 15.2
+    },
+    {
+      "name": "RadarChart",
+      "kb": 14.9
+    },
+    {
       "name": "ScatterChart",
-      "kb": 14.3
+      "kb": 15.2
     },
     {
       "name": "TreemapChart",
-      "kb": 10.6
+      "kb": 11.4
     }
   ],
-  "react": 15.5,
-  "cdn": 44.5
+  "react": 17.3,
+  "cdn": 47
 }

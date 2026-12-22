@@ -33,13 +33,13 @@ Ranked as the recorded work so far ranks it:
    reduced motion since 0.2.0). The chart types added since have all of them.
 4. **Draws any data without breaking.** Empty, single-point, equal, zero-total
    and non-finite data, several charts on one page, large series (0.2.0 →
-   Changed; 0.3.0 and `## [Unreleased]` → Fixed).
+   Changed; 0.3.0 and 1.0.0 → Fixed).
 5. **Follows the page's theme.** Colours are cybercore-css tokens with
    fallbacks, a scoped `data-theme` included (0.3.0 → Added). Exported files
-   carry the colours of the page (`## [Unreleased]` → Added).
+   carry the colours of the page (1.0.0 → Added).
 6. **Works where people work.** Server rendering, Next.js server components,
    React Strict Mode, an Ember modifier, CDNs (0.3.0 → Added and Changed), a
-   custom element for every other framework (`## [Unreleased]` → Added).
+   custom element for every other framework (1.0.0 → Added).
 7. **Safe with untrusted data.** Tooltip content is text, never markup (0.2.0 →
    Security).
 8. **True docs.** The README, `llms.txt` and the demo describe exactly what the

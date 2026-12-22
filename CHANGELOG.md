@@ -4,17 +4,20 @@ All notable changes to this project are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to
-[Semantic Versioning](https://semver.org/spec/v2.0.0.html). While the version is
-below 1.0, a minor release may contain breaking changes; they are listed under
-**Changed** and marked **Breaking**.
+[Semantic Versioning](https://semver.org/spec/v2.0.0.html). What counts as
+public API: the
+[migration guide](https://github.com/sebyx07/cybercore-charts/blob/main/docs/MIGRATION.md#what-10-promises).
 
 Releases are cut by merging a `package.json` version bump: see
-[RELEASE.md](RELEASE.md). Each section below becomes that version's GitHub
-Release notes.
+[RELEASE.md](https://github.com/sebyx07/cybercore-charts/blob/main/RELEASE.md).
+Each section below becomes that version's GitHub Release notes.
 
 ## [Unreleased]
 
-Upgrading from 0.3: see [docs/MIGRATION.md](docs/MIGRATION.md).
+## [1.0.0] - 2026-12-22
+
+Upgrading from 0.3: see the
+[migration guide](https://github.com/sebyx07/cybercore-charts/blob/v1.0.0/docs/MIGRATION.md).
 
 ### Added
 
@@ -325,7 +328,8 @@ Initial release.
 - TypeScript types for every option.
 - Demo site and `llms.txt`.
 
-[Unreleased]: https://github.com/sebyx07/cybercore-charts/compare/v0.3.0...HEAD
+[Unreleased]: https://github.com/sebyx07/cybercore-charts/compare/v1.0.0...HEAD
+[1.0.0]: https://github.com/sebyx07/cybercore-charts/compare/v0.3.0...v1.0.0
 [0.3.0]: https://github.com/sebyx07/cybercore-charts/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/sebyx07/cybercore-charts/compare/v0.1.1...v0.2.0
 [0.1.1]: https://github.com/sebyx07/cybercore-charts/compare/v0.1.0...v0.1.1

@@ -6,7 +6,7 @@ Read before editing anything here. A change under `.github/` never shares a pull
 
 | File | Trigger | Does |
 |---|---|---|
-| `workflows/ci.yml` | every pull request, push to `main`, and `workflow_call` from `release.yml` | one job per shard of `bin/check`: `static` (guards, lint, format, workflow lint, advisories), `test` (types, unit tests, docs), `build` (library, size, package, demo), `visual` (screenshots), then the aggregate **`CI OK`** |
+| `workflows/ci.yml` | every pull request, push to `main`, and `workflow_call` from `release.yml` | one job per shard of `bin/check`: `static` (guards, lint, format, workflow lint, advisories), `test` (types, unit tests, docs), `build` (library, size, package, demo), `visual` (screenshots), `behaviour` (the site in Chromium and WebKit, always in the image), then the aggregate **`CI OK`** |
 | `workflows/release.yml` | push to `main` touching `package.json`, or manual on `main` | publishes to npm only when the version is not on npm yet: `version` → `verify` (calls `ci.yml`) → `publish` (trusted publishing, environment `release`) → `github-release` (tag + release from CHANGELOG) |
 | `workflows/deploy.yml` | push to `main` touching `demo/`, `src/`, `package.json`, `bun.lock` (pull requests build the demo in `ci.yml`, not here) | builds the demo from the library sources, deploys `demo/dist` to GitHub Pages |
 | `dependabot.yml` | weekly, Monday | bun and GitHub Actions: minor+patch as one PR per ecosystem, majors individually, at most 3 open version-update PRs, 14-day cooldown; no auto-merge workflow. GitHub has no security updates for bun: `bun audit` in the `static` shard finds advisories, `bun audit fix` writes the update |

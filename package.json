@@ -1,6 +1,6 @@
 {
   "name": "cybercore-charts",
-  "version": "0.3.0",
+  "version": "1.0.0",
   "type": "module",
   "packageManager": "bun@1.5.0",
   "description": "Zero-dependency cyberpunk SVG charts: ten types, live data, annotations and accessibility built in. React, Ember and custom-element adapters.",
@@ -97,7 +97,8 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "test:coverage": "vitest run --coverage",
-    "test:visual": "scripts/visual.sh",
+    "test:visual": "scripts/visual.sh pages",
+    "test:behaviour": "scripts/visual.sh behaviour",
     "test:visual:update": "scripts/visual.sh --update-snapshots",
     "typecheck": "bun run --parallel --no-exit-on-error 'typecheck:*'",
     "typecheck:src": "tsc -p tsconfig.json",
