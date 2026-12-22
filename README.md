@@ -342,7 +342,7 @@ look on their own.
 ```html
 <link
   rel="stylesheet"
-  href="https://cdn.jsdelivr.net/npm/cybercore-css@0.4.0/dist/cybercore.min.css"
+  href="https://cdn.jsdelivr.net/npm/cybercore-css@1.0.0/dist/cybercore.min.css"
 />
 
 <section data-theme="magenta">
