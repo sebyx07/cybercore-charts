@@ -24,7 +24,7 @@ const DIST = resolve(import.meta.dirname, '../dist');
 const BUDGETS = [
   // Ten charts since 1.0, five before. What one page pays is in IMPORT_BUDGETS: importing a chart
   // brings none of the others. Only a script tag (UMD) and createChart() load them all.
-  { name: 'ESM', entry: 'cybercore-charts.esm.js', gzipBudget: 86 * 1024 },
+  { name: 'ESM', entry: 'cybercore-charts.esm.js', gzipBudget: 67.3 * 1024 },
   { name: 'UMD', entry: 'cybercore-charts.umd.min.js', gzipBudget: 47 * 1024 },
 ];
 

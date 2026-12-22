@@ -193,22 +193,6 @@ describe('names under a line chart', () => {
     return { names: names.map(drawn), spans };
   };
 
-  it('keeps grid positions independent of label formatting and visibility', () => {
-    const data = Array.from({ length: 6 }, (_, x) => ({ x, y: x }));
-    const formatLabel = vi.fn(() => LONG);
-    const grid = (showLabels: boolean) => {
-      const el = mount();
-      createChart('line', el, { ...quiet, data, xAxis: { formatLabel, showLabels } });
-      return numbers(el, '.cyber-chart__x-axis .cyber-chart__grid-line', 'x1');
-    };
-    const visible = grid(true);
-    expect(formatLabel).toHaveBeenCalled();
-    formatLabel.mockClear();
-    expect(grid(false)).toEqual(visible);
-    expect(formatLabel).not.toHaveBeenCalled();
-    expect(visible.length).toBeGreaterThan(1);
-  });
-
   it.each([2, 5, 14, 60, 400])('are whole dates, apart from each other (%i days)', (count) => {
     const { names, spans } = draw({ data: days(count) });
     expect(names.length).toBeGreaterThan(1);

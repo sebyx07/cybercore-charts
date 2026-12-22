@@ -60,6 +60,14 @@ release, among others). It is linked here, not copied.
 The owner asked for a 1.0.0 (December 2026): complete, and with no known bugs.
 From that release a break waits for the next major version.
 
+## For 2.0
+
+Changes that break somebody's code wait here for the next major version:
+
+- `formatLabel` on the x axis of a line chart gets a `Date` for dates, but its
+  type says `number | string`, so that formatters written for 0.3 compile. The
+  type should name the `Date`.
+
 ## Open questions for the owner
 
 - Is the order above right, in particular accessibility ahead of new chart

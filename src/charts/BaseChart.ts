@@ -81,11 +81,6 @@ export interface LegendEntry {
 
 let instanceCount = 0;
 
-/** What a mark is, whatever its value: the label up to that, and the place on the x axis */
-function nameOf({ label, x }: ChartItem): string {
-  return [...label.split(': ').slice(0, -1), x].join();
-}
-
 /** An id that no chart on the page has, also none of another copy of the library */
 function chartId(): string {
   let id: string;
@@ -190,8 +185,6 @@ export abstract class BaseChart<
   private writeLiveText: (() => void) | null = null;
   /** Hidden box holding the data table */
   private dataTable: HTMLElement | null = null;
-  private titleElement: SVGTitleElement | null = null;
-  private descElement: SVGDescElement | null = null;
   /** Classes of the root, and the prefix they were made with */
   private rootClass = ['', ''];
   /** What the tooltip shows, to show it again where the pointer goes */
@@ -314,9 +307,12 @@ export abstract class BaseChart<
     svg.style.fontFamily = uiColors.font;
     applySystemColors(svg);
 
-    this.titleElement = svg.appendChild(createSVGElement('title', { id: titleId }));
-    this.descElement = svg.appendChild(createSVGElement('desc', { id: descId }));
-    this.defs = svg.appendChild(createSVGElement('defs'));
+    // updateAccessibility() reads the first two by their place
+    svg.append(
+      createSVGElement('title', { id: titleId }),
+      createSVGElement('desc', { id: descId }),
+      (this.defs = createSVGElement('defs'))
+    );
 
     this.bindInteractions(svg);
     this.container.appendChild(svg);
@@ -515,8 +511,8 @@ export abstract class BaseChart<
     // Null is no mark, so it is at -1
     const indexOf = (item: ChartItem | null) => items.indexOf(item as ChartItem);
     const focus = this.container.querySelector(':focus');
-    // The root holds focus while marks are absent or keyboard navigation is off.
-    const waiting = focus === this.svg;
+    // Without marks for the keyboard, the chart holds the focus for the first one that comes
+    const waiting = focus === this.svg && !items[0]?.element.hasAttribute('tabindex');
     const focused = waiting ? 0 : indexOf(this.itemFor(focus));
     this.resume = [focused, indexOf(this.activeItem)];
     this.items = [];
@@ -665,18 +661,12 @@ export abstract class BaseChart<
     svg.addEventListener('click', (event) => {
       const item = this.itemFor(event.target);
       if (item) {
-        const name = nameOf(item);
-        const matches = (mark: ChartItem) => nameOf(mark) === name;
-        const before = this.items.filter(matches);
-        const position = before.indexOf(item);
+        // Before anything a hover handler does to the marks
+        item.activate(event);
         // After a tap beside it, iOS does not say again that the pointer is over the mark
-        this.enterItem(item, event);
-        // Ambiguous names cannot identify a mark after one of its peers disappears.
-        const after = this.items.filter(matches);
-        const now =
-          this.itemFor(item.element) ??
-          (before.length === after.length ? after[position] : undefined);
-        now?.activate(event);
+        if (!this.activeItem && this.itemFor(item.element)) {
+          this.enterItem(item, event);
+        }
       }
     });
     svg.addEventListener('focusin', (event) => {
@@ -725,8 +715,9 @@ export abstract class BaseChart<
       return;
     }
     const opts = this.options as BaseChartOptions;
-    this.titleElement!.textContent = opts.ariaLabel || name;
-    this.descElement!.textContent = (opts.description || summary) + extra;
+    const [title, description] = this.svg.children;
+    title.textContent = opts.ariaLabel || name;
+    description.textContent = (opts.description || summary) + extra;
     // Focusable marks inside role="img" would be hidden from assistive tech
     const interactive = this.keyboardEnabled() && this.items.length > 0;
     this.svg.setAttribute('role', interactive ? 'group' : 'img');
@@ -923,7 +914,7 @@ export abstract class BaseChart<
     this.animationFrame = this.queuedFrame = null;
     this.frameQueue = [];
     this.dropLiveText();
-    document.removeEventListener('pointerdown', this.leaveMark);
+    this.leaveActiveItem();
 
     this.responsiveManager?.destroy();
     this.responsiveManager = null;
@@ -937,7 +928,6 @@ export abstract class BaseChart<
     }
 
     this.svg = this.defs = this.chartArea = this.dataTable = null;
-    this.titleElement = this.descElement = null;
     this.resetItems();
     this.eventHandlers.clear();
   }

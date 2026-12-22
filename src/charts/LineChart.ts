@@ -95,7 +95,6 @@ interface LineScales {
   yNames: string[];
   yMin: number;
   yMax: number;
-  xGrid: { x: number }[];
   xTicks: XTick[];
 }
 
@@ -200,10 +199,7 @@ export class LineChart extends CartesianChart<ResolvedLineOptions> {
   /** Drawn series by index; streaming updates them in place */
   private plots: SeriesPlot[] = [];
   private entryAnimated = false;
-  /**
-   * Marks that still have the styles of an entry animation are built again. The first marks come
-   * with a full render: the role of the chart changes, and it may hold the focus for them.
-   */
+  /** Marks that still have the styles of an entry animation are built again */
   private readonly drawLive = (): void => this.draw(!this.entryAnimated);
 
   constructor(container: HTMLElement | string, options: LineChartOptions) {
@@ -280,11 +276,14 @@ export class LineChart extends CartesianChart<ResolvedLineOptions> {
     }
 
     const scales = this.calculateScales();
-    const empty = live && this.items.length === 0;
-    const complete = this.renderSeries(scales, animate);
-    if (!complete || (empty && this.items.length)) {
-      // Let resetItems see the focus waiting on the empty chart.
-      if (empty) this.items = [];
+    const bare = live && this.items.length === 0;
+    let complete = this.renderSeries(scales, animate);
+    if (bare && this.items.length > 0) {
+      // The first marks change the role of the chart, and it may hold the focus for them
+      this.items = [];
+      complete = false;
+    }
+    if (!complete) {
       this.render();
       return;
     }
@@ -433,7 +432,7 @@ export class LineChart extends CartesianChart<ResolvedLineOptions> {
     // The same distance for all
     const xTicks = apart(names, (a, b) => Math.abs(b.x - a.x) > right + left + 4 - EDGE);
 
-    return { width, height, xPos, yScale, yTicks, yNames, yMin, yMax, xGrid: spread, xTicks };
+    return { width, height, xPos, yScale, yTicks, yNames, yMin, yMax, xTicks };
   }
 
   private renderAxes(scales: LineScales): SVGGElement[] {
@@ -488,13 +487,11 @@ export class LineChart extends CartesianChart<ResolvedLineOptions> {
     if (xAxis.show) {
       axis = axes.appendChild(createGroup(`${prefix}__x-axis`));
       line('axis', 0, height, width, height);
-      if (xAxis.showGrid) {
-        for (const { x } of scales.xGrid) {
+      for (const { x, at, room, text } of scales.xTicks) {
+        if (xAxis.showGrid) {
           line('grid', x, 0, x, height);
         }
-      }
-      if (xAxis.showLabels) {
-        for (const { at, room, text } of scales.xTicks) {
+        if (xAxis.showLabels) {
           label(at, height + 20, text, room, 'middle');
         }
       }
