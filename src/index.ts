@@ -217,6 +217,7 @@ export type {
   AppendOptions,
   ExportOptions,
   ExportFormat,
+  DownloadOptions,
 
   // Event types
   ChartEventType,

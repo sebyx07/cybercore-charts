@@ -3,12 +3,12 @@
  * SVG open/high/low/close chart with volume bars and gaps for missing sessions
  */
 
-import { dateText, fitLabel, formatNumber, textWidth } from '../utils/format';
+import { counted } from '../utils/a11y';
+import { fitLabel, formatNumber, widestText } from '../utils/format';
 import {
   clamp,
   createInvertedScale,
   createLinearScale,
-  generateTicks,
   niceExtent,
   round,
   sum,
@@ -20,6 +20,7 @@ import {
   createRect,
   createSVGElement,
   createText,
+  setAttributes,
 } from '../utils/svg';
 import { themeColor, uiColors } from '../utils/theme';
 import { coloredContent } from '../utils/Tooltip';
@@ -30,7 +31,7 @@ import { drawLegend, layoutLegend, LEGEND_ROW } from './legend';
 import { HIDDEN, playEntry, SHOWN } from './motion';
 import { mergeOptions } from './options';
 import { formatX, isPresent } from './series';
-import { tickLabels } from './ticks';
+import { leftLabels, leftPadding, NAME_GAP, TICK_FONT_SIZE, ticksOn } from './ticks';
 
 import type {
   CandlestickChartOptions,
@@ -70,13 +71,20 @@ interface CandleLayout {
   price: ScaleFunction;
   volume: ScaleFunction;
   maxVolume: number;
+}
+
+/** Prices the y axis runs over, and its ticks */
+interface PriceAxis {
+  min: number;
+  max: number;
   ticks: number[];
+  names: string[];
 }
 
 const DEFAULT_OPTIONS: CandlestickDefaults = {
   width: 400,
   height: 300,
-  padding: { top: 30, right: 20, bottom: 40, left: 60 },
+  padding: { top: 30, right: 20, bottom: 40 },
   theme: 'accent',
   animate: true,
   animation: {
@@ -119,8 +127,9 @@ const DEFAULT_OPTIONS: CandlestickDefaults = {
   },
 };
 
+/** Default padding left of the prices; it grows to fit them */
+const LEFT = 60;
 const DAY = 86_400_000;
-const TICK_FONT_SIZE = 11;
 /** Slot width below which neighbouring sessions are merged */
 const MIN_SLOT = 4;
 const MAX_BODY = 22;
@@ -136,8 +145,12 @@ const HOLLOW = 0.12;
 // Sessions
 // ============================================================================
 
+function pricesOf(point: CandlestickPoint): number[] {
+  return [point.open, point.high, point.low, point.close];
+}
+
 function isComplete(point: CandlestickPoint): boolean {
-  return [point.open, point.high, point.low, point.close].every(Number.isFinite);
+  return pricesOf(point).every(Number.isFinite);
 }
 
 /** Position of a session in time, or NaN for a label */
@@ -147,7 +160,7 @@ function timeOf(x: CandlestickPoint['x']): number {
 
 function volumeOf(point: CandlestickPoint): number {
   const { volume } = point;
-  return typeof volume === 'number' && Number.isFinite(volume) && volume > 0 ? volume : 0;
+  return volume && Number.isFinite(volume) && volume > 0 ? volume : 0;
 }
 
 /** Days from Monday to Friday strictly between two dates */
@@ -163,10 +176,20 @@ function weekdaysBetween(from: Date, to: Date): number {
 
 /** A wick always spans its body, also in data that disagrees with itself */
 function spanBody(point: CandlestickPoint): CandlestickPoint {
-  const { open, close } = point;
-  const high = Math.max(open, point.high, point.low, close);
-  const low = Math.min(open, point.high, point.low, close);
+  const high = Math.max(...pricesOf(point));
+  const low = Math.min(...pricesOf(point));
   return high === point.high && low === point.low ? point : { ...point, high, low };
+}
+
+/** Lowest and highest price of some sessions */
+function priceRange(sessions: CandlestickPoint[]): { low: number; high: number } {
+  return sessions.reduce<{ low: number; high: number }>(
+    (range, { low, high }) => ({
+      low: Math.min(range.low, low),
+      high: Math.max(range.high, high),
+    }),
+    sessions[0] ?? { low: 0, high: 1 }
+  );
 }
 
 /** Merges neighbouring sessions without losing an extreme */
@@ -176,11 +199,12 @@ function mergeSessions(sessions: CandlestickPoint[]): Candle {
     return { point: first, sessions };
   }
   const last = sessions[sessions.length - 1];
+  const { low, high } = priceRange(sessions);
   const point: CandlestickPoint = {
     x: first.x,
     open: first.open,
-    high: sessions.reduce((high, session) => Math.max(high, session.high), -Infinity),
-    low: sessions.reduce((low, session) => Math.min(low, session.low), Infinity),
+    high,
+    low,
     close: last.close,
   };
   const volume = sum(sessions.map(volumeOf));
@@ -195,9 +219,13 @@ export class CandlestickChart extends BaseChart<ResolvedCandlestickOptions, Cand
   /** Sessions with four prices, in order */
   private sessions: CandlestickPoint[] = [];
   private slots: Array<Slot<CandlestickPoint>> = [];
+  /** Sessions that are not there, also those a long gap leaves out */
+  private missing = 0;
   /** Shortest time between two sessions; NaN for labels */
   private interval = NaN;
   private marker: SVGGElement | null = null;
+  /** Left padding that the names on the y axis need */
+  private nameRoom = 0;
 
   constructor(container: HTMLElement | string, options: CandlestickChartOptions) {
     super(container, mergeOptions(DEFAULT_OPTIONS, options), { width: 400, height: 300 });
@@ -216,9 +244,7 @@ export class CandlestickChart extends BaseChart<ResolvedCandlestickOptions, Cand
 
   private applyDimensions(): void {
     const { width, height } = this.options;
-    const dims = this.validateDimensions(width, height, 'CandlestickChart');
-    this.options.width = dims.width;
-    this.options.height = dims.height;
+    Object.assign(this.options, this.validateDimensions(width, height, 'CandlestickChart'));
   }
 
   private formatPrice(value: number): string {
@@ -261,17 +287,19 @@ export class CandlestickChart extends BaseChart<ResolvedCandlestickOptions, Cand
     const weekends = points.some(({ x }) => x instanceof Date && [0, 6].includes(x.getDay()));
     let next = 0;
     this.slots = [];
+    this.missing = 0;
     points.forEach((point, index) => {
-      if (this.options.showGaps && index > 0) {
-        const missing = this.missingBetween(points[index - 1].x, point.x, weekends);
-        for (let i = 0; i < Math.min(missing, MAX_GAP); i++) {
+      const complete = isComplete(point);
+      if (this.options.showGaps) {
+        const before = index > 0 ? this.missingBetween(points[index - 1].x, point.x, weekends) : 0;
+        const here = complete ? 0 : 1;
+        this.missing += before + here;
+        for (let i = 0; i < Math.min(before, MAX_GAP) + here; i++) {
           this.slots.push(null);
         }
       }
-      if (isComplete(point)) {
+      if (complete) {
         this.slots.push(this.sessions[next++]);
-      } else if (this.options.showGaps) {
-        this.slots.push(null);
       }
     });
   }
@@ -320,9 +348,6 @@ export class CandlestickChart extends BaseChart<ResolvedCandlestickOptions, Cand
 
   /** Glow filter, scanlines pattern and the hatch of missing sessions */
   protected createDefinitions(): void {
-    if (!this.defs) {
-      return;
-    }
     this.addEffectDefinitions(this.options.glow, this.scanlinesEnabled());
     const hatch = createSVGElement('pattern', {
       id: this.ref('gap'),
@@ -332,7 +357,7 @@ export class CandlestickChart extends BaseChart<ResolvedCandlestickOptions, Cand
       patternTransform: 'rotate(45)',
     });
     hatch.appendChild(createLine(0, 0, 0, 6, { stroke: uiColors.axis, strokeWidth: 1.5 }));
-    this.defs.appendChild(hatch);
+    this.defs?.appendChild(hatch);
   }
 
   // ==========================================================================
@@ -351,16 +376,17 @@ export class CandlestickChart extends BaseChart<ResolvedCandlestickOptions, Cand
 
     const padding = this.options.padding as ChartPadding;
     const legend = this.directionLegend();
-    const left = padding.left + legend.inset.left;
+    const axis = this.priceAxis();
+    const left = this.nameRoom + legend.inset.left;
     const top = padding.top + legend.inset.top;
     const width = Math.max(0, this.options.width - left - padding.right - legend.inset.right);
     const height = Math.max(0, this.options.height - top - padding.bottom - legend.inset.bottom);
     const candles = this.candles(width);
-    const layout = this.layOut(candles, width, height);
+    const layout = this.layOut(candles, axis, width, height);
 
     const plot = createGroup(`${this.options.classPrefix}__plot`, `translate(${left}, ${top})`);
     this.chartArea.appendChild(plot);
-    this.renderAxes(plot, candles, layout);
+    this.renderAxes(plot, candles, axis, layout);
     this.renderGaps(plot, candles, layout);
     if (this.options.crosshair) {
       this.marker = createGroup(`${this.options.classPrefix}__crosshair`);
@@ -379,27 +405,32 @@ export class CandlestickChart extends BaseChart<ResolvedCandlestickOptions, Cand
     this.updateAccessibility('Candlestick chart', this.summary());
   }
 
-  private layOut(candles: Array<Slot<Candle>>, width: number, height: number): CandleLayout {
-    const { yAxis, showVolume } = this.options;
-    let low = Infinity;
-    let high = -Infinity;
-    let maxVolume = 0;
-    for (const candle of candles) {
-      if (candle) {
-        low = Math.min(low, candle.point.low);
-        high = Math.max(high, candle.point.high);
-        maxVolume = Math.max(maxVolume, volumeOf(candle.point));
-      }
-    }
-    if (low > high) {
-      [low, high] = [0, 1];
-    } else if (high - low < Math.abs(high) * 1e-9) {
-      // Too close for ticks: the steps between them would vanish in rounding
-      low = high;
-    }
-    const [niceLow, niceHigh] = niceExtent(low, high, yAxis.ticks);
+  private priceAxis(): PriceAxis {
+    const { yAxis, formatValue } = this.options;
+    const { low, high } = priceRange(this.sessions);
+    // Too close for ticks, the steps between two prices would vanish in rounding
+    const close = high - low < Math.abs(high) * 1e-9;
+    const [niceLow, niceHigh] = niceExtent(close ? high : low, high, yAxis.ticks);
     const min = yAxis.min ?? niceLow;
     const max = yAxis.max ?? niceHigh;
+    const ticks = ticksOn(min, max, yAxis.ticks);
+    const format = (tick: number) => yAxis.formatLabel?.(tick) ?? formatValue?.(tick);
+    const names = leftLabels(ticks, yAxis, this.options, LEFT, format);
+    this.nameRoom = leftPadding(names, this.options, LEFT);
+    return { min, max, ticks, names };
+  }
+
+  private layOut(
+    candles: Array<Slot<Candle>>,
+    { min, max }: PriceAxis,
+    width: number,
+    height: number
+  ): CandleLayout {
+    const maxVolume = candles.reduce(
+      (most, candle) => Math.max(most, candle ? volumeOf(candle.point) : 0),
+      0
+    );
+    const { showVolume } = this.options;
     const volumeHeight = showVolume && maxVolume > 0 ? height * VOLUME_SHARE : 0;
     const priceHeight = Math.max(0, height - (volumeHeight > 0 ? volumeHeight + VOLUME_GAP : 0));
     const price = createInvertedScale(min, max, 0, priceHeight);
@@ -413,9 +444,6 @@ export class CandlestickChart extends BaseChart<ResolvedCandlestickOptions, Cand
       price: (value) => clamp(price(value) || 0, 0, priceHeight),
       volume: createLinearScale(0, maxVolume, 0, volumeHeight),
       maxVolume,
-      ticks: generateTicks(min, max, yAxis.ticks).filter(
-        (tick) => tick >= min - 1e-9 && tick <= max + 1e-9
-      ),
     };
   }
 
@@ -423,17 +451,29 @@ export class CandlestickChart extends BaseChart<ResolvedCandlestickOptions, Cand
   // Axes
   // ==========================================================================
 
-  private renderAxes(plot: SVGGElement, candles: Array<Slot<Candle>>, layout: CandleLayout): void {
+  private renderAxes(
+    plot: SVGGElement,
+    candles: Array<Slot<Candle>>,
+    { ticks, names }: PriceAxis,
+    layout: CandleLayout
+  ): void {
     const { classPrefix: prefix, xAxis, yAxis } = this.options;
     const { width, height, priceHeight, volumeHeight } = layout;
-    const padding = this.options.padding as ChartPadding;
     const group = createGroup(`${prefix}__axes`);
     group.setAttribute('aria-hidden', 'true');
+    const line = (
+      kind: 'axis' | 'grid',
+      x1: number,
+      y1: number,
+      x2: number,
+      y2: number,
+      strokeDasharray?: string
+    ) => group.appendChild(createLine(x1, y1, x2, y2, { stroke: uiColors[kind], strokeDasharray }));
     const label = (x: number, y: number, text: string, anchor: 'middle' | 'end') =>
       createText(
         x,
         y,
-        anchor === 'end' ? fitLabel(text, padding.left - 12, TICK_FONT_SIZE) : text,
+        anchor === 'end' ? fitLabel(text, this.nameRoom - NAME_GAP, TICK_FONT_SIZE) : text,
         {
           fill: uiColors.text,
           fontSize: TICK_FONT_SIZE,
@@ -444,42 +484,33 @@ export class CandlestickChart extends BaseChart<ResolvedCandlestickOptions, Cand
       );
 
     if (yAxis.show) {
-      group.appendChild(createLine(0, 0, 0, height, { stroke: uiColors.axis }));
-      const texts = this.options.formatValue
-        ? layout.ticks.map((tick) => this.formatPrice(tick))
-        : tickLabels(layout.ticks, padding.left - 12, this.options.locale);
-      layout.ticks.forEach((tick, i) => {
+      line('axis', 0, 0, 0, height);
+      ticks.forEach((tick, i) => {
         const y = layout.price(tick);
         if (yAxis.showGrid) {
-          group.appendChild(
-            createLine(0, y, width, y, { stroke: uiColors.grid, strokeDasharray: '4 4' })
-          );
+          line('grid', 0, y, width, y, '4 4');
         }
         if (yAxis.showLabels) {
-          group.appendChild(label(-10, y, yAxis.formatLabel?.(tick) ?? texts[i], 'end'));
+          group.appendChild(label(-10, y, names[i], 'end'));
         }
       });
       if (volumeHeight > 0 && yAxis.showLabels) {
         const top = priceHeight + VOLUME_GAP;
+        line('grid', 0, top, width, top);
         group.append(
-          createLine(0, top, width, top, { stroke: uiColors.grid }),
           label(-10, Math.min(top + 6, height), this.formatVolume(layout.maxVolume), 'end')
         );
       }
     }
     if (xAxis.show) {
-      group.appendChild(createLine(0, height, width, height, { stroke: uiColors.axis }));
+      line('axis', 0, height, width, height);
       this.xTicks(candles, layout).forEach(({ x, text }) => {
         if (xAxis.showGrid) {
-          group.appendChild(
-            createLine(x, 0, x, height, { stroke: uiColors.grid, strokeDasharray: '4 4' })
-          );
+          line('grid', x, 0, x, height, '4 4');
         }
         if (xAxis.showLabels) {
-          group.append(
-            createLine(x, height, x, height + 4, { stroke: uiColors.axis }),
-            label(x, height + 20, text, 'middle')
-          );
+          line('axis', x, height, x, height + 4);
+          group.append(label(x, height + 20, text, 'middle'));
         }
       });
     }
@@ -500,9 +531,9 @@ export class CandlestickChart extends BaseChart<ResolvedCandlestickOptions, Cand
       }
       const { x } = candle.point;
       const text = x instanceof Date ? format.format(x) : (candle.point.label ?? String(x));
-      return xAxis.formatLabel?.(typeof x === 'number' ? x : text) ?? text;
+      return xAxis.formatLabel?.(typeof x === 'string' ? text : x) ?? text;
     });
-    const widest = texts.reduce((w, text) => Math.max(w, textWidth(text, TICK_FONT_SIZE)), 0);
+    const widest = widestText(texts, TICK_FONT_SIZE);
     const fitting = Math.max(1, Math.floor(layout.width / (widest + 12)));
     const count = Math.min(fitting, xAxis.ticks ?? fitting);
     const every = Math.max(1, Math.ceil(candles.length / count));
@@ -539,12 +570,7 @@ export class CandlestickChart extends BaseChart<ResolvedCandlestickOptions, Cand
 
   /** Name of a session, with its time in intraday data */
   private sessionName(point: CandlestickPoint): string {
-    if (point.label) {
-      return point.label;
-    }
-    return point.x instanceof Date && this.isIntraday()
-      ? dateText(point.x, this.options.locale, 1)
-      : formatX(point.x, this.options.locale);
+    return point.label || formatX(point.x, this.options.locale, this.isIntraday() ? 1 : 0);
   }
 
   private candleName({ sessions }: Candle): string {
@@ -586,8 +612,7 @@ export class CandlestickChart extends BaseChart<ResolvedCandlestickOptions, Cand
         fill: this.url('gap'),
         className: `${this.options.classPrefix}__gap`,
       });
-      path.setAttribute('fill-opacity', '0.45');
-      path.setAttribute('aria-hidden', 'true');
+      setAttributes(path, { 'fill-opacity': 0.45, 'aria-hidden': 'true' });
       plot.appendChild(path);
     }
   }
@@ -626,7 +651,14 @@ export class CandlestickChart extends BaseChart<ResolvedCandlestickOptions, Cand
       }
       this.addCandleItem(mark, shape, candle, (index + 0.5) * layout.step, layout);
       if (animate) {
-        this.fadeIn(mark, this.staggerDelay(index, candles.length));
+        playEntry(
+          mark,
+          HIDDEN,
+          SHOWN,
+          this.options.animation,
+          this.staggerDelay(index, candles.length),
+          (run) => this.nextFrame(run)
+        );
       }
       group.appendChild(mark);
     });
@@ -649,7 +681,7 @@ export class CandlestickChart extends BaseChart<ResolvedCandlestickOptions, Cand
     const top = round(layout.price(Math.max(point.open, point.close)), 2);
     const height = Math.max(1, round(layout.price(Math.min(point.open, point.close)) - top, 2));
     const x = round(center - width / 2, 2);
-    const shape = createSVGElement('path', {
+    return createSVGElement('path', {
       class: `${this.options.classPrefix}__candle-body`,
       d:
         `M${center} ${high}V${top}M${center} ${round(top + height, 2)}V${Math.max(low, round(top + height, 2))}` +
@@ -657,7 +689,6 @@ export class CandlestickChart extends BaseChart<ResolvedCandlestickOptions, Cand
       'fill-opacity': this.isUp(point) ? HOLLOW : 1,
       'stroke-linejoin': 'miter',
     });
-    return shape;
   }
 
   private volumeShape(
@@ -675,14 +706,12 @@ export class CandlestickChart extends BaseChart<ResolvedCandlestickOptions, Cand
       round(height, 2),
       { fill: color, className: `${this.options.classPrefix}__volume` }
     );
-    rect.setAttribute('fill-opacity', String(this.isUp(point) ? HOLLOW : 0.55));
-    rect.setAttribute('stroke-opacity', '0.55');
-    rect.setAttribute('stroke-width', '1');
+    setAttributes(rect, {
+      'fill-opacity': this.isUp(point) ? HOLLOW : 0.55,
+      'stroke-opacity': 0.55,
+      'stroke-width': 1,
+    });
     return rect;
-  }
-
-  private fadeIn(element: SVGElement, delay: number): void {
-    playEntry(element, HIDDEN, SHOWN, this.options.animation, delay, (run) => this.nextFrame(run));
   }
 
   /** Change from open to close: "▲ +1.5%". The arrow says it without the colour */
@@ -704,9 +733,11 @@ export class CandlestickChart extends BaseChart<ResolvedCandlestickOptions, Cand
     const { point, sessions } = candle;
     const name = this.candleName(candle);
     const volume = volumeOf(point);
-    const prices =
-      `open ${this.formatPrice(point.open)}, high ${this.formatPrice(point.high)}, ` +
-      `low ${this.formatPrice(point.low)}, close ${this.formatPrice(point.close)}`;
+    const prices = (['open', 'high', 'low', 'close'] as const)
+      .map((key) => `${key} ${this.formatPrice(point[key])}`)
+      .join(', ');
+    const emit = (type: 'barHover' | 'barClick', originalEvent?: MouseEvent) =>
+      this.emit(type, { type, target: mark, data: { point, sessions }, originalEvent });
     this.addItem({
       element: mark,
       label:
@@ -714,12 +745,7 @@ export class CandlestickChart extends BaseChart<ResolvedCandlestickOptions, Cand
         (volume > 0 ? `, volume ${formatNumber(volume, this.options.locale)}` : ''),
       enter: (event) => {
         this.showCrosshair(point, x, layout);
-        this.emit('barHover', {
-          type: 'barHover',
-          target: mark,
-          data: { point, sessions },
-          originalEvent: event,
-        });
+        emit('barHover', event);
         const { formatter } = this.options.tooltip;
         this.showTooltip(
           formatter
@@ -737,13 +763,7 @@ export class CandlestickChart extends BaseChart<ResolvedCandlestickOptions, Cand
         this.marker?.replaceChildren();
         this.hideTooltip();
       },
-      activate: (event) =>
-        this.emit('barClick', {
-          type: 'barClick',
-          target: mark,
-          data: { point, sessions },
-          originalEvent: event,
-        }),
+      activate: (event) => emit('barClick', event),
     });
   }
 
@@ -783,11 +803,10 @@ export class CandlestickChart extends BaseChart<ResolvedCandlestickOptions, Cand
       return;
     }
     const { classPrefix: prefix, theme } = this.options;
-    const padding = this.options.padding as ChartPadding;
     const color = themeColor(theme);
     const y = clamp(round(layout.price(point.close), 2), 0, layout.priceHeight);
     const line = { stroke: color, strokeDasharray: '2 3', opacity: 0.8 };
-    const width = Math.max(0, padding.left - 4);
+    const width = Math.max(0, this.nameRoom - 4);
     const text = fitLabel(this.formatPrice(point.close), width - 12, TICK_FONT_SIZE);
     this.marker.replaceChildren(
       createLine(x, 0, x, layout.height, line),
@@ -851,7 +870,7 @@ export class CandlestickChart extends BaseChart<ResolvedCandlestickOptions, Cand
   // ==========================================================================
 
   private summary(): string {
-    const { sessions, slots } = this;
+    const { sessions, missing } = this;
     if (sessions.length === 0) {
       return 'No data';
     }
@@ -859,9 +878,8 @@ export class CandlestickChart extends BaseChart<ResolvedCandlestickOptions, Cand
     const last = sessions[sessions.length - 1];
     const highest = sessions.reduce((best, session) => (session.high > best.high ? session : best));
     const lowest = sessions.reduce((best, session) => (session.low < best.low ? session : best));
-    const missing = slots.length - sessions.length;
     return [
-      `${sessions.length} sessions, ${this.sessionName(first)} to ${this.sessionName(last)}` +
+      `${counted(sessions.length, 'session')}, ${this.sessionName(first)} to ${this.sessionName(last)}` +
         (missing > 0 ? `, ${missing} missing.` : '.'),
       `Opened at ${this.formatPrice(first.open)}, closed at ${this.formatPrice(last.close)}.`,
       `High ${this.formatPrice(highest.high)} (${this.sessionName(highest)}),`,
@@ -885,9 +903,7 @@ export class CandlestickChart extends BaseChart<ResolvedCandlestickOptions, Cand
       ],
       rows: this.sessions.map((session) => [
         this.sessionName(session),
-        ...[session.open, session.high, session.low, session.close].map((price) =>
-          this.formatPrice(price)
-        ),
+        ...pricesOf(session).map((price) => this.formatPrice(price)),
         ...(withVolume ? [formatNumber(volumeOf(session), locale)] : []),
       ]),
     };

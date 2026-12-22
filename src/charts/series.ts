@@ -4,7 +4,7 @@
  * cartesian (line and bar) charts.
  */
 
-import { MAX_TABLE_ROWS } from '../utils/a11y';
+import { counted, MAX_TABLE_ROWS } from '../utils/a11y';
 import { dateText, formatNumber } from '../utils/format';
 import { safeColor, seriesColor, themeColor } from '../utils/theme';
 
@@ -90,8 +90,9 @@ export function clockOf(xs: Array<DataPoint['x']>): { clock: Clock; oneDay: bool
   for (const x of xs) {
     if (x instanceof Date) {
       dates++;
-      days.add(x.getFullYear() * 400 + x.getMonth() * 31 + x.getDate());
-      minutes.add(Math.floor(x.getTime() / 6e4));
+      const minute = Math.floor(x.getTime() / 6e4);
+      minutes.add(minute);
+      days.add(Math.floor((minute - x.getTimezoneOffset()) / 1440));
     }
   }
   return {
@@ -156,6 +157,6 @@ export function seriesSummary(series: DataSeries[], locale?: string): string {
       parts.push(`${s.name}: min ${formatNumber(min, locale)}, max ${formatNumber(max, locale)}.`);
     }
   }
-  const head = `${series.length} series, ${total} points.`;
+  const head = `${series.length} series, ${counted(total, 'point')}.`;
   return [head, ...parts].join(' ');
 }

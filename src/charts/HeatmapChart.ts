@@ -5,11 +5,12 @@
 
 import { LEGEND } from '../constants';
 import { cyberColors, getThemeColor, hexToRGB, mixColors } from '../utils/colors';
-import { isShortcut } from '../utils/a11y';
-import { fitLabel, formatDate, formatNumber, textWidth } from '../utils/format';
+import { counted, isShortcut } from '../utils/a11y';
+import { fitLabel, formatDate, formatNumber, textWidth, widestText } from '../utils/format';
 import { clamp, round } from '../utils/math';
 import {
   createGroup,
+  createOverlay,
   createLine,
   createPath,
   createRect,
@@ -22,7 +23,7 @@ import { coloredContent, dataPointContent } from '../utils/Tooltip';
 import { BaseChart } from './BaseChart';
 import { HIDDEN, playEntry, SHOWN } from './motion';
 import { mergeOptions } from './options';
-import { formatX, isPresent, xKey } from './series';
+import { clockOf, formatX, isPresent, xKey } from './series';
 
 import type {
   AxisConfig,
@@ -301,9 +302,8 @@ export class HeatmapChart extends BaseChart<ResolvedHeatmapOptions, HeatmapCell[
   // ==========================================================================
 
   private applyDimensions(): void {
-    const dims = this.validateDimensions(this.options.width, this.options.height, 'HeatmapChart');
-    this.options.width = dims.width;
-    this.options.height = dims.height;
+    const { width, height } = this.options;
+    Object.assign(this.options, this.validateDimensions(width, height, 'HeatmapChart'));
   }
 
   private formatValue(value: number): string {
@@ -333,12 +333,15 @@ export class HeatmapChart extends BaseChart<ResolvedHeatmapOptions, HeatmapCell[
     const ys = categories(data.map((cell) => cell.y));
     const columnOf = new Map(xs.map((x, index) => [xKey(x), index]));
     const rowOf = new Map(ys.map((y, index) => [xKey(y), index]));
-    const name = (value: HeatmapCell['x'], axis: AxisConfig) => {
-      const text = formatX(value, locale);
-      return axis.formatLabel?.(typeof value === 'number' ? value : text) ?? text;
+    const namesOf = (values: Array<HeatmapCell['x']>, axis: AxisConfig<HeatmapCell['x']>) => {
+      const { clock } = clockOf(values);
+      return values.map((value) => {
+        const text = formatX(value, locale, clock);
+        return axis.formatLabel?.(value) ?? text;
+      });
     };
-    const columnLabels = xs.map((x) => name(x, xAxis));
-    const rowLabels = ys.map((y) => name(y, yAxis));
+    const columnLabels = namesOf(xs, xAxis);
+    const rowLabels = namesOf(ys, yAxis);
 
     const cells = new Map<number, FilledCell>();
     for (const datum of data) {
@@ -600,7 +603,7 @@ export class HeatmapChart extends BaseChart<ResolvedHeatmapOptions, HeatmapCell[
     const legendBottom = legend.show && legend.position === 'bottom' ? LEGEND_SPACE : 0;
     const columnLabels = this.labelsShown(this.options.xAxis) && !calendar ? 20 : 0;
     const rowLabelWidth = this.labelsShown(this.options.yAxis)
-      ? rowLabels.reduce((widest, text) => Math.max(widest, textWidth(text, FONT_SIZE)), 0)
+      ? widestText(rowLabels, FONT_SIZE)
       : 0;
 
     const left =
@@ -726,7 +729,7 @@ export class HeatmapChart extends BaseChart<ResolvedHeatmapOptions, HeatmapCell[
 
   private columnLabelElements(plot: BoundingBox, geometry: GridGeometry): SVGTextElement[] {
     const { columnLabels } = this.grid;
-    const widest = columnLabels.reduce((w, text) => Math.max(w, textWidth(text, FONT_SIZE)), 0);
+    const widest = widestText(columnLabels, FONT_SIZE);
     const interval = labelInterval(Math.min(widest, plot.width / 3) + LABEL_GAP, geometry.pitchX);
     const room = interval * geometry.pitchX - LABEL_GAP / 2;
     return columnLabels.flatMap((text, column) => {
@@ -820,9 +823,7 @@ export class HeatmapChart extends BaseChart<ResolvedHeatmapOptions, HeatmapCell[
     const radius = Math.min(this.options.cellRadius, geometry.width / 2, geometry.height / 2);
     const [width, height] = [round(geometry.width, 2), round(geometry.height, 2)];
     const fontSize = this.valueFontSize(geometry);
-    const values = createGroup(`${prefix}__cell-values`);
-    values.setAttribute('aria-hidden', 'true');
-    values.setAttribute('pointer-events', 'none');
+    const values = createOverlay(`${prefix}__cell-values`);
     // The brightest cells lie under the others: their glow shows in the gaps, not over values
     const hot = createGroup(`${prefix}__cells ${prefix}__cells--hot`);
     this.applyGlow(hot);
@@ -914,7 +915,7 @@ export class HeatmapChart extends BaseChart<ResolvedHeatmapOptions, HeatmapCell[
         this.emit('pointHover', {
           type: 'pointHover',
           target: rect,
-          data: datum,
+          data: { point: datum },
           originalEvent: event,
         });
         const { formatter } = this.options.tooltip;
@@ -940,7 +941,7 @@ export class HeatmapChart extends BaseChart<ResolvedHeatmapOptions, HeatmapCell[
         this.emit('pointClick', {
           type: 'pointClick',
           target: rect,
-          data: datum,
+          data: { point: datum },
           originalEvent: event,
         }),
     });
@@ -1066,8 +1067,6 @@ export class HeatmapChart extends BaseChart<ResolvedHeatmapOptions, HeatmapCell[
     while (column >= 0 && column < columns && row >= 0 && row < rows) {
       const target = this.itemOfSlot.get(column * rows + row);
       if (target !== undefined) {
-        this.items[index].element.setAttribute('tabindex', '-1');
-        this.items[target].element.setAttribute('tabindex', '0');
         this.items[target].element.focus();
         return;
       }
@@ -1091,9 +1090,9 @@ export class HeatmapChart extends BaseChart<ResolvedHeatmapOptions, HeatmapCell[
     const { locale } = this.options;
     const shape = calendar
       ? `${formatDate(dayDate(startDay + first), locale)} to ${formatDate(dayDate(startDay + end - 1), locale)}`
-      : `${rows} rows by ${columns} columns`;
+      : `${counted(rows, 'row')} by ${counted(columns, 'column')}`;
     return (
-      `${shape}, ${cells.size} values, ${this.missingCount()} missing. ` +
+      `${shape}, ${counted(cells.size, 'value')}, ${this.missingCount()} missing. ` +
       `Lowest: ${this.formatValue(lowest.value)} (${lowest.label}). ` +
       `Highest: ${this.formatValue(highest.value)} (${highest.label}).`
     );

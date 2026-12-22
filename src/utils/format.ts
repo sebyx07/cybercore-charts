@@ -4,7 +4,6 @@
  */
 
 const numberFormats = new Map<string, Intl.NumberFormat>();
-const smallFormats = new Map<string, Intl.NumberFormat>();
 const dateFormats = new Map<string, Intl.DateTimeFormat>();
 
 /**
@@ -16,16 +15,15 @@ export function formatNumber(value: number, locale?: string): string {
   if (!Number.isFinite(value)) {
     return '';
   }
-  const key = locale ?? '';
   const small = value !== 0 && Math.abs(value) < 0.01;
-  const formats = small ? smallFormats : numberFormats;
-  let format = formats.get(key);
+  const key = `${locale} ${small}`;
+  let format = numberFormats.get(key);
   if (!format) {
     format = new Intl.NumberFormat(
       locale,
       small ? { maximumSignificantDigits: 3 } : { maximumFractionDigits: 2 }
     );
-    formats.set(key, format);
+    numberFormats.set(key, format);
   }
   return format.format(value);
 }
@@ -82,6 +80,11 @@ const GLYPH_WIDTH = 0.6;
 /** Estimated rendered width of a label, in pixels */
 export function textWidth(text: string, fontSize: number): number {
   return Array.from(text).length * fontSize * GLYPH_WIDTH;
+}
+
+/** Estimated width of the widest of several labels, in pixels */
+export function widestText(texts: string[], fontSize: number): number {
+  return texts.reduce((widest, text) => Math.max(widest, textWidth(text, fontSize)), 0);
 }
 
 /**

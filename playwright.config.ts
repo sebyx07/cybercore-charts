@@ -31,6 +31,13 @@ export default defineConfig({
       name: 'chromium',
       use: { ...devices['Desktop Chrome'], viewport: { width: 1280, height: 800 } },
     },
+    {
+      // Safari's engine loads, scrolls and focuses in its own order, and sends other events for a
+      // tap. No screenshots here.
+      name: 'webkit',
+      testMatch: 'behaviour.spec.ts',
+      use: { ...devices['Desktop Safari'], viewport: { width: 1280, height: 800 } },
+    },
   ],
   webServer: {
     command: `node_modules/.bin/vite preview --config demo/vite.config.ts --port ${PORT} --strictPort`,
@@ -45,7 +52,11 @@ export default defineConfig({
       animations: 'disabled',
       caret: 'hide',
       scale: 'css',
-      maxDiffPixelRatio: 0.001,
+      // Two runs in the pinned image differ by up to 290 pixels, on the pages with
+      // the most charts. A ratio would not do: 0.1% of a tall page is a whole
+      // sentence, and --update-snapshots leaves a baseline alone that is within it.
+      threshold: 0.01,
+      maxDiffPixels: 600,
     },
   },
 });

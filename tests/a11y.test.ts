@@ -11,10 +11,12 @@ import { DonutChart } from '../src/charts/DonutChart';
 import { GaugeChart } from '../src/charts/GaugeChart';
 import { LineChart } from '../src/charts/LineChart';
 import { Sparkline } from '../src/charts/Sparkline';
+import { createChart } from '../src/index';
 import { SERIES_PALETTE } from '../src/utils/theme';
 
 import { mount, press, resetDocument } from './helpers/dom';
 
+import type { ChartType } from '../src/index';
 import type { DataPoint, DataSeries } from '../src/types';
 
 const quiet = { animate: false } as const;
@@ -71,6 +73,30 @@ describe('accessible name and description', () => {
     expect(desc).toContain('25');
   });
 
+  it.each<[ChartType, object, string]>([
+    ['line', { data: data.slice(0, 1) }, '1 series, 1 point.'],
+    ['bar', { data: data.slice(0, 1) }, '1 series, 1 point.'],
+    ['radar', { data: data.slice(0, 1) }, '1 series, 1 point. Series 1: min 10, max 10. 1 axis: '],
+    ['scatter', { data: [{ x: 1, y: 2 }] }, '1 series, 1 point.'],
+    ['donut', { data: [{ label: 'a', value: 4 }] }, '1 segment, total 4.'],
+    ['treemap', { data: [{ label: 'a', value: 4 }] }, '1 tile, total 4.'],
+    [
+      'treemap',
+      { data: [{ label: 'g', children: [{ label: 'a', value: 4 }] }] },
+      '1 tile in 1 group,',
+    ],
+    ['heatmap', { data: [{ x: 'a', y: 'b', value: 4 }] }, '1 row by 1 column, 1 value, 0 missing.'],
+    [
+      'candlestick',
+      { data: [{ x: 'a', open: 1, high: 4, low: 1, close: 2 }] },
+      '1 session, a to a.',
+    ],
+  ])('counts one of a kind in the singular (%s)', (type, options, text) => {
+    const el = mount();
+    createChart(type, el, { ...quiet, locale: 'en-US', ...options } as never);
+    expect(el.querySelector('svg desc')!.textContent).toContain(text);
+  });
+
   it('describes a gauge by its value and keeps it current', () => {
     const el = mount();
     const gauge = new GaugeChart(el, { ...quiet, value: 42, label: 'CPU', locale: 'en-US' });
@@ -82,6 +108,10 @@ describe('accessible name and description', () => {
     expect(svg.getAttribute('aria-valuetext')).toBe('42');
     gauge.update(77);
     expect(svg.getAttribute('aria-valuenow')).toBe('77');
+    // ARIA wants the number within the scale; the text says the real one
+    gauge.update(150);
+    expect(svg.getAttribute('aria-valuenow')).toBe('100');
+    expect(svg.getAttribute('aria-valuetext')).toBe('150');
   });
 
   it('describes a sparkline trend', () => {
@@ -260,6 +290,28 @@ describe('forced colours', () => {
       expect(color).not.toBe(colors[(i + 1) % colors.length]);
       expect(color).not.toBe(style.getPropertyValue('--color-border-default'));
     });
+  });
+
+  it('fills what lies under text with a colour the system replaces', () => {
+    stubMatchMedia(['(forced-colors: active)']);
+    const options: Array<[ChartType, object]> = [
+      ['scatter', { data: [{ x: 1, y: 2 }, { x: 2, y: 3 }] }], // prettier-ignore
+      ['candlestick', { data: [{ x: 'Mon', open: 1, high: 4, low: 1, close: 3 }] }],
+    ];
+    for (const [type, option] of options) {
+      const el = mount();
+      createChart(type, el, { ...quiet, ...option } as never);
+      const svg = el.querySelector('svg')!;
+      const mark = el.querySelector<SVGElement>('[tabindex="0"]')!;
+      mark.focus();
+      mark.dispatchEvent(new FocusEvent('focusin', { bubbles: true }));
+      const tags = svg.querySelectorAll('[class$=readout] path, [class$=crosshair] path');
+      expect(tags.length, type).toBeGreaterThan(0);
+      for (const tag of tags) {
+        const token = /fill:\s*var\((--[\w-]+)/.exec(tag.getAttribute('style') ?? '')?.[1] ?? '';
+        expect(svg.style.getPropertyValue(token), `${type} ${token}`).toBe('Canvas');
+      }
+    }
   });
 
   it('leaves the tokens alone otherwise', () => {

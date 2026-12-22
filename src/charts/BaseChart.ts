@@ -7,14 +7,15 @@
 import { ANIMATION, DEFAULT_PADDING, LEGEND } from '../constants';
 import { createDataTable, hideTable, isShortcut } from '../utils/a11y';
 import { standaloneSVG } from '../utils/export';
+import { clamp } from '../utils/math';
 import { ResponsiveManager } from '../utils/ResponsiveManager';
 import {
-  clearElement,
   createGlowFilter,
   createLine,
   createRect,
   createSVGElement,
   createScanlinesPattern,
+  setAttributes,
 } from '../utils/svg';
 import {
   applySystemColors,
@@ -25,6 +26,7 @@ import {
 import { Tooltip } from '../utils/Tooltip';
 
 import { drawLegend, layoutSeriesLegend } from './legend';
+import { definedOptions } from './options';
 
 import type {
   BaseChartOptions,
@@ -79,6 +81,11 @@ export interface LegendEntry {
 
 let instanceCount = 0;
 
+/** What a mark is, whatever its value: the label up to that, and the place on the x axis */
+function nameOf({ label, x }: ChartItem): string {
+  return [...label.split(': ').slice(0, -1), x].join();
+}
+
 /** An id that no chart on the page has, also none of another copy of the library */
 function chartId(): string {
   let id: string;
@@ -92,6 +99,16 @@ function chartId(): string {
 const charts = new WeakMap<Element, { destroy(): void }>();
 
 const ITEM_ATTRIBUTE = 'data-item';
+
+/** How far a key moves the focus between marks; it stops at the first and the last one */
+const MOVES: Record<string, number> = {
+  ArrowRight: 1,
+  ArrowDown: 1,
+  ArrowLeft: -1,
+  ArrowUp: -1,
+  Home: -Infinity,
+  End: Infinity,
+};
 
 /** Milliseconds between updates of the accessible text while data streams in */
 const LIVE_TEXT_INTERVAL = 5000;
@@ -150,7 +167,7 @@ export abstract class BaseChart<
   /** Interactive marks of the current render */
   protected items: ChartItem[] = [];
 
-  /** Mark under the pointer or keyboard focus */
+  /** @internal Mark under the pointer or keyboard focus */
   protected activeItem: ChartItem | null = null;
 
   /** Tooltip, created on first use */
@@ -169,10 +186,12 @@ export abstract class BaseChart<
   private animateOnRender = true;
   private itemOf = new WeakMap<Element, ChartItem>();
   private liveTextTimer: ReturnType<typeof setTimeout> | null = null;
+  /** Writes the text that waits for the timer */
+  private writeLiveText: (() => void) | null = null;
   /** Hidden box holding the data table */
   private dataTable: HTMLElement | null = null;
-  private titleElement: SVGTitleElement | null = null;
-  private descElement: SVGDescElement | null = null;
+  private titleElement!: SVGTitleElement;
+  private descElement!: SVGDescElement;
   /** Classes of the root, and the prefix they were made with */
   private rootClass = ['', ''];
   /** What the tooltip shows, to show it again where the pointer goes */
@@ -180,20 +199,19 @@ export abstract class BaseChart<
   /** Pointer on the active mark; undefined for keyboard focus */
   private activeEvent: MouseEvent | undefined;
   /** Marks to bring back after a render: the focused and the active one, by index */
-  private resume: { focused: number; active: number } | null = null;
+  private resume = [-1, -1];
   /** Marks are entered again after a render: the page heard about them before */
   private resuming = false;
-  private savedFocusStroke = new WeakMap<SVGElement, [string, string]>();
+  /** Stroke that the focus ring replaces on the focused mark */
+  private strokeBefore = ['', ''];
 
   // ==========================================================================
   // Constructor
   // ==========================================================================
 
   /**
-   * Creates a new chart instance
-   * @param container - HTMLElement or CSS selector string for the container
-   * @param options - Chart configuration options
-   * @param defaults - Default dimensions for this chart type
+   * @param container - The element, or a CSS selector for it
+   * @param defaults - Size of a chart whose own size cannot be drawn
    */
   constructor(
     container: HTMLElement | string,
@@ -210,15 +228,13 @@ export abstract class BaseChart<
   // ==========================================================================
 
   /**
-   * Resolves a container from either an HTMLElement or a CSS selector string
-   * @param container - HTMLElement or CSS selector string
-   * @returns The resolved HTMLElement
+   * Finds the container of an element or a CSS selector
    * @throws Error if there is no DOM or the selector doesn't match any element
    */
   protected resolveContainer(container: HTMLElement | string): HTMLElement {
     if (typeof document === 'undefined') {
       throw new Error(
-        'CyberCharts requires a DOM; create charts in the browser (e.g. after mount), not during server rendering'
+        'CyberCharts requires a DOM; create charts after mount, not during server rendering'
       );
     }
     if (typeof container === 'string') {
@@ -236,22 +252,18 @@ export abstract class BaseChart<
   // ==========================================================================
 
   /**
-   * Validates and normalizes chart dimensions
-   * @param width - The width to validate
-   * @param height - The height to validate
-   * @param chartName - The chart type name for warning messages
-   * @returns Validated dimensions object
+   * The size, or the default one with a warning when it cannot be drawn
    */
   protected validateDimensions(
     width: number,
     height: number,
     chartName: string
   ): { width: number; height: number } {
-    if (!isFinite(width) || !isFinite(height) || width <= 0 || height <= 0) {
+    if (!(width > 0 && height > 0 && isFinite(width + height))) {
+      ({ width, height } = this.defaults);
       console.warn(
-        `${chartName}: Invalid dimensions provided, using defaults (${this.defaults.width}x${this.defaults.height})`
+        `${chartName}: Invalid dimensions provided, using defaults (${width}x${height})`
       );
-      return { width: this.defaults.width, height: this.defaults.height };
     }
     return { width, height };
   }
@@ -277,26 +289,27 @@ export abstract class BaseChart<
   protected createRoot(className: string, width: number, height: number): SVGSVGElement {
     charts.get(this.container)?.destroy();
     charts.set(this.container, this);
-    clearElement(this.container);
+    this.container.replaceChildren();
     this.dataTable = null;
     this.rootClass = [className, this.classPrefix()];
 
     const [titleId, descId] = [this.ref('title'), this.ref('desc')];
-    const svg = createSVGElement('svg', {
-      width,
-      height,
-      viewBox: `0 0 ${width} ${height}`,
+    const svg = (this.svg = createSVGElement('svg', {
       class: className,
       role: 'img',
       // Geometry is computed left-to-right; keep text anchors stable in RTL pages
       direction: 'ltr',
       xmlns: 'http://www.w3.org/2000/svg',
+      // Not by updateSVGDimensions(): a subclass that overrides it is not ready yet
+      width,
+      height,
+      viewBox: `0 0 ${width} ${height}`,
       // Chrome treats the overflow-clipped SVG root as a tab stop; the marks
       // inside carry keyboard focus instead
       tabindex: -1,
       'aria-labelledby': titleId,
       'aria-describedby': descId,
-    });
+    }));
     svg.style.display = 'block';
     svg.style.fontFamily = uiColors.font;
     applySystemColors(svg);
@@ -307,7 +320,6 @@ export abstract class BaseChart<
 
     this.bindInteractions(svg);
     this.container.appendChild(svg);
-    this.svg = svg;
     return svg;
   }
 
@@ -327,24 +339,21 @@ export abstract class BaseChart<
   /** Empties <defs> and lets the chart refill it (after option changes) */
   protected rebuildDefinitions(): void {
     if (this.defs) {
-      clearElement(this.defs);
+      this.defs.replaceChildren();
       this.createDefinitions();
     }
   }
 
   /** Adds the shared glow filter (and scanlines pattern) to <defs> */
   protected addEffectDefinitions(glow: boolean | GlowConfig | undefined, scanlines = false): void {
-    if (!this.defs) {
-      return;
-    }
     if (this.glowEnabled()) {
       const config = typeof glow === 'object' ? glow : {};
-      this.defs.appendChild(
+      this.defs?.appendChild(
         createGlowFilter(this.ref('glow'), this.options.theme ?? 'accent', config)
       );
     }
     if (scanlines) {
-      this.defs.appendChild(createScanlinesPattern(this.ref('scanlines')));
+      this.defs?.appendChild(createScanlinesPattern(this.ref('scanlines')));
     }
   }
 
@@ -389,11 +398,8 @@ export abstract class BaseChart<
    * `[data-motion="reduce"]` on any ancestor.
    */
   protected shouldAnimate(): boolean {
-    const opts = this.options as BaseChartOptions;
-    if (!opts.animate || opts.animation?.enabled === false) {
-      return false;
-    }
-    return !prefersReducedMotion(this.container);
+    const { animate, animation }: BaseChartOptions = this.options;
+    return !!animate && animation?.enabled !== false && !prefersReducedMotion(this.container);
   }
 
   /** Asks the next render to play entry animations (first render, data updates) */
@@ -451,7 +457,7 @@ export abstract class BaseChart<
     queue.forEach((run) => run());
   }
 
-  /** Runs `draw` on the next frame, once however often it is asked before that */
+  /** @internal Runs `draw` on the next frame, once however often it is asked before that */
   protected queueRedraw(draw: () => void): void {
     if (!this.frameQueue.includes(draw)) {
       this.nextFrame(draw, false);
@@ -461,6 +467,7 @@ export abstract class BaseChart<
   /**
    * Brings the drawing to its final state before an export. A chart that runs
    * its own `animationFrame` loop overrides this to jump to the loop's end.
+   * @internal
    */
   protected settle(): void {
     this.runFrameQueue();
@@ -472,20 +479,14 @@ export abstract class BaseChart<
 
   /**
    * Registers an event handler for a specific chart event type
-   * @param event - The event type to listen for
-   * @param handler - The callback function to execute when the event occurs
    */
   on<T = unknown>(event: ChartEventType, handler: ChartEventHandler<T>): void {
-    if (!this.eventHandlers.has(event)) {
-      this.eventHandlers.set(event, new Set());
-    }
-    this.eventHandlers.get(event)?.add(handler as ChartEventHandler);
+    this.eventHandlers.set(event, (this.eventHandlers.get(event) ?? new Set()).add(handler));
   }
 
   /**
    * Removes an event handler for a specific chart event type
-   * @param event - The event type to stop listening for
-   * @param handler - The specific handler to remove. If omitted, all handlers for the event are removed.
+   * @param handler - The one to remove; without it, all handlers for the event are removed
    */
   off(event: ChartEventType, handler?: ChartEventHandler): void {
     if (!handler) {
@@ -497,8 +498,6 @@ export abstract class BaseChart<
 
   /**
    * Emits an event to all registered handlers
-   * @param event - The event type to emit
-   * @param data - The event data to pass to handlers
    */
   protected emit<T = unknown>(event: ChartEventType, data: ChartEvent<T>): void {
     if (!this.resuming) {
@@ -512,14 +511,14 @@ export abstract class BaseChart<
 
   /** Forgets the marks of the previous render; call at the start of render() */
   protected resetItems(): void {
-    const focused = this.itemFor(this.svg?.querySelector(':focus') ?? null);
-    this.resume =
-      focused || this.activeItem
-        ? {
-            focused: focused ? this.items.indexOf(focused) : -1,
-            active: this.activeItem ? this.items.indexOf(this.activeItem) : -1,
-          }
-        : null;
+    const { items } = this;
+    // Null is no mark, so it is at -1
+    const indexOf = (item: ChartItem | null) => items.indexOf(item as ChartItem);
+    const focus = this.container.querySelector(':focus');
+    // A chart without marks holds the focus for the first one that comes
+    const waiting = focus === this.svg && items.length === 0;
+    const focused = waiting ? 0 : indexOf(this.itemFor(focus));
+    this.resume = [focused, indexOf(this.activeItem)];
     this.items = [];
     this.activeItem = null;
   }
@@ -529,21 +528,22 @@ export abstract class BaseChart<
    * No event is emitted: a handler that changes the chart would run without end.
    */
   private resumeItems(): void {
-    const { resume, activeEvent } = this;
-    this.resume = null;
-    if (!resume) {
+    const { activeEvent } = this;
+    const [focused, active] = this.resume;
+    this.resume = [-1, -1];
+    if (focused < 0 && active < 0) {
       return;
     }
     this.resuming = true;
     this.hideTooltip();
-    if (resume.focused >= 0) {
-      this.focusItem(resume.focused, { preventScroll: true });
+    if (focused >= 0) {
+      this.focusItem(focused, { preventScroll: true });
     }
-    const active = this.items[resume.active];
-    if (!active) {
+    const item = this.items[active];
+    if (item && active !== focused) {
+      this.enterItem(item, activeEvent);
+    } else if (!item || !this.activeItem) {
       this.leaveActiveItem();
-    } else if (resume.active !== resume.focused) {
-      this.enterItem(active, activeEvent);
     }
     this.resuming = false;
   }
@@ -551,6 +551,7 @@ export abstract class BaseChart<
   /**
    * Called when the pointer or focus reaches a mark (`null` when it leaves or
    * Escape dismisses it). Does nothing here.
+   * @internal
    */
   protected activeItemChanged(_item: ChartItem | null): void {}
 
@@ -569,21 +570,18 @@ export abstract class BaseChart<
     this.itemOf.set(item.element, item);
     item.element.setAttribute(ITEM_ATTRIBUTE, String(index));
     if (this.keyboardEnabled()) {
-      item.element.setAttribute('tabindex', index === 0 ? '0' : '-1');
-      item.element.setAttribute('role', 'img');
-      item.element.setAttribute('aria-label', item.label);
+      setAttributes(item.element, {
+        tabindex: index === 0 ? 0 : -1,
+        role: 'img',
+        'aria-label': item.label,
+      });
     }
   }
 
   private itemFor(target: EventTarget | null): ChartItem | null {
-    if (!this.svg || !target || typeof (target as Element).closest !== 'function') {
-      return null;
-    }
-    const el = (target as Element).closest(`[${ITEM_ATTRIBUTE}]`);
-    if (!el || !this.svg.contains(el)) {
-      return null;
-    }
-    return this.itemOf.get(el) ?? null;
+    // The page and the document can be a target too, and have no closest()
+    const el = (target as Partial<Element> | null)?.closest?.(`[${ITEM_ATTRIBUTE}]`);
+    return (el && this.svg?.contains(el) && this.itemOf.get(el)) || null;
   }
 
   private enterItem(item: ChartItem, event?: MouseEvent): void {
@@ -593,11 +591,23 @@ export abstract class BaseChart<
     this.activeItem?.leave();
     this.activeItem = item;
     this.activeEvent = event;
+    // A tap beside the chart: iOS sends no mouse event for it, and the mark keeps the focus.
+    // The document holds the chart only while a mark is active
+    document.addEventListener('pointerdown', this.leaveMark);
     item.enter(event);
     this.activeItemChanged(item);
   }
 
-  private leaveActiveItem(): void {
+  /** The pointer is on no mark, wherever on the page; `target` would be the host of a shadow tree */
+  private readonly leaveMark = (event: Event): void => {
+    if (this.activeEvent && !this.itemFor(event.composedPath()[0])) {
+      this.leaveActiveItem();
+    }
+  };
+
+  /** @internal */
+  protected leaveActiveItem(): void {
+    document.removeEventListener('pointerdown', this.leaveMark);
     const item = this.activeItem;
     this.activeItem = null;
     this.activeEvent = undefined;
@@ -605,30 +615,18 @@ export abstract class BaseChart<
     this.activeItemChanged(null);
   }
 
+  /** Focuses the mark at `index` or the nearest one; without marks for the keyboard, the chart */
   private focusItem(index: number, options?: FocusOptions): void {
-    const target = this.items[Math.max(0, Math.min(this.items.length - 1, index))];
-    if (!target) {
-      return;
-    }
-    this.items.forEach((item) =>
-      item.element.setAttribute('tabindex', item === target ? '0' : '-1')
-    );
-    target.element.focus(options);
+    const target = this.keyboardEnabled() && this.items[clamp(index, 0, this.items.length - 1)];
+    (target ? target.element : this.svg)?.focus(options);
   }
 
-  private setFocusRing(element: SVGElement, on: boolean): void {
+  /** One mark has the focus at a time, and it loses it before the next one gets it */
+  private setFocusRing({ style }: SVGElement, on: boolean): void {
     if (on) {
-      this.savedFocusStroke.set(element, [
-        element.style.getPropertyValue('stroke'),
-        element.style.getPropertyValue('stroke-width'),
-      ]);
-      element.style.setProperty('stroke', uiColors.focus);
-      element.style.setProperty('stroke-width', '2');
-      return;
+      this.strokeBefore = [style.stroke, style.strokeWidth];
     }
-    const [stroke, width] = this.savedFocusStroke.get(element) ?? ['', ''];
-    element.style.setProperty('stroke', stroke);
-    element.style.setProperty('stroke-width', width);
+    [style.stroke, style.strokeWidth] = on ? [uiColors.focus, '2'] : this.strokeBefore;
   }
 
   private handleKey(event: KeyboardEvent): void {
@@ -636,18 +634,9 @@ export abstract class BaseChart<
     if (!item || isShortcut(event)) {
       return;
     }
-    const index = this.items.indexOf(item);
-    const moves: Record<string, number> = {
-      ArrowRight: index + 1,
-      ArrowDown: index + 1,
-      ArrowLeft: index - 1,
-      ArrowUp: index - 1,
-      Home: 0,
-      End: this.items.length - 1,
-    };
-    if (event.key in moves) {
+    if (event.key in MOVES) {
       event.preventDefault();
-      this.focusItem(moves[event.key]);
+      this.focusItem(this.items.indexOf(item) + MOVES[event.key]);
     } else if (event.key === 'Enter' || event.key === ' ') {
       event.preventDefault();
       item.activate();
@@ -661,9 +650,9 @@ export abstract class BaseChart<
       const item = this.itemFor(event.target);
       if (item) {
         this.enterItem(item, event);
-      } else if (this.activeEvent) {
+      } else {
         // A mark that went away under the pointer never told that the pointer left
-        this.leaveActiveItem();
+        this.leaveMark(event);
       }
     });
     svg.addEventListener('mousemove', (event) => {
@@ -672,20 +661,27 @@ export abstract class BaseChart<
         this.showTooltip(this.shownContent, svg, event);
       }
     });
-    svg.addEventListener('mouseleave', () => {
-      if (this.activeEvent) {
-        this.leaveActiveItem();
+    svg.addEventListener('mouseleave', this.leaveMark);
+    svg.addEventListener('click', (event) => {
+      const item = this.itemFor(event.target);
+      if (item) {
+        const name = nameOf(item);
+        // After a tap beside it, iOS does not say again that the pointer is over the mark
+        this.enterItem(item, event);
+        // A handler may have drawn again: then it is the mark with the same name, first the one at
+        // the same place, as names can repeat
+        const now =
+          this.itemFor(item.element) ??
+          [this.activeItem, ...this.items].find((mark) => mark && nameOf(mark) === name);
+        now?.activate(event);
       }
     });
-    svg.addEventListener('mouseout', (event) => {
-      if (this.activeItem && this.itemFor(event.relatedTarget) !== this.activeItem) {
-        this.leaveActiveItem();
-      }
-    });
-    svg.addEventListener('click', (event) => this.itemFor(event.target)?.activate(event));
     svg.addEventListener('focusin', (event) => {
       const item = this.itemFor(event.target);
       if (item) {
+        // Where the keyboard is, it comes back to
+        svg.querySelector('[tabindex="0"]')?.setAttribute('tabindex', '-1');
+        item.element.setAttribute('tabindex', '0');
         // Streaming moves marks to newer points without rewriting every label
         item.element.setAttribute('aria-label', item.label);
         this.setFocusRing(item.element, true);
@@ -722,7 +718,7 @@ export abstract class BaseChart<
    * @param extra - Added to the description even when the `description` option replaces the summary
    */
   protected updateAccessibility(name: string, summary: string, extra = ''): void {
-    if (!this.svg || !this.titleElement || !this.descElement) {
+    if (!this.svg) {
       return;
     }
     const opts = this.options as BaseChartOptions;
@@ -738,15 +734,22 @@ export abstract class BaseChart<
   /**
    * Runs `describe` once in a while during streaming: rewriting the labels and
    * the data table on every frame would flood a screen reader.
+   * @internal
    */
   protected describeLive(describe: () => void): void {
-    this.liveTextTimer ??= setTimeout(() => {
-      this.liveTextTimer = null;
+    this.writeLiveText = () => {
+      this.dropLiveText();
       if (this.keyboardEnabled()) {
         this.items.forEach((item) => item.element.setAttribute('aria-label', item.label));
       }
       describe();
-    }, LIVE_TEXT_INTERVAL);
+    };
+    this.liveTextTimer ??= setTimeout(() => this.writeLiveText?.(), LIVE_TEXT_INTERVAL);
+  }
+
+  private dropLiveText(): void {
+    clearTimeout(this.liveTextTimer ?? undefined);
+    this.liveTextTimer = this.writeLiveText = null;
   }
 
   private renderDataTable(): void {
@@ -772,20 +775,19 @@ export abstract class BaseChart<
    * @param content - Element or plain text (strings are never parsed as HTML)
    */
   protected showTooltip(content: string | HTMLElement, anchor: Element, event?: MouseEvent): void {
-    if (!this.tooltipEnabled()) {
+    // An event handler may have drawn again, or destroyed the chart, before the mark gets here
+    if (!this.tooltipEnabled() || !anchor.isConnected) {
       return;
     }
-    if (!this.tooltipManager) {
-      this.tooltipManager = new Tooltip(this.container, { enabled: true });
-    }
+    this.tooltipManager ??= new Tooltip(this.container);
     this.shownContent = content;
     const pointer = event ?? (this.options.tooltip?.followCursor ? this.activeEvent : undefined);
-    if (pointer) {
-      this.tooltipManager.show(content, pointer.clientX, pointer.clientY);
-      return;
-    }
     const rect = anchor.getBoundingClientRect();
-    this.tooltipManager.show(content, rect.left + rect.width / 2, rect.top);
+    this.tooltipManager.show(
+      content,
+      pointer ? pointer.clientX : rect.left + rect.width / 2,
+      pointer ? pointer.clientY : rect.top
+    );
   }
 
   /** Hides the tooltip */
@@ -825,7 +827,6 @@ export abstract class BaseChart<
 
   /**
    * Gets the underlying SVG element
-   * @returns The root SVG element
    * @throws Error if the chart has not been initialized
    */
   getSVG(): SVGSVGElement {
@@ -839,11 +840,11 @@ export abstract class BaseChart<
    * Exports the chart as an SVG string that stands alone: theme colours and
    * stylesheet rules are written into the markup as they look on the page, and
    * animations are at their end.
-   * @returns The complete SVG markup as a string
    * @throws Error if the chart has not been initialized
    */
   toSVG(): string {
     this.settle();
+    this.writeLiveText?.();
     return standaloneSVG(this.getSVG());
   }
 
@@ -860,7 +861,10 @@ export abstract class BaseChart<
     const wanted = Boolean(this.options.responsive);
     // The fixed width of the SVG would keep a grid or flex cell from shrinking
     this.svg?.style.setProperty('max-width', wanted ? '100%' : '');
-    if (wanted && !this.responsiveManager) {
+    if (!wanted) {
+      this.responsiveManager?.destroy();
+      this.responsiveManager = null;
+    } else if (!this.responsiveManager) {
       this.responsiveManager = new ResponsiveManager(
         this.container,
         (width, height) => {
@@ -872,9 +876,6 @@ export abstract class BaseChart<
         true
       );
       this.responsiveManager.setup();
-    } else if (!wanted && this.responsiveManager) {
-      this.responsiveManager.destroy();
-      this.responsiveManager = null;
     }
   }
 
@@ -886,28 +887,20 @@ export abstract class BaseChart<
   /**
    * Resizes the chart. Omitted or non-positive sizes keep the current value;
    * an unchanged size does nothing.
-   * @param width - New width (optional)
-   * @param height - New height (optional)
    */
-  resize(width?: number, height?: number): void {
-    if (!this.svg) {
+  resize(width = 0, height = 0): void {
+    const { options } = this;
+    const size = {
+      width: width > 0 ? width : (options.width ?? this.defaults.width),
+      height: height > 0 ? height : (options.height ?? this.defaults.height),
+    };
+    if (!this.svg || (size.width === options.width && size.height === options.height)) {
       return;
     }
-    const nextWidth = width && width > 0 ? width : (this.options.width ?? this.defaults.width);
-    const nextHeight =
-      height && height > 0 ? height : (this.options.height ?? this.defaults.height);
-    if (nextWidth === this.options.width && nextHeight === this.options.height) {
-      return;
-    }
-    this.options.width = nextWidth;
-    this.options.height = nextHeight;
-    this.updateSVGDimensions(nextWidth, nextHeight);
+    Object.assign(options, size);
+    this.updateSVGDimensions(size.width, size.height);
     this.render();
-    this.emit('resize', {
-      type: 'resize',
-      target: null,
-      data: { width: nextWidth, height: nextHeight },
-    });
+    this.emit('resize', { type: 'resize', target: null, data: size });
   }
 
   // ==========================================================================
@@ -926,8 +919,8 @@ export abstract class BaseChart<
     }
     this.animationFrame = this.queuedFrame = null;
     this.frameQueue = [];
-    clearTimeout(this.liveTextTimer ?? undefined);
-    this.liveTextTimer = null;
+    this.dropLiveText();
+    document.removeEventListener('pointerdown', this.leaveMark);
 
     this.responsiveManager?.destroy();
     this.responsiveManager = null;
@@ -940,12 +933,7 @@ export abstract class BaseChart<
       charts.delete(this.container);
     }
 
-    this.svg = null;
-    this.defs = null;
-    this.chartArea = null;
-    this.dataTable = null;
-    this.titleElement = null;
-    this.descElement = null;
+    this.svg = this.defs = this.chartArea = this.dataTable = null;
     this.resetItems();
     this.eventHandlers.clear();
   }
@@ -961,28 +949,17 @@ export abstract class BaseChart<
 
   /**
    * Gets the chart padding from options, with defaults
-   * @returns The padding object with all sides defined
    */
   protected getPadding(): ChartPadding {
-    const padding = (this.options as BaseChartOptions).padding;
-    return {
-      top: padding?.top ?? DEFAULT_PADDING.top,
-      right: padding?.right ?? DEFAULT_PADDING.right,
-      bottom: padding?.bottom ?? DEFAULT_PADDING.bottom,
-      left: padding?.left ?? DEFAULT_PADDING.left,
-    };
+    return { ...DEFAULT_PADDING, ...definedOptions(this.options.padding ?? {}) };
   }
 
   /**
    * Updates the SVG size and viewBox
-   * @param width - New width
-   * @param height - New height
    */
   protected updateSVGDimensions(width: number, height: number): void {
     if (this.svg) {
-      this.svg.setAttribute('width', String(width));
-      this.svg.setAttribute('height', String(height));
-      this.svg.setAttribute('viewBox', `0 0 ${width} ${height}`);
+      setAttributes(this.svg, { width, height, viewBox: `0 0 ${width} ${height}` });
     }
   }
 
@@ -999,7 +976,6 @@ export abstract class BaseChart<
   /**
    * Updates the chart with new data.
    * Must be implemented by each chart type to handle their specific data format.
-   * @param data - The new data to display
    */
   abstract update(data: TData): void;
 

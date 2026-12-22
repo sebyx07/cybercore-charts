@@ -89,7 +89,7 @@ describe('heatmap, candlestick and treemap components', () => {
     container.querySelectorAll('[data-item="0"]').forEach((mark) => press(mark, 'Enter'));
 
     expect(onPointClick).toHaveBeenCalledExactlyOnceWith(
-      expect.objectContaining({ data: CELLS[0] })
+      expect.objectContaining({ data: { point: CELLS[0] } })
     );
     expect(onBarClick).toHaveBeenCalledExactlyOnceWith(
       expect.objectContaining({ data: { point: SESSIONS[0], sessions: SESSIONS } })

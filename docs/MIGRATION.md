@@ -61,6 +61,68 @@ The glow is a soft halo behind each mark. In 0.3 it also thickened the marks and
 bent the edges of bars. If you made lines thinner or bars narrower to make up
 for that, undo it.
 
+## Names on the axes
+
+Names that were cut are written in full now, so some charts look different:
+
+- The default left padding of line and bar charts grows to fit the names on the
+  y axis, up to a third of the chart. To line up the plots of several charts,
+  give them the same `padding.left`.
+- Large numbers are shortened: "2.5M" instead of "2,50…".
+- A line chart shows fewer dates, each in full. A bar chart with many categories
+  names every nth one.
+
+## `formatLabel` may get a `Date`
+
+Line charts already passed one in 0.3, but the type did not say so. Inline
+formatters from 0.3 still compile. For dates on a line chart, write the
+parameter type:
+
+```ts
+import { LineChart } from 'cybercore-charts';
+
+new LineChart('#chart', {
+  data: [{ x: new Date(2026, 0, 1), y: 4 }],
+  xAxis: {
+    formatLabel: (value: number | string | Date) =>
+      value instanceof Date ? value.toLocaleDateString() : String(value),
+  },
+});
+```
+
+A formatter typed `(value: number | string) => string` still compiles.
+
+## Values on horizontal bars
+
+With `showValues`, a value that does not fit beside its bar is written on the
+bar, in the surface colour. A value that fits in neither place is left out; the
+tooltip has it. To give it room beside the bar, raise `padding.right`.
+
+## Your own chart classes
+
+A class that extends a line, bar, donut or gauge chart and overrides
+`getPadding()`: it is now called while the chart is constructed, before the
+fields of your class are set. Read `this.options` there, not your own fields.
+
+## Print
+
+With `cybercore-charts/styles`, charts print in dark inks on a white surface. To
+keep your own colours, set the tokens on `.cyber-chart` in a later
+`@media print` rule. With a `classPrefix` of your own, set them on that class:
+the chart rules of the stylesheet, print included, are for `cyber-chart`.
+
+## The tooltip element
+
+`.cyber-chart-tooltip` is inside the chart's container. It was at the end of
+`<body>`, and still is in browsers without the Popover API. Use the class alone,
+not `body > .cyber-chart-tooltip`.
+
+## Small donuts
+
+A donut with a legend leaves out the labels around the ring when they would
+shrink it: the legend names the segments. In 0.3 both were drawn, so the ring in
+a small box is much larger now.
+
 ## Hidden series
 
 A line chart no longer scales its axis to series with `visible: false`, as bar
@@ -95,7 +157,7 @@ are public API, and are removed, renamed or narrowed only in a major release:
 
 - the exports of every entry point, and the entry points themselves;
 - options, events and instance methods, and the public and protected members of
-  `BaseChart`;
+  `BaseChart` that its types declare;
 - the `CyberCharts` global;
 - `cyber-chart*` class names and the custom properties the charts read;
 - defaults: a minor release does not redraw a chart you did not change.

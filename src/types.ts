@@ -65,9 +65,9 @@ export interface DataSeries {
 }
 
 /**
- * Axis configuration
+ * Axis configuration. `T` is the type of the values that `formatLabel` gets
  */
-export interface AxisConfig {
+export interface AxisConfig<T = number | string> {
   /** Show axis line */
   show?: boolean;
   /**
@@ -86,8 +86,13 @@ export interface AxisConfig {
   max?: number;
   /** Number of ticks, or of category names. A heatmap writes every name that fits */
   ticks?: number;
-  /** Custom tick formatter */
-  formatLabel?: (value: number | string) => string;
+  /**
+   * Text of a tick. It gets the number or the name on the axis, and the `Date` on an axis of
+   * dates. A bar chart names its categories first: there it gets the text of a date or a number.
+   * On the x axis of a line chart, write the type for dates: `(value: number | string | Date)`
+   */
+  // A method, not a function type: a formatter that takes fewer types of value stays valid
+  formatLabel?(value: T): string;
   /** Name of the axis, drawn at its end */
   label?: string;
 }
@@ -158,7 +163,10 @@ export interface BaseChartOptions {
   width?: number;
   /** Chart height in pixels (default: 300) */
   height?: number;
-  /** Chart padding */
+  /**
+   * Chart padding. The default `left` of a chart with a y axis grows to fit the names there, up to a
+   * third of the width; any other value is kept
+   */
   padding?: Partial<ChartPadding>;
   /** Color theme */
   theme?: ChartTheme;
@@ -263,7 +271,7 @@ export interface AppendOptions {
 }
 
 /**
- * Options of `toPNG()` and `downloadChart()`
+ * Options of `toPNG()`
  */
 export interface ExportOptions {
   /** Pixels per chart pixel, PNG only (default: 2) */
@@ -279,6 +287,14 @@ export interface ExportOptions {
  * File formats of `downloadChart()`
  */
 export type ExportFormat = 'png' | 'svg';
+
+/**
+ * Options of `downloadChart()`
+ */
+export interface DownloadOptions extends ExportOptions {
+  /** File format (default: by the extension of the file name, else 'png') */
+  format?: ExportFormat;
+}
 
 // ============================================================================
 // Line Chart Types
@@ -375,7 +391,10 @@ export interface BarChartOptions extends BaseChartOptions {
   legend?: LegendConfig;
   /** Show value labels on bars */
   showValues?: boolean;
-  /** Value label position. A bar too short for its value has it outside (default: 'outside') */
+  /**
+   * Value label position. A bar too short for its value has it outside, a horizontal bar with no
+   * room beside it has it inside (default: 'outside')
+   */
   valuePosition?: 'inside' | 'outside' | 'center';
   /** Lines, bands and points drawn over the plot: thresholds, target ranges, events */
   annotations?: ChartAnnotation[];
@@ -599,7 +618,7 @@ export interface RadarChartOptions extends BaseChartOptions {
  * Marker shapes. Every shape covers the same area at the same radius.
  */
 export type MarkerShape =
-  'circle' | 'diamond' | 'triangle' | 'square' | 'cross' | 'triangle-down' | 'star';
+  'circle' | 'diamond' | 'triangle' | 'square' | 'cross' | 'triangleDown' | 'star';
 
 /**
  * Scatter point: both coordinates are quantities, `x` may be a date
@@ -640,8 +659,8 @@ export interface ScatterChartOptions extends BaseChartOptions {
   showTrendLine?: boolean;
   /** Project the active point onto both axes (default: true) */
   crosshair?: boolean;
-  /** X-axis configuration. `min`, `max` and `formatLabel` use epoch milliseconds for dates */
-  xAxis?: AxisConfig;
+  /** X-axis configuration. With dates, `min` and `max` are epoch milliseconds */
+  xAxis?: AxisConfig<number | string | Date>;
   /** Y-axis configuration */
   yAxis?: AxisConfig;
   /** Legend configuration (default: shown for several series, top right) */
@@ -732,9 +751,9 @@ export interface HeatmapChartOptions extends BaseChartOptions {
   /** Last day of a calendar (default: the last day in the data) */
   to?: Date;
   /** Column labels: `show`, `showLabels`, `formatLabel` and `label` apply */
-  xAxis?: AxisConfig;
+  xAxis?: AxisConfig<number | string | Date>;
   /** Row labels: `show`, `showLabels`, `formatLabel` and `label` apply */
-  yAxis?: AxisConfig;
+  yAxis?: AxisConfig<number | string | Date>;
   /** Colour scale legend: `show`, `position` 'top' or 'bottom', `align` (default: top end) */
   legend?: LegendConfig;
 }
@@ -794,7 +813,7 @@ export interface CandlestickChartOptions extends BaseChartOptions {
   /** Price formatter for the axis, tooltip, mark labels and the data table */
   formatValue?: (value: number) => string;
   /** X-axis configuration */
-  xAxis?: AxisConfig;
+  xAxis?: AxisConfig<number | string | Date>;
   /** Price axis configuration */
   yAxis?: AxisConfig;
   /** Legend configuration (default: shown, top right) */
@@ -881,9 +900,13 @@ export interface ChartEvent<T = unknown> {
 }
 
 /**
- * Event handler type
+ * Event handler type. A handler may name the data it expects:
+ * `(event: ChartEvent<{ point: DataPoint }>) => void`
  */
-export type ChartEventHandler<T = unknown> = (event: ChartEvent<T>) => void;
+export type ChartEventHandler<T = unknown> = {
+  // TypeScript compares the parameters of a method, not of a function, in both directions
+  handle(event: ChartEvent<T>): void;
+}['handle'];
 
 // ============================================================================
 // Chart Instance Interface

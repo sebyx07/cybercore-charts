@@ -5,6 +5,9 @@
 
 import { describe, it, expect } from 'vitest';
 
+import { ChartEventEmitter } from '../src/utils/EventEmitter';
+
+import type { CyberBarChartProps, CyberLineChartProps } from '../src/react';
 // Import types from the actual types file
 import type {
   DataPoint,
@@ -19,10 +22,14 @@ import type {
   BaseChartOptions,
   LineChartOptions,
   BarChartOptions,
+  HeatmapChartOptions,
+  ScatterChartOptions,
   GaugeChartOptions,
   DonutChartOptions,
   SparklineOptions,
   ChartInstance,
+  ChartEvent,
+  ChartEventHandler,
   ChartEventType,
   Point,
   BoundingBox,
@@ -214,9 +221,47 @@ describe('Configuration Types', () => {
 
     it('should accept custom tick formatter', () => {
       const axis: AxisConfig = {
-        formatLabel: (value) => `${value}%`,
+        formatLabel: (value) => `${String(value)}%`,
       };
       expect(axis.formatLabel?.(50)).toBe('50%');
+    });
+
+    it('compiles inline tick formatters written for 0.3', () => {
+      // Without a type of their own, the values have the ones 0.3 gave them on both axes
+      const line: LineChartOptions = {
+        data: [],
+        xAxis: { formatLabel: (v) => (typeof v === 'string' ? v : v.toFixed(1)) },
+        yAxis: { formatLabel: (v) => (typeof v === 'number' ? v.toFixed(1) : v) },
+      };
+      const bar: BarChartOptions = {
+        data: [],
+        xAxis: { formatLabel: (v) => (typeof v === 'number' ? `${v}` : v.toUpperCase()) },
+        yAxis: { formatLabel: (v) => `${v} ms` },
+      };
+      const shared: AxisConfig = { formatLabel: (v) => (typeof v === 'string' ? v : v.toFixed(2)) };
+      expect(line.yAxis?.formatLabel?.(1)).toBe('1.0');
+      expect(bar.xAxis?.formatLabel?.('a')).toBe('A');
+      expect(shared.formatLabel?.(1)).toBe('1.00');
+    });
+
+    it('tells a formatter of the new charts about the dates it gets', () => {
+      const day = (value: number | string | Date) => new Date(value).getFullYear().toString();
+      const scatter: ScatterChartOptions = {
+        data: [],
+        xAxis: { formatLabel: (v) => (v instanceof Date ? day(v) : String(v)) },
+      };
+      const line: LineChartOptions = { data: [], xAxis: { formatLabel: day } };
+      const heatmap: HeatmapChartOptions = { data: [], xAxis: line.xAxis, yAxis: scatter.xAxis };
+      expect(scatter.xAxis?.formatLabel?.(new Date(2026, 0))).toBe('2026');
+      expect(heatmap.xAxis?.formatLabel?.(new Date(2025, 0))).toBe('2025');
+    });
+
+    it('takes a tick formatter written for 0.3, whose values had no Date', () => {
+      const old: (value: number | string) => string = (value) => `${value}%`;
+      const narrow = (value: number) => value.toFixed(1);
+      const axis: AxisConfig = { formatLabel: old };
+      const options: LineChartOptions = { data: [], xAxis: axis, yAxis: { formatLabel: narrow } };
+      expect(options.yAxis?.formatLabel?.(1)).toBe('1.0');
     });
   });
 
@@ -337,6 +382,32 @@ describe('ChartInstance Interface', () => {
     expect(typeof mockInstance.toSVG).toBe('function');
     expect(typeof mockInstance.on).toBe('function');
     expect(typeof mockInstance.off).toBe('function');
+  });
+});
+
+describe('ChartEventHandler', () => {
+  // A handler names the data it expects. tsc checks these assignments.
+  const picked: string[] = [];
+  const pick = (event: ChartEvent<{ point: DataPoint }>): void => {
+    picked.push(String(event.data.point.x));
+  };
+
+  it('takes a handler that names its data, in every adapter and in on() and off()', () => {
+    const props: CyberLineChartProps = { data: [], onPointClick: pick };
+    const callbacks: CyberBarChartProps['onBarClick'] = pick;
+    expect([props.onPointClick, callbacks]).toEqual([pick, pick]);
+
+    const emitter = new ChartEventEmitter();
+    emitter.on('pointClick', pick);
+    expect(emitter.hasListeners('pointClick')).toBe(true);
+    emitter.off('pointClick', pick);
+    expect(emitter.hasListeners('pointClick')).toBe(false);
+  });
+
+  it('still gives a handler without types an event', () => {
+    const handler: ChartEventHandler = (event) => picked.push(event.type);
+    handler({ type: 'resize', target: null, data: null });
+    expect(picked).toContain('resize');
   });
 });
 

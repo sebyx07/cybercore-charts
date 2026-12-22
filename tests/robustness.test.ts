@@ -7,6 +7,7 @@
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { LineChart } from '../src/charts/LineChart';
 import { seriesTable } from '../src/charts/series';
 import { defineCyberChart } from '../src/element/index';
 import { createChart, createDataTable } from '../src/index';
@@ -284,6 +285,42 @@ describe('texts that tell values apart', () => {
     expect(texts(el, 'tbody th')).toEqual(['Jan 5, 2026, 6:00 AM', 'Jan 5, 2026, 12:00 PM']);
   });
 
+  it('names the columns and rows of a heatmap by their time on one day', () => {
+    const hours = at(morning, morning + 6 * HOUR).map(({ x }) => x);
+    const el = mount();
+    const data = hours.map((x) => ({ x, y: 'r', value: 1 }));
+    draw('heatmap', el, { locale: 'en-US', data });
+    expect(labels(el)).toEqual(['r, Jan 5, 2026, 6:00 AM: 1', 'r, Jan 5, 2026, 12:00 PM: 1']);
+    expect(new Set(texts(el, 'thead th')).size).toBe(3);
+
+    const rows = mount();
+    draw('heatmap', rows, { data: hours.map((y) => ({ x: 'c', y, value: 1 })) });
+    expect(new Set(texts(rows, 'tbody th')).size).toBe(2);
+  });
+
+  it('gives a radar chart an axis for each time of one day', () => {
+    const el = mount();
+    draw('radar', el, {
+      locale: 'en-US',
+      data: at(morning, morning + 6 * HOUR, morning + 9 * HOUR),
+    });
+    expect(labels(el)).toHaveLength(3);
+    expect(labels(el)[0]).toBe('Jan 5, 2026, 6:00 AM: 0');
+  });
+
+  it('names the axes of a radar chart by the day when its series share the dates', () => {
+    const el = mount();
+    const data = at(morning, morning + 24 * HOUR, morning + 48 * HOUR);
+    const shared = ['A', 'B'].map((name) => ({ id: name, name, data }));
+    draw('radar', el, { locale: 'en-US', data: shared });
+    expect(labels(el)[0]).toBe('A, Jan 5, 2026: 0');
+    // Given axes are names: the time would keep the dates from matching them
+    const given = mount();
+    const axes = ['Jan 5, 2026', 'Jan 6, 2026', 'Jan 7, 2026'];
+    draw('radar', given, { locale: 'en-US', axes, data: at(morning, morning + HOUR) });
+    expect(labels(given)).toHaveLength(1);
+  });
+
   it('adds seconds within a minute, and the day over several', () => {
     const seconds = mount();
     draw('line', seconds, { locale: 'en-GB', data: at(morning, morning + 1000) });
@@ -344,6 +381,71 @@ describe('texts that tell values apart', () => {
     const el = mount();
     draw('line', el, { data: [{ x: 1767571234567, y: 1 }] });
     expect(labels(el)).toEqual(['1767571234567: 1']);
+  });
+});
+
+describe('formatLabel on an axis of dates', () => {
+  const days = [1, 2, 3].map((day) => new Date(2026, 0, day));
+  const cases: Array<[ChartType, object]> = [
+    ['line', { data: days.map((x) => ({ x, y: 1 })) }],
+    ['scatter', { data: days.map((x) => ({ x, y: 1 })) }],
+    ['candlestick', { data: days.map((x) => ({ x, open: 1, high: 3, low: 0, close: 2 })) }],
+    ['heatmap', { data: days.map((x) => ({ x, y: 'r', value: 1 })) }],
+  ];
+
+  it.each(cases)('gets the date on a %s chart', (type, options) => {
+    const formatLabel = vi.fn((x: Date) => `day ${x.getDate()}`);
+    const el = mount();
+    draw(type, el, { ...options, xAxis: { formatLabel } });
+    expect(formatLabel).toHaveBeenCalled();
+    expect(formatLabel.mock.calls.every(([x]) => x instanceof Date)).toBe(true);
+    expect([...el.querySelectorAll('.cyber-chart__tick-label')].map((t) => t.lastChild!.textContent))
+      .toContain('day 2'); // prettier-ignore
+  });
+
+  it('gets the text on a bar chart, as in 0.3', () => {
+    const formatLabel = vi.fn((x: number | string) => `<${x}>`);
+    draw('bar', mount(), { locale: 'en-US', data: [{ x: days[0], y: 1 }], xAxis: { formatLabel } });
+    expect(formatLabel).toHaveBeenCalledWith('Jan 1, 2026');
+  });
+});
+
+describe('the formatter of an axis without names', () => {
+  const hidden = [{ show: false }, { showLabels: false }];
+  const cases: Array<[string, ChartType, 'xAxis' | 'yAxis', object]> = [
+    ['values of a line chart', 'line', 'yAxis', {}],
+    ['values of a bar chart', 'bar', 'yAxis', {}],
+    ['categories of a bar chart', 'bar', 'xAxis', {}],
+    ['values of horizontal bars', 'bar', 'xAxis', { orientation: 'horizontal' }],
+    ['categories of horizontal bars', 'bar', 'yAxis', { orientation: 'horizontal' }],
+    ['prices of a candlestick chart', 'candlestick', 'yAxis', {}],
+    ['values of a scatter chart', 'scatter', 'yAxis', {}],
+    ['x axis of a line chart', 'line', 'xAxis', {}],
+    ['x axis of a scatter chart', 'scatter', 'xAxis', {}],
+  ];
+
+  it.each(cases)('is not called: %s', (_, type, axis, options) => {
+    // As in 0.3, where one that throws without its settings did no harm
+    const formatLabel = vi.fn((): string => {
+      throw new Error('no settings');
+    });
+    for (const off of hidden) {
+      const el = mount();
+      draw(type, el, { ...options, [axis]: { ...off, formatLabel } });
+      expect(marks(el).length).toBeGreaterThan(0);
+    }
+    expect(formatLabel).not.toHaveBeenCalled();
+  });
+
+  it.each(['line', 'scatter'] as const)('leaves the grid of a %s chart as it is', (type) => {
+    const grid = (xAxis: object) => {
+      const el = mount();
+      const data = Array.from({ length: 40 }, (_, x) => ({ x: x * 1000, y: x }));
+      draw(type, el, { data, xAxis });
+      return numbers(el, '.cyber-chart__x-axis .cyber-chart__grid-line', 'x1');
+    };
+    expect(grid({}).length).toBeGreaterThan(2);
+    expect(grid({ showLabels: false })).toEqual(grid({}));
   });
 });
 
@@ -472,6 +574,143 @@ describe('colours from outside', () => {
 });
 
 describe('a render under the pointer or the focus', () => {
+  it('reports a click for the mark that a hover handler has just drawn', () => {
+    const el = mount();
+    const chart = draw('bar', el);
+    const clicked = vi.fn();
+    chart.on('barHover', () => chart.update(points.map((point) => ({ ...point, y: 77 }))));
+    chart.on('barClick', clicked);
+    marks(el)[1].dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    expect(clicked).toHaveBeenCalledTimes(1);
+    const [event] = clicked.mock.calls[0] as [{ target: Element; data: { point: DataPoint } }];
+    expect(event.data.point.y).toBe(77);
+    expect(event.target).toBe(marks(el)[1]);
+  });
+
+  describe('and a click', () => {
+    /** Clicks the first mark of a chart whose hover handler runs `change`, and returns what it says */
+    function clicked(type: ChartType, change: (chart: AnyChart, el: Element) => void) {
+      const el = mount();
+      const chart = draw(type, el);
+      const [label] = labels(el);
+      const said: Array<string | null> = [];
+      let changed = false;
+      for (const kind of ['pointHover', 'barHover', 'segmentHover'] as const) {
+        chart.on(kind, () => {
+          if (!changed) {
+            changed = true;
+            change(chart, el);
+          }
+        });
+      }
+      for (const kind of ['pointClick', 'barClick', 'segmentClick'] as const) {
+        chart.on(kind, ({ target }) => {
+          expect(target?.isConnected).toBe(true);
+          said.push(target!.getAttribute('aria-label'));
+        });
+      }
+      marks(el)[0].dispatchEvent(new MouseEvent('click', { bubbles: true }));
+      expect(changed).toBe(true);
+      return { label, said };
+    }
+    const reversed = (type: ChartType): unknown[] => (dataOf(type) as unknown[]).reverse();
+
+    it.each(MARKED)('%s reports the mark that was clicked, not the one it focused', (type) => {
+      const { label, said } = clicked(type, (_, el) => marks(el)[1].focus());
+      expect(said).toEqual([label]);
+    });
+
+    it.each(MARKED)('%s finds the mark again when the order changed', (type) => {
+      const { label, said } = clicked(type, (chart) => chart.update(reversed(type)));
+      expect(said).toEqual([label]);
+    });
+
+    it.each(MARKED)('%s reports nothing for a mark that is gone', (type) => {
+      const { said } = clicked(type, (chart, el) => {
+        const [name] = labels(el)[0]!.split(': ');
+        const data = dataOf(type) as Array<{ label?: string; x?: unknown }>;
+        const rest = data.filter(({ label, x }) => !name.includes(String(label ?? x)));
+        expect(rest).toHaveLength(data.length - 1);
+        chart.update(rest);
+      });
+      expect(said).toEqual([]);
+    });
+
+    it('tells points without a name apart by their place on the x axis', () => {
+      const { said } = clicked('scatter', (chart) =>
+        chart.update([
+          { x: 0, y: 9 },
+          { x: 1, y: 7 },
+        ])
+      );
+      expect(said).toEqual(['x 1, y 7']);
+    });
+
+    it('tells marks with the same name apart by their place', () => {
+      const twice = ['a', 'b'].map((id) => ({ id, name: 'S', data: points }));
+      const el = mount();
+      const chart = draw('bar', el, { data: twice });
+      const heard = vi.fn();
+      chart.on('barHover', () => chart.update(twice));
+      chart.on('barClick', ({ data }) => {
+        heard((data as { series: DataSeries }).series.id);
+      });
+      marks(el)[4].dispatchEvent(new MouseEvent('click', { bubbles: true }));
+      expect(heard.mock.calls).toEqual([['b']]);
+    });
+  });
+
+  it.each(MARKED)('%s gives the focus to a mark when it has marks again', (type) => {
+    const el = mount();
+    const chart = draw(type, el);
+    chart.update([]);
+    chart.update(dataOf(type));
+    expect(document.activeElement).toBe(document.body);
+    marks(el)[1].focus();
+    chart.update([]);
+    expect(document.activeElement).toBe(el.querySelector('svg'));
+    chart.update(dataOf(type));
+    press(document.activeElement!, 'End');
+    expect(marks(el)).toContain(document.activeElement);
+    expect(el.querySelector('svg')!.getAttribute('role')).toBe('group');
+  });
+
+  it('keeps the tooltip of the focused mark when the pointer leaves another one', () => {
+    const el = mount();
+    draw('bar', el);
+    hover(marks(el)[0]);
+    marks(el)[1].focus();
+    marks(el)[0].dispatchEvent(new MouseEvent('mouseout', { bubbles: true }));
+    el.querySelector('svg')!.dispatchEvent(new MouseEvent('mouseleave'));
+    expect(tooltips()[0]?.textContent).toContain('Feb');
+  });
+
+  it('moves the tab stop without touching the other marks', () => {
+    const el = mount();
+    draw('bar', el, { data: Array.from({ length: 50 }, (_, x) => ({ x, y: x })) });
+    marks(el)[7].focus();
+    const written = vi.spyOn(Element.prototype, 'setAttribute');
+    press(marks(el)[7], 'ArrowRight');
+    expect(written.mock.calls.filter(([name]) => name === 'tabindex').length).toBeLessThan(3);
+    written.mockRestore();
+    expect(el.querySelectorAll('[tabindex="0"]')).toHaveLength(1);
+    expect(marks(el)[8].getAttribute('tabindex')).toBe('0');
+  });
+
+  it('leaves the keyboard to the chart when the marks give it up', () => {
+    const [el, partner] = [mount(), mount()];
+    const chart = draw('bar', el, { syncGroup: 'g' });
+    draw('bar', partner, { syncGroup: 'g' });
+    marks(el)[0].focus();
+    expect(partner.querySelector('.cyber-chart__cursor')).not.toBeNull();
+    chart.setOptions({ keyboard: false });
+    expect(document.activeElement).toBe(el.querySelector('svg'));
+    expect(el.querySelector('svg')!.getAttribute('role')).toBe('img');
+    expect(marks(el).filter((mark) => mark.hasAttribute('tabindex'))).toHaveLength(0);
+    expect(tooltips()).toHaveLength(0);
+    expect(partner.querySelector('.cyber-chart__cursor')).toBeNull();
+  });
+
   it.each(MARKED)('%s keeps focus and tooltip on the mark, without telling again', (type) => {
     const el = mount();
     const chart = draw(type, el);
@@ -528,6 +767,37 @@ describe('a render under the pointer or the focus', () => {
     expect(heard).toHaveBeenCalledTimes(2);
   });
 
+  it.each(MARKED)('%s keeps the tooltip at its mark when a handler draws again', (type) => {
+    const el = mount();
+    const chart = draw(type, el);
+    // A mark that was replaced is nowhere: the browser measures it as an empty box at 0, 0
+    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (
+      this: Element
+    ) {
+      return this.isConnected && this.matches('svg *')
+        ? new DOMRect(200, 100, 20, 20)
+        : new DOMRect();
+    });
+    const again = () => chart.update(dataOf(type));
+    (['pointHover', 'barHover', 'segmentHover'] as const).forEach((name) => chart.on(name, again));
+    marks(el)[1].focus();
+    expect(tooltips()).toHaveLength(1);
+    expect(parseFloat(tooltips()[0].style.left)).toBeGreaterThan(200);
+  });
+
+  it.each(MARKED)('%s leaves no tooltip when a handler destroys it', (type) => {
+    const el = mount();
+    const chart = draw(type, el);
+    const end = () => chart.destroy();
+    (['pointHover', 'barHover', 'segmentHover'] as const).forEach((name) => chart.on(name, end));
+    const thrown = vi.fn((event: Event) => event.preventDefault());
+    window.addEventListener('error', thrown);
+    expect(() => hover(marks(el)[1])).not.toThrow();
+    window.removeEventListener('error', thrown);
+    expect(thrown).not.toHaveBeenCalled();
+    expect(document.querySelectorAll('[role="tooltip"]')).toHaveLength(0);
+  });
+
   it('does not take the focus of the page', () => {
     const el = mount();
     const chart = draw('bar', el);
@@ -578,12 +848,124 @@ describe('the container', () => {
     expect(frame).not.toHaveBeenCalled();
   });
 
+  it.each(TYPES)('%s is drawn and destroyed where there are no animation frames', (type) => {
+    vi.stubGlobal('requestAnimationFrame', undefined);
+    vi.stubGlobal('cancelAnimationFrame', undefined);
+    const el = mount();
+    const chart = draw(type, el);
+    expect(() => chart.destroy()).not.toThrow();
+    expect(el.childNodes).toHaveLength(0);
+  });
+
+  it('leaves nothing on the page when the first render throws', () => {
+    const added = vi.spyOn(document, 'addEventListener');
+    const formatLabel = () => {
+      throw new Error('broken');
+    };
+    expect(() => draw('bar', mount(), { yAxis: { formatLabel } })).toThrow('broken');
+    // The document would keep the chart, and all of its data, for good
+    expect(added).not.toHaveBeenCalled();
+  });
+
+  it('sizes the root without calling a subclass that is not ready', () => {
+    class Zoomed extends LineChart {
+      readonly #zoom = 2;
+      protected override updateSVGDimensions(width: number, height: number): void {
+        super.updateSVGDimensions(width * this.#zoom, height);
+      }
+    }
+    const el = mount();
+    const chart = new Zoomed(el, { ...quiet, data: points, width: 300, height: 200 });
+    const svg = el.querySelector('svg')!;
+    expect(svg.getAttribute('viewBox')).toBe('0 0 300 200');
+    expect(svg.getAttribute('width')).toBe('300');
+    chart.resize(400, 200);
+    expect(svg.getAttribute('width')).toBe('800');
+  });
+
   it('lets a responsive chart shrink with a grid or flex cell', () => {
     const el = mount();
     const chart = draw('line', el, { responsive: true });
     expect(el.querySelector('svg')?.style.maxWidth).toBe('100%');
     chart.setOptions({ responsive: false });
     expect(el.querySelector('svg')?.style.maxWidth).toBe('');
+  });
+
+  it('gives a responsive gauge its size back when there is room again', () => {
+    let resize = (_width: number, _height: number): void => {};
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        constructor(callback: (entries: unknown[]) => void) {
+          resize = (width, height) => callback([{ contentRect: { width, height } }]);
+        }
+        observe() {}
+        disconnect() {}
+      }
+    );
+    let now = 0;
+    vi.spyOn(performance, 'now').mockImplementation(() => (now += 1000));
+    const gauge = (heightOf: (svg: SVGSVGElement) => number) => {
+      const el = mount();
+      const chart = draw('gauge', el, { responsive: true });
+      // A height that cannot be drawn is none
+      vi.spyOn(console, 'warn').mockImplementationOnce(() => {});
+      chart.setOptions({ height: -5 });
+      const svg = el.querySelector('svg')!;
+      Object.defineProperty(el, 'clientHeight', { get: () => heightOf(svg) });
+      return (width: number, height: number) => {
+        resize(width, height);
+        return Number(svg.getAttribute('width'));
+      };
+    };
+
+    // As tall as the chart in it: 300 was asked for, by default
+    const auto = gauge((svg) => parseFloat(svg.style.height || svg.getAttribute('height')!));
+    expect(auto(500, 300)).toBe(300);
+    expect(auto(200, 300)).toBe(200);
+    expect(auto(500, 200)).toBe(300);
+    expect(auto(260, 300)).toBe(260);
+
+    // A least height the shrunken gauge does not reach
+    const least = gauge((svg) =>
+      Math.max(250, parseFloat(svg.style.height || svg.getAttribute('height')!))
+    );
+    expect(least(200, 300)).toBe(200);
+    expect(least(500, 250)).toBe(300);
+
+    // A greatest height below the one asked for
+    const most = gauge((svg) =>
+      Math.min(250, parseFloat(svg.style.height || svg.getAttribute('height')!))
+    );
+    expect(most(200, 250)).toBe(200);
+    expect(most(500, 200)).toBe(250);
+
+    // A height of its own is the limit, also when the chart fills it
+    const fixed = gauge(() => 300);
+    expect(fixed(300, 600)).toBe(300);
+    expect(fixed(600, 300)).toBe(300);
+    expect(fixed(600, 200)).toBe(200);
+    expect(fixed(700, 200)).toBe(200);
+    expect(document.querySelector<SVGElement>('svg')!.style.height).toBe('');
+  });
+
+  it('keeps the mark active that is pressed in a shadow tree', () => {
+    const host = mount();
+    const el = host.attachShadow({ mode: 'open' }).appendChild(document.createElement('div'));
+    const chart = draw('line', el);
+    const hovered = vi.fn();
+    chart.on('pointHover', hovered);
+    const [mark] = marks(el);
+    hover(mark);
+    // In a browser the document sees the host as the target, not the mark in it
+    const press = new MouseEvent('pointerdown', { bubbles: true, composed: true });
+    vi.spyOn(press, 'target', 'get').mockReturnValue(host);
+    mark.dispatchEvent(press);
+    mark.dispatchEvent(new MouseEvent('click', { bubbles: true, composed: true }));
+    expect(hovered).toHaveBeenCalledTimes(1);
+    document.body.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true }));
+    hover(mark);
+    expect(hovered).toHaveBeenCalledTimes(2);
   });
 
   it('finds the motion and contrast settings of the page from a shadow tree', () => {
@@ -762,6 +1144,70 @@ describe('names and values on the marks', () => {
     }
   });
 
+  it('keeps the values and ticks of horizontal bars inside the chart', () => {
+    /** Left and right end of a text in the chart, with the glyph width the charts count on */
+    const reach = (label: Element) => {
+      const size = Number(label.getAttribute('font-size'));
+      const width = (label.lastChild?.textContent ?? '').length * size * 0.6;
+      const [, left] = /translate\((\S+?),/.exec(
+        label.closest('g[transform]')!.getAttribute('transform')!
+      )!;
+      const share = { start: 0, middle: 0.5, end: 1 }[label.getAttribute('text-anchor')!]!;
+      const start = Number(left) + Number(label.getAttribute('x')) - share * width;
+      return [start, start + width];
+    };
+    const cases = [
+      { data: [{ x: 'api', y: 10_000_000 }, { x: 'db', y: 4_000_000 }] }, // prettier-ignore
+      { data: [{ x: 'api', y: -10_000_000 }, { x: 'db', y: 4_000_000 }] }, // prettier-ignore
+      {
+        data: [{ x: 'api', y: 100 }, { x: 'db', y: 50 }], // prettier-ignore
+        xAxis: { formatLabel: (value: number | string) => `${value} requests` },
+      },
+    ];
+    for (const options of cases) {
+      const el = mount();
+      createChart('bar', el, {
+        ...quiet,
+        ...options,
+        orientation: 'horizontal',
+        showValues: true,
+      });
+      const [first, second] = [...el.querySelectorAll('text[aria-hidden]')];
+      for (const label of el.querySelectorAll('.cyber-chart__value-axis text, text[aria-hidden]')) {
+        const [start, end] = reach(label);
+        expect(start, label.textContent).toBeGreaterThanOrEqual(0);
+        expect(end, label.textContent).toBeLessThanOrEqual(400);
+      }
+      // The longest bar has no room beside it, so its value is on it
+      expect(first.getAttribute('style')).toContain('--color-bg-primary');
+      if (options !== cases[1]) {
+        expect(second.getAttribute('style')).toContain('--color-text-secondary');
+      }
+    }
+  });
+
+  it('leaves out a value that fits neither on its bar nor beside it', () => {
+    const stack = [99, 1].map((y) => ({ id: `s${y}`, name: `S${y}`, data: [{ x: 'a', y }] }));
+    const values = (el: Element) => texts(el, '.cyber-chart__bars > text');
+    for (const sign of [1, -1]) {
+      const el = mount();
+      draw('bar', el, {
+        orientation: 'horizontal',
+        groupMode: 'stacked',
+        showValues: true,
+        xAxis: {
+          formatLabel: (value: number) => `${Math.abs(value)} requests`,
+          [sign > 0 ? 'max' : 'min']: sign * 100,
+        },
+        data: stack.map((s) => ({ ...s, data: [{ x: 'a', y: s.data[0].y * sign }] })),
+      });
+      expect(values(el)).toEqual(['99 requests']);
+      hover(marks(el)[1]);
+      expect(tooltips()[0].textContent).toContain('1');
+      resetDocument();
+    }
+  });
+
   it('writes the names of donut segments on the ring where they fit', () => {
     const el = mount(400, 300);
     const data = [
@@ -869,7 +1315,7 @@ describe('the tooltip that follows the pointer', () => {
     at('mousemove', 90);
     expect(parseFloat(left()) - parseFloat(first)).toBe(50);
 
-    bar.dispatchEvent(new MouseEvent('mouseout', { bubbles: true }));
+    el.querySelector('svg')!.dispatchEvent(new MouseEvent('mouseleave'));
     (bar as SVGElement).focus();
     const focused = left();
     at('mousemove', 200);

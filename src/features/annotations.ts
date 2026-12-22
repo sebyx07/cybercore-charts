@@ -7,7 +7,7 @@
 import { formatX, isPresent } from '../charts/series';
 import { fitLabel, formatNumber, textWidth } from '../utils/format';
 import { clamp } from '../utils/math';
-import { createGroup, createPath, createRect, createText, setAttributes } from '../utils/svg';
+import { createOverlay, createPath, createRect, createText, setAttributes } from '../utils/svg';
 import { safeColor, themeColor, uiColors } from '../utils/theme';
 
 import type { ChartAnnotation, DataPoint } from '../types';
@@ -98,12 +98,8 @@ export function drawAnnotations(
   transform: string,
   taken: LabelSpot[]
 ): SVGGElement[] {
-  const layers = [0, 1].map(() => {
-    const layer = createGroup(`${className}s`, transform);
-    // Described in <desc>; the marks underneath stay reachable
-    setAttributes(layer, { 'aria-hidden': 'true', 'pointer-events': 'none' });
-    return layer;
-  });
+  // Described in <desc>; the marks underneath stay reachable
+  const layers = [0, 1].map(() => createOverlay(`${className}s`, transform));
   const spots = [...taken];
   // Drawn last, so no line crosses them
   const texts: SVGTextElement[] = [];

@@ -172,6 +172,12 @@ try {
     }
   }
 
+  for (const path of files) {
+    if (/\.d\.c?ts$/.test(path) && readFileSync(join(ROOT, path), 'utf8').includes('@internal')) {
+      errors.push(`${path} declares members marked @internal (stripInternal in build-types.ts)`);
+    }
+  }
+
   for (const file of ['dist/react/index.js', 'dist/react/index.cjs']) {
     if (!readFileSync(join(ROOT, file), 'utf8').startsWith('"use client";')) {
       errors.push(`${file} must start with the "use client" directive (vite.config.ts banner)`);

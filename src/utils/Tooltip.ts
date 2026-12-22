@@ -26,6 +26,20 @@ export interface TooltipOptions {
 
 type RequiredTooltipOptions = Required<TooltipOptions>;
 
+/**
+ * Start of the tooltip along one axis of the viewport: at an offset from its mark, or before the
+ * mark when the far edge is too close
+ */
+function place(mark: number, offset: number, size: number, viewport: number): number {
+  let start = mark + offset;
+  if (start + size > viewport - TOOLTIP.BOUNDARY_THRESHOLD) {
+    start = mark - size - Math.abs(offset);
+  }
+  // A small screen may have room on neither side. A mark that is scrolled out of view keeps its
+  // tooltip there.
+  return mark >= 0 && mark <= viewport ? Math.max(TOOLTIP.BOUNDARY_THRESHOLD, start) : start;
+}
+
 // ============================================================================
 // Tooltip Class
 // ============================================================================
@@ -63,26 +77,26 @@ export class Tooltip {
       return;
     }
 
-    this.element = document.createElement('div');
-    this.element.className = 'cyber-chart-tooltip';
-    this.element.setAttribute('role', 'tooltip');
     const { options } = this;
-    this.element.style.cssText =
+    const element = (this.element = document.createElement('div'));
+    element.className = 'cyber-chart-tooltip';
+    element.setAttribute('role', 'tooltip');
+    element.style.cssText =
       'position:fixed;inset:auto;margin:0;pointer-events:none;opacity:0;' +
       'transition:opacity 0.15s ease;text-align:start;white-space:normal;overflow-wrap:anywhere;' +
       `z-index:${options.zIndex};padding:${options.padding};color:${options.textColor};` +
       `background:${options.backgroundColor};border:1px solid ${options.borderColor};` +
       `border-radius:${options.borderRadius};box-shadow:0 4px 20px rgba(0, 0, 0, 0.5);` +
       `font-family:${uiColors.font};font-size:${options.fontSize};`;
-    if ('togglePopover' in this.element) {
+    if ('togglePopover' in element) {
       // In the top layer it shows above a modal dialog, whatever clips or transforms the chart. In
       // the container it has the theme of the chart, and goes away with it.
-      this.element.popover = 'manual';
+      element.popover = 'manual';
       // Of the page there, so it scrolls with its mark
-      this.element.style.position = 'absolute';
-      this.container.appendChild(this.element);
+      element.style.position = 'absolute';
+      this.container.appendChild(element);
     } else {
-      document.body.appendChild(this.element);
+      document.body.appendChild(element);
     }
   }
 
@@ -112,32 +126,10 @@ export class Tooltip {
     // Measured where the whole viewport is free, then positioned with boundary detection
     element.style.left = element.style.top = '0';
     const { width, height } = element.getBoundingClientRect();
-    const { OFFSET_X, OFFSET_Y, BOUNDARY_THRESHOLD } = TOOLTIP;
-    let left = x + OFFSET_X;
-    let top = y - OFFSET_Y;
-
-    // Flip if too close to right edge
-    if (left + width > window.innerWidth - BOUNDARY_THRESHOLD) {
-      left = x - width - OFFSET_X;
-    }
-
-    // Flip if too close to bottom edge
-    if (top + height > window.innerHeight - BOUNDARY_THRESHOLD) {
-      top = y - height - OFFSET_Y;
-    }
-
-    // A small screen may have room on neither side. A mark that is scrolled out of view keeps its
-    // tooltip there.
-    if (x >= 0 && x <= window.innerWidth) {
-      left = Math.max(BOUNDARY_THRESHOLD, left);
-    }
-    if (y >= 0 && y <= window.innerHeight) {
-      top = Math.max(BOUNDARY_THRESHOLD, top);
-    }
-
-    const inPage = element.style.position === 'absolute';
-    element.style.left = `${inPage ? left + window.scrollX : left}px`;
-    element.style.top = `${inPage ? top + window.scrollY : top}px`;
+    const [scrollX, scrollY] =
+      element.style.position === 'absolute' ? [window.scrollX, window.scrollY] : [0, 0];
+    element.style.left = `${place(x, TOOLTIP.OFFSET_X, width, window.innerWidth) + scrollX}px`;
+    element.style.top = `${place(y, -TOOLTIP.OFFSET_Y, height, window.innerHeight) + scrollY}px`;
     element.style.opacity = '1';
   }
 

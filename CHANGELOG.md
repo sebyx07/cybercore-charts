@@ -39,8 +39,8 @@ Upgrading from 0.3: see [docs/MIGRATION.md](docs/MIGRATION.md).
   markers.
 - `append()` on line charts and sparklines adds points without replaying the
   entry animation, with an optional `window` of the latest points.
-- `toPNG(chart, options)` returns a PNG `Blob`; `downloadChart(chart, filename)`
-  saves a PNG or SVG file.
+- `toPNG(chart, options)` returns a PNG `Blob`;
+  `downloadChart(chart, filename, options)` saves a PNG or SVG file.
 - `syncGroup` links line and bar charts: hovering or focusing one shows the same
   `x` on all of them.
 
@@ -58,7 +58,21 @@ Upgrading from 0.3: see [docs/MIGRATION.md](docs/MIGRATION.md).
   It was in the hidden data table only.
 - A donut with a legend leaves out the labels around the ring when they would
   make the ring very small.
-- Long line charts draw faster: 100,000 points in about a fifth of the time.
+- Long line charts draw faster: 100,000 points in a quarter of the time or less.
+- Line, bar, scatter and candlestick charts widen their default left padding to
+  fit the names on the y axis, up to a third of the chart. A `padding.left` you
+  set is kept.
+- `AxisConfig` takes the type of value `formatLabel` gets: `Date` is included on
+  the x axis of scatter and candlestick charts and on both axes of a heatmap.
+- Numbers under a line chart are written in full.
+- Large numbers on the y axis of line and bar charts are shortened ("2.5M")
+  where they were cut ("2,50…").
+- A bar chart with many categories names every nth one. It drew "…" under each
+  bar.
+- The tooltip element is inside the chart's container. It was at the end of
+  `<body>`.
+- On horizontal bars a value with no room beside its bar is written on the bar,
+  also with `valuePosition: 'outside'`. It ran out of the chart.
 
 ### Deprecated
 
@@ -66,6 +80,15 @@ Upgrading from 0.3: see [docs/MIGRATION.md](docs/MIGRATION.md).
 
 ### Fixed
 
+- A click is reported for the mark that was clicked, also when a hover handler
+  redraws the chart.
+- Line and scatter charts do not call the formatter of an x axis without labels.
+- The x labels of a line chart no longer overlap when dates or numbers are
+  unevenly spaced, and only name what a fixed `min` and `max` show.
+- A value label with no room on or beside its bar is left out; it was cut off at
+  the edge of the chart.
+- The ticks of a gauge with a very short scale (0.02 to 0.024) no longer all
+  read the same.
 - A line chart or sparkline whose values are all equal drew no line while glow
   was on.
 - An axis range that is tiny next to its values (1e16 to 1e16 + 4), or an
@@ -92,6 +115,31 @@ Upgrading from 0.3: see [docs/MIGRATION.md](docs/MIGRATION.md).
   charts, `ticks` and `showGrid` on the categories of a bar chart, and
   `classPrefix` in `setOptions()`.
 - Points on one day, and very small numbers, all got the same axis label.
+- Dates under a line chart were cut at the default size ("Jan 1, 2…"), and the
+  last name could run out of the chart.
+- Types: a handler that names its data, such as
+  `(event: ChartEvent<{ point: DataPoint }>) => void`, was refused by `off()`,
+  the React props and the Ember arguments.
+- `toSVG()` and `downloadChart()` right after `append()` wrote the previous
+  description.
+- Descriptions said "1 points", "1 segments" and the like.
+- Bars covered the `showValues` numbers of their neighbours.
+- A line chart whose series have their own `x` values wrote its axis labels out
+  of order and over each other.
+- The tooltip jumped to the corner of the page when a hover handler updated or
+  destroyed the chart.
+- A responsive gauge that had shrunk with its container did not grow back.
+- Gauge ticks on a small scale repeated a number: 0, 1, 1 on a scale from 0
+  to 1.
+- With the optional stylesheet, the points of a line chart and the segments of a
+  donut grew from the wrong place.
+- The last tick label of a horizontal bar chart was cut at the right edge.
+- On iOS a tap beside a chart did not hide its tooltip.
+- A chart lost the keyboard focus when an update left it without marks.
+- Scatter charts: the crosshair's axis tags were unreadable in forced colours.
+- Gauge: `aria-valuenow` stays within the scale; `aria-valuetext` says the real
+  value.
+- The optional stylesheet prints charts in dark inks on white.
 - Every option type can be imported from `/react`, `/ember` and `/element`.
 - Entry animations usually did not play, on page load and in responsive charts;
   charts appeared in their final state.
@@ -109,6 +157,9 @@ Upgrading from 0.3: see [docs/MIGRATION.md](docs/MIGRATION.md).
   stylesheet rules are written into it now.
 - Importing one React component brought every chart into the bundle. It brings
   its own chart only.
+- A responsive gauge grows back in a container with a `min-height`, and respects
+  a `max-height`.
+- The lowest and highest point of a sparkline print in dark inks.
 
 ## [0.3.0] - 2026-11-23
 

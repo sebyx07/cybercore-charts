@@ -5,7 +5,7 @@
 
 import { appendWindow } from '../features/stream';
 import { formatNumber } from '../utils/format';
-import { createInvertedScale, createLinearScale, smoothPath } from '../utils/math';
+import { createInvertedScale, createLinearScale, distance, smoothPath } from '../utils/math';
 import {
   createCircle,
   createGroup,
@@ -57,26 +57,22 @@ const DEFAULT_OPTIONS: SparklineDefaults = {
 const PADDING = 4;
 const SPARKLINE_GLOW: GlowConfig = { enabled: true, intensity: 0.8, blur: 3 };
 
-/** Min, max, first, last and trend of the finite values (loop, no spread) */
+/** Min, max, first, last and trend of the finite values */
 function statsOf(data: number[]): SparklineStats | null {
-  let min = Infinity;
-  let max = -Infinity;
-  let first: number | null = null;
-  let last = 0;
-  for (const value of data) {
-    if (!Number.isFinite(value)) {
-      continue;
-    }
-    min = Math.min(min, value);
-    max = Math.max(max, value);
-    first ??= value;
-    last = value;
-  }
-  if (first === null) {
+  const values = data.filter((value) => Number.isFinite(value));
+  if (values.length === 0) {
     return null;
   }
-  const trend = last > first ? 'up' : last < first ? 'down' : 'flat';
-  return { min, max, first, last, trend };
+  const first = values[0];
+  const last = values[values.length - 1];
+  return {
+    // Too many values for the arguments of one call
+    min: values.reduce((a, b) => Math.min(a, b)),
+    max: values.reduce((a, b) => Math.max(a, b)),
+    first,
+    last,
+    trend: last > first ? 'up' : last < first ? 'down' : 'flat',
+  };
 }
 
 // ============================================================================
@@ -97,9 +93,8 @@ export class Sparkline extends BaseChart<ResolvedSparklineOptions, number[]> {
   }
 
   private applyDimensions(): void {
-    const dims = this.validateDimensions(this.options.width, this.options.height, 'Sparkline');
-    this.options.width = dims.width;
-    this.options.height = dims.height;
+    const { width, height } = this.options;
+    Object.assign(this.options, this.validateDimensions(width, height, 'Sparkline'));
   }
 
   private color(): string {
@@ -117,13 +112,10 @@ export class Sparkline extends BaseChart<ResolvedSparklineOptions, number[]> {
   // ==========================================================================
 
   protected createDefinitions(): void {
-    if (!this.defs) {
-      return;
-    }
     this.addEffectDefinitions(this.options.glow ? SPARKLINE_GLOW : false);
     if (this.options.showArea) {
       const color = this.color();
-      this.defs.appendChild(
+      this.defs?.appendChild(
         createLinearGradient(this.ref('area'), [
           { offset: '0%', color, opacity: this.options.areaOpacity },
           { offset: '100%', color, opacity: 0 },
@@ -170,14 +162,15 @@ export class Sparkline extends BaseChart<ResolvedSparklineOptions, number[]> {
     // Non-finite values break the line into runs
     const runs: Point[][] = [[]];
     const points: Array<Point | null> = this.options.data.map((value, index) => {
+      const run = runs[runs.length - 1];
       if (!Number.isFinite(value)) {
-        if (runs[runs.length - 1].length > 0) {
+        if (run.length > 0) {
           runs.push([]);
         }
         return null;
       }
       const point = { x: PADDING + xScale(index), y: PADDING + yScale(value) };
-      runs[runs.length - 1].push(point);
+      run.push(point);
       return point;
     });
     const drawable = runs.filter((run) => run.length > 1);
@@ -222,23 +215,21 @@ export class Sparkline extends BaseChart<ResolvedSparklineOptions, number[]> {
     }
 
     if (this.options.showMinMax) {
-      const minPoint = points[this.options.data.indexOf(stats.min)];
-      const maxPoint = points[this.options.data.indexOf(stats.max)];
-      if (minPoint && maxPoint) {
-        lit.append(
-          createCircle(minPoint.x, minPoint.y, 3, {
-            fill: themeColor('magenta'),
-            className: 'cyber-sparkline__point cyber-sparkline__point--min',
-          }),
-          createCircle(maxPoint.x, maxPoint.y, 3, {
-            fill: themeColor('green'),
-            className: 'cyber-sparkline__point cyber-sparkline__point--max',
+      for (const [name, theme] of [
+        ['min', 'magenta'],
+        ['max', 'green'],
+      ] as const) {
+        const { x, y } = points[this.options.data.indexOf(stats[name])] as Point;
+        lit.appendChild(
+          createCircle(x, y, 3, {
+            fill: themeColor(theme),
+            className: `cyber-sparkline__point cyber-sparkline__point--${name}`,
           })
         );
       }
     }
 
-    const lastPoint = [...points].reverse().find((point) => point !== null);
+    const lastPoint = runs.flat().pop();
     if (this.options.showEndPoint && lastPoint) {
       const endPoint = createCircle(lastPoint.x, lastPoint.y, 3, {
         fill: color,
@@ -260,7 +251,7 @@ export class Sparkline extends BaseChart<ResolvedSparklineOptions, number[]> {
     let length = 0;
     for (const run of runs) {
       for (let i = 1; i < run.length; i++) {
-        length += Math.hypot(run[i].x - run[i - 1].x, run[i].y - run[i - 1].y);
+        length += distance(run[i - 1], run[i]);
       }
     }
     line.style.strokeDasharray = String(length);

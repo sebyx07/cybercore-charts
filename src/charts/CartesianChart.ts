@@ -51,32 +51,38 @@ export abstract class CartesianChart<TOptions extends CartesianOptions> extends 
   TOptions,
   DataPoint[] | DataSeries[]
 > {
+  /** @internal */
   protected series: DataSeries[] = [];
 
-  /** Plot geometry of the current render */
+  /** @internal Plot geometry of the current render */
   protected frame: PlotFrame | null = null;
 
-  /** Distinct x values of the current render */
+  /** @internal Distinct x values of the current render */
   protected xValues: Array<DataPoint['x']> = [];
 
-  /** Whether the marks are bars: sets the tooltip swatch and the cursor's shape */
+  /** @internal Whether the marks are bars: sets the tooltip swatch and the cursor's shape */
   protected readonly bars: boolean = false;
 
-  /** Time shown with the dates of the current render, when several share a day */
+  /** @internal Time shown with the dates of the current render, when several share a day */
   protected dates: ReturnType<typeof clockOf> = { clock: 0, oneDay: false };
+
+  /** @internal Left padding that the names need; set it before the first getPadding() of a render */
+  protected nameRoom = 0;
 
   private linkedX: DataPoint['x'] | null = null;
   private cursor: SVGGElement[] = [];
   private group: string | undefined;
   private leaveGroup: (() => void) | undefined;
 
+  /** @internal */
   protected colorOf(series: DataSeries, index: number): string {
     return seriesPaint(series, index, this.series.length, this.options.theme ?? 'accent');
   }
 
-  /** The padding, and the room of a legend that does not fit into it */
+  /** The padding, and the room of names and of a legend that do not fit into it */
   protected override getPadding(): ChartPadding {
     const padding = super.getPadding();
+    padding.left = Math.max(padding.left, this.nameRoom);
     const { legend, yAxis, annotations } = this.options;
     if (legend?.show && this.series.length > 1) {
       if (legend.position === 'top') {
@@ -92,17 +98,17 @@ export abstract class CartesianChart<TOptions extends CartesianOptions> extends 
     return padding;
   }
 
-  /** Colour of a mark: the point's own, else its series' */
+  /** @internal Colour of a mark: the point's own, else its series' */
   protected markColor(point: DataPoint, seriesColor: string): string {
     return point.color ? safeColor(point.color, seriesColor) : seriesColor;
   }
 
-  /** Name of a point: its own label or its x value */
+  /** @internal Name of a point: its own label or its x value */
   protected nameOf(point: DataPoint): string {
     return point.label || formatX(point.x, this.options.locale, this.dates.clock);
   }
 
-  /** Text of an x value on the axis. Dates that share a day read as times */
+  /** @internal Text of an x value on the axis. Dates that share a day read as times */
   protected tickText(x: DataPoint['x']): string {
     const { clock, oneDay } = this.dates;
     const { locale } = this.options;
@@ -111,6 +117,7 @@ export abstract class CartesianChart<TOptions extends CartesianOptions> extends 
       : formatX(x, locale);
   }
 
+  /** @internal */
   protected dataTableOf(name: string, xLabel?: string): ChartDataTable {
     const { ariaLabel, locale } = this.options;
     return seriesTable(
@@ -122,6 +129,7 @@ export abstract class CartesianChart<TOptions extends CartesianOptions> extends 
     );
   }
 
+  /** @internal */
   protected tooltipContent(
     point: DataPoint,
     series: DataSeries,
@@ -143,7 +151,7 @@ export abstract class CartesianChart<TOptions extends CartesianOptions> extends 
   // Annotations
   // ==========================================================================
 
-  /** Draws the annotations around the data, bands before it; call after renderLegend() */
+  /** @internal Draws the annotations around the data, bands before it; call after renderLegend() */
   protected renderAnnotations(first: Element | null, last = first): void {
     const layers = this.annotationLayers(this.options.annotations, 'annotation');
     if (first && last) {
@@ -182,6 +190,7 @@ export abstract class CartesianChart<TOptions extends CartesianOptions> extends 
     });
   }
 
+  /** @internal */
   protected describe(name: string): void {
     const { annotations, locale } = this.options;
     this.updateAccessibility(
@@ -198,10 +207,12 @@ export abstract class CartesianChart<TOptions extends CartesianOptions> extends 
   protected override createRoot(className: string, width: number, height: number): SVGSVGElement {
     const svg = super.createRoot(className, width, height);
     svg.addEventListener('mousemove', (event) => this.pointAt(event, svg));
-    svg.addEventListener('mouseleave', () => this.share(null));
+    // The pointer left; a mark with the focus is still active
+    svg.addEventListener('mouseleave', () => this.activeItemChanged(this.activeItem));
     return svg;
   }
 
+  /** @internal */
   protected override activeItemChanged(item: ChartItem | null): void {
     this.share(item?.x ?? null);
   }
@@ -212,7 +223,7 @@ export abstract class CartesianChart<TOptions extends CartesianOptions> extends 
     }
   }
 
-  /** Follows `syncGroup` and puts the cursor back after a render */
+  /** @internal Follows `syncGroup` and puts the cursor back after a render */
   protected syncLink(group = this.options.syncGroup): void {
     if (this.linkedX !== null) {
       if (group === this.group) {
@@ -250,6 +261,7 @@ export abstract class CartesianChart<TOptions extends CartesianOptions> extends 
   /**
    * Shows the cursor and the values at `x`, or hides them for null. Called for
    * every chart of the `syncGroup`.
+   * @internal
    */
   showLinkedX(x: DataPoint['x'] | null): void {
     const { bars } = this;

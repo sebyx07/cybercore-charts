@@ -536,6 +536,45 @@ describe('lifecycle', () => {
     vi.unstubAllGlobals();
   });
 
+  it('keeps the focus on the chart when an update leaves no marks', () => {
+    const el = mount();
+    const chart = new BarChart(el, { ...quiet, data: months([1, 2]) });
+    el.querySelector<SVGElement>('[tabindex="0"]')!.focus();
+    expect(document.activeElement?.getAttribute('data-item')).toBe('0');
+    chart.update([]);
+    expect(document.activeElement).toBe(el.querySelector('svg'));
+  });
+
+  // iOS sends no mouse event for a tap on plain page, and leaves the focus where it is
+  it('drops the tooltip on a tap beside the marks, and stops listening on destroy', () => {
+    const el = mount();
+    const chart = new BarChart(el, { ...quiet, data: months([1, 2]) });
+    const bars = el.querySelectorAll('.cyber-chart__bar');
+    const shown = () => document.querySelector<HTMLElement>('.cyber-chart-tooltip')?.style.opacity;
+    const tap = (target: Element) =>
+      target.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true }));
+    const hover = () => bars[0].dispatchEvent(new MouseEvent('mouseover', { bubbles: true }));
+
+    for (const beside of [document.body, el.querySelector('svg')!]) {
+      hover();
+      expect(shown()).toBe('1');
+      tap(bars[0]);
+      expect(shown()).toBe('1');
+      tap(beside);
+      expect(shown()).toBe('0');
+      // Nor does it say again that the pointer is over the same mark
+      bars[0].dispatchEvent(new MouseEvent('click', { bubbles: true }));
+      expect(shown()).toBe('1');
+      tap(beside);
+    }
+    const added = vi.spyOn(document, 'addEventListener');
+    const removed = vi.spyOn(document, 'removeEventListener');
+    hover();
+    chart.destroy();
+    expect(added).toHaveBeenCalledTimes(1);
+    expect(removed.mock.calls).toContainEqual(added.mock.calls[0]);
+  });
+
   it('cancels queued animation frames on destroy', () => {
     const callbacks = new Map<number, FrameRequestCallback>();
     let next = 1;

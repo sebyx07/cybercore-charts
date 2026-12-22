@@ -500,18 +500,16 @@ function perpendicularDistance(point: Point, lineStart: Point, lineEnd: Point): 
   const dy = lineEnd.y - lineStart.y;
 
   // Handle case where lineStart and lineEnd are the same point
-  const lineLengthSquared = dx * dx + dy * dy;
-  if (lineLengthSquared === 0) {
+  const length = distance(lineStart, lineEnd);
+  if (length === 0) {
     return distance(point, lineStart);
   }
 
   // Calculate perpendicular distance using cross product formula
-  const numerator = Math.abs(
-    dy * point.x - dx * point.y + lineEnd.x * lineStart.y - lineEnd.y * lineStart.x
+  return (
+    Math.abs(dy * point.x - dx * point.y + lineEnd.x * lineStart.y - lineEnd.y * lineStart.x) /
+    length
   );
-  const denominator = Math.sqrt(lineLengthSquared);
-
-  return numerator / denominator;
 }
 
 /**

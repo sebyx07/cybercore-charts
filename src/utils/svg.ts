@@ -99,6 +99,13 @@ export function createGroup(className?: string, transform?: string): SVGGElement
   });
 }
 
+/** Group of marks that say nothing new: hidden from screen readers and from the pointer */
+export function createOverlay(className: string, transform?: string): SVGGElement {
+  const group = createGroup(className, transform);
+  setAttributes(group, { 'aria-hidden': 'true', 'pointer-events': 'none' });
+  return group;
+}
+
 // ============================================================================
 // Path Helpers
 // ============================================================================
@@ -571,17 +578,7 @@ export function createScanlinesPattern(id: string, opacity: number = 0.05): SVGP
     height: 4,
   });
 
-  const line = createSVGElement('line', {
-    x1: 0,
-    y1: 0,
-    x2: 4,
-    y2: 0,
-    stroke: '#000000',
-    'stroke-width': 1,
-    opacity,
-  });
-
-  pattern.appendChild(line);
+  pattern.appendChild(createLine(0, 0, 4, 0, { stroke: '#000000', strokeWidth: 1, opacity }));
   return pattern;
 }
 

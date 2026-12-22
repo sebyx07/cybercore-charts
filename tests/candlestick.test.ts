@@ -156,6 +156,8 @@ describe('missing sessions', () => {
 
     const long = draw([on(7), on(8), on(22)].map((date) => session(date))).el;
     expect(gaps(long)).toEqual([5]);
+    expect(gaps(long)).toEqual([5]);
+    expect(long.querySelector('desc')?.textContent).toContain('9 missing');
   });
 
   it('are found inside a trading day but not between two', () => {
@@ -173,6 +175,7 @@ describe('missing sessions', () => {
 
     expect(labels(el)).toHaveLength(2);
     expect(gaps(el)).toEqual([1]);
+    expect(el.querySelector('desc')?.textContent).toContain('1 missing');
   });
 
   it('close up when gaps are off', () => {

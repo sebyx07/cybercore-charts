@@ -146,6 +146,77 @@ describe('LineChart.append', () => {
     expect(circles(el).map((c) => c.getAttribute('tabindex'))).toEqual(['-1', '0']);
   });
 
+  it('stays in the tab order when the series with the tab stop goes silent', () => {
+    const el = mount();
+    const data = ['a', 'b'].map((id) => ({ id, name: id, data: points(0, 2) }));
+    const chart = new LineChart(el, { ...quiet, data });
+    const stops = () => circles(el).filter((mark) => mark.getAttribute('tabindex') === '0');
+    stops()[0].focus();
+    const silence = [2, 3].map((x) => ({ x, y: NaN }));
+    chart.append(silence, { series: 'a', window: 2 });
+    frame();
+    expect(circles(el)).toHaveLength(2);
+    expect(stops()).toHaveLength(1);
+    expect(document.activeElement).toBe(stops()[0]);
+    // And when nothing was left for a while
+    chart.append(silence, { series: 'b', window: 2 });
+    frame();
+    expect(circles(el)).toHaveLength(0);
+    chart.append(points(4, 2), { series: 'b' });
+    frame();
+    expect(stops()).toHaveLength(1);
+  });
+
+  it('has one tab stop when a frame empties one series and fills another', () => {
+    const el = mount();
+    const series = (id: string, data: DataPoint[]) => ({ id, name: id, data });
+    const data = [series('a', points(0, 1)), series('b', []), series('c', [])];
+    const chart = new LineChart(el, { ...quiet, data });
+    const stops = () => circles(el).filter((mark) => mark.getAttribute('tabindex') === '0');
+    stops()[0].focus();
+    chart.append({ x: 1, y: NaN }, { series: 'a', window: 1 });
+    chart.append(points(1, 2), { series: 'b' });
+    frame();
+    expect(circles(el)).toHaveLength(2);
+    expect(stops()).toHaveLength(1);
+    expect(document.activeElement).toBe(stops()[0]);
+    expect(document.querySelector('[role="tooltip"]')!.textContent).toContain('b');
+    // Without the focus, it is passed on just the same, and nothing takes the focus
+    stops()[0].blur();
+    chart.append({ x: 3, y: NaN }, { series: 'b', window: 1 });
+    chart.append(points(3, 2), { series: 'c' });
+    frame();
+    expect(stops()).toHaveLength(1);
+    expect(document.activeElement).toBe(document.body);
+  });
+
+  it('keeps the focus on the chart while it has no marks, and gives it to those that come', () => {
+    const el = mount();
+    const chart = new LineChart(el, { ...quiet, data: points(0, 2) });
+    circles(el)[1].focus();
+    chart.append({ x: 2, y: NaN }, { window: 1 });
+    frame();
+    expect(circles(el)).toHaveLength(0);
+    expect(document.activeElement).toBe(el.querySelector('svg'));
+    expect(document.querySelector<HTMLElement>('[role="tooltip"]')!.style.opacity).toBe('0');
+    chart.append(points(3, 3));
+    frame();
+    expect(circles(el).map((mark) => mark.getAttribute('tabindex'))).toEqual(['0', '-1', '-1']);
+    expect(el.querySelector('svg')!.getAttribute('role')).toBe('group');
+    const end = new KeyboardEvent('keydown', { key: 'End', bubbles: true });
+    document.activeElement!.dispatchEvent(end);
+    expect(document.activeElement).toBe(circles(el)[2]);
+  });
+
+  it('streams a line without points without describing it on every frame', () => {
+    const el = mount();
+    const chart = new LineChart(el, { ...quiet, data: points(0, 3), showPoints: false });
+    const table = el.querySelector('table');
+    chart.append(points(3, 2));
+    frame();
+    expect(el.querySelector('table')).toBe(table);
+  });
+
   it('follows the colour of the points that arrive', () => {
     const el = mount();
     const chart = new LineChart(el, { ...quiet, data: points(0, 3) });
@@ -179,6 +250,22 @@ describe('LineChart.append', () => {
     expect(rows(el)).toEqual(['60', '61', '62']);
     expect(circles(el)[0].getAttribute('aria-label')).toBe('60: 4');
     expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it('writes the text of what it exports, without waiting', () => {
+    const el = mount();
+    const chart = new LineChart(el, { ...quiet, data: points(0, 3) });
+    chart.append({ x: 3, y: 90 });
+    const svg = chart.toSVG();
+    expect(svg).toContain('4 points. Series 1: min 0, max 90.');
+    expect(svg).toContain('aria-label="3: 90"');
+    expect(rows(el)).toEqual(['0', '1', '2', '3']);
+    expect(vi.getTimerCount()).toBe(0);
+    // The text goes on following the data
+    chart.append({ x: 4, y: 91 });
+    frame();
+    vi.advanceTimersByTime(10_000);
+    expect(el.querySelector('desc')!.textContent).toContain('5 points');
   });
 
   it('holds nothing after 10,000 appends or after destroy', () => {
@@ -219,6 +306,12 @@ describe('LineChart.append', () => {
 });
 
 describe('Sparkline.append', () => {
+  it('writes the text of what it exports, without waiting', () => {
+    const chart = new Sparkline(mount(), { ...quiet, data: [1, 2, 3] });
+    chart.append(9);
+    expect(chart.toSVG()).toContain('from 1 to 9');
+  });
+
   it('batches calls, keeps the window and leaves the given array alone', () => {
     const el = mount();
     const data = [1, 2, 3];

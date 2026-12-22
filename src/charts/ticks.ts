@@ -4,8 +4,15 @@
  * numbers of any magnitude, and calendar steps for dates.
  */
 
-import { textWidth } from '../utils/format';
+import { DEFAULT_PADDING } from '../constants';
+import { widestText } from '../utils/format';
 import { clamp, generateTicks } from '../utils/math';
+
+import type { AxisConfig, BaseChartOptions } from '../types';
+
+export const TICK_FONT_SIZE = 11;
+/** What the names left of a plot keep free: the gap to the axis, and to the edge of the chart */
+export const NAME_GAP = 12;
 
 /**
  * Multiples of a 1/2/5 step inside [min, max], about `count` of them. Unlike the ticks of
@@ -34,27 +41,84 @@ export function ticksWithin(min: number, max: number, count: number): number[] {
   return ticks;
 }
 
+/** Round values of an axis that lie on it */
+export function ticksOn(min: number, max: number, count?: number): number[] {
+  return generateTicks(min, max, count).filter((tick) => tick >= min - 1e-9 && tick <= max + 1e-9);
+}
+
 /**
- * Tick labels with the decimals the step needs. Labels wider than `room` switch to compact
- * ("1.2M") or scientific ("2E-9") notation, as long as no two ticks then read the same.
+ * Padding left of a plot: what the page has set, else enough for the names drawn there, up to a
+ * third of the chart.
  */
-export function tickLabels(ticks: number[], room: number, locale?: string): string[] {
+export function leftPadding(
+  names: string[],
+  { padding, width = 0 }: BaseChartOptions,
+  standard: number = DEFAULT_PADDING.left
+): number {
+  const needed = widestText(names, TICK_FONT_SIZE) + NAME_GAP;
+  return padding?.left ?? Math.max(standard, Math.min(needed, width / 3));
+}
+
+/**
+ * Tick labels: what `format` returns, else the number with the decimals the step needs. Numbers
+ * wider than `room` switch to compact ("1.2M") or scientific ("2E-9") notation, as long as no two
+ * ticks then read the same.
+ * @param reach - Room for the short forms where the padding can grow: "1.5M" is "1,5 Mio." in German
+ */
+export function tickLabels(
+  ticks: number[],
+  room: number,
+  locale?: string,
+  format?: (tick: number) => string | undefined,
+  reach = room
+): string[] {
   const step = ticks.length > 1 ? ticks[1] - ticks[0] : Math.abs(ticks[0]) || 1;
   const digits = clamp(Math.ceil(-Math.log10(step) - 1e-9), ticks.length > 1 ? 0 : 2, 20);
   const write = (options: Intl.NumberFormatOptions) => {
-    const format = new Intl.NumberFormat(locale, options);
-    return ticks.map((tick) => format.format(tick));
+    const number = new Intl.NumberFormat(locale, options);
+    return ticks.map((tick) => format?.(tick) ?? number.format(tick));
   };
-  const fits = (labels: string[]) => labels.every((label) => textWidth(label, 11) <= room);
+  const fits = (labels: string[], space: number) => widestText(labels, TICK_FONT_SIZE) <= space;
 
   const plain = write({ maximumFractionDigits: digits });
-  if (fits(plain)) {
+  if (fits(plain, room)) {
     return plain;
   }
   const shorter = (['compact', 'scientific'] as const)
     .map((notation) => write({ notation, maximumFractionDigits: 2 }))
-    .find((labels) => fits(labels) && new Set(labels).size === ticks.length);
+    .find((labels) => fits(labels, reach) && new Set(labels).size === ticks.length);
   return shorter ?? plain;
+}
+
+/** Padding that short forms of large numbers may take, with twelve characters: "-12,5 Mio." fits */
+const MAX_LEFT = 92;
+
+/**
+ * Labels of the values left of a plot; `padding` makes room for them where the page set none. An
+ * axis without names has none, and its formatter is not called.
+ */
+export function leftLabels(
+  ticks: number[],
+  axis: AxisConfig,
+  { padding, locale }: BaseChartOptions,
+  standard: number = DEFAULT_PADDING.left,
+  format = (tick: number) => axis.formatLabel?.(tick)
+): string[] {
+  const room = (left: number) => (padding?.left ?? left) - NAME_GAP;
+  return axis.show && axis.showLabels
+    ? tickLabels(ticks, room(standard), locale, format, room(MAX_LEFT))
+    : [];
+}
+
+/** Drops the items that are not clear of the one kept before them */
+export function apart<T>(items: T[], isClear: (kept: T, next: T) => boolean): T[] {
+  const kept: T[] = [];
+  for (const item of items) {
+    if (kept.length === 0 || isClear(kept[kept.length - 1], item)) {
+      kept.push(item);
+    }
+  }
+  return kept;
 }
 
 // Position of a unit in the arguments of the Date constructor

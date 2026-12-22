@@ -19,6 +19,7 @@ Every script in this file is type-checked against the library's sources (`bin/do
 6. Use only the chart types in the table below. An area chart is a line chart with `showArea: true`, a pie is a donut with `innerRadius: 0`, a bubble chart is a scatter chart whose points have a `size`, a calendar is a heatmap whose data has a `date`.
 7. Give each chart an `ariaLabel` that says what it shows.
 8. Sizes are in pixels. To follow the layout, set `responsive: true` and give the container a CSS height.
+9. Put charts on a dark background, such as `#06061a`: their text is light and cannot be read on white.
 
 ## Install
 
@@ -78,7 +79,7 @@ Shared shapes:
 
 - `DataPoint`: `{ x, y, label?, color?, meta? }`. `x` is a number, a string or a `Date`; dates get a time scale. `color` colours that one mark.
 - `DataSeries`: `{ id, name, data, theme?, color?, visible? }`.
-- `AxisConfig`: `show`, `showGrid`, `showLabels`, `min`, `max`, `ticks`, `formatLabel(value)`, `label`. Without `min` and `max` the axis follows the data. Line, bar, candlestick and scatter charts draw `label` as an axis title; it also names a column of the hidden data table.
+- `AxisConfig`: `show`, `showGrid`, `showLabels`, `min`, `max`, `ticks`, `formatLabel(value)`, `label`. Without `min` and `max` the axis follows the data. Line, bar, candlestick and scatter charts draw `label` as an axis title; it also names a column of the hidden data table. `formatLabel` gets the number, the name or the `Date` on the axis; a bar chart passes its categories as text, also dates.
 - `LegendConfig`: `show`, `position` (`'top'`, `'bottom'`, `'left'`, `'right'`), `align` (`'start'`, `'center'`, `'end'`). With several series (or donut segments, or a colour scale) it is shown by default. Names wrap; a series legend at the `'left'` or `'right'` moves to the top on charts narrower than 420 pixels.
 
 A `NaN`, `null` or infinite value is a missing one: a line and a radar outline break there (`connectNulls: true` bridges it), other charts skip it.
@@ -89,7 +90,7 @@ A `NaN`, `null` or infinite value is a missing one: a line and a radar outline b
 |---|---|---|---|
 | `width`, `height` | number | see Chart types | pixels |
 | `responsive` | boolean | false | follow the container's size |
-| `padding` | `{ top, right, bottom, left }`, each optional | per chart | space around the plot |
+| `padding` | `{ top, right, bottom, left }`, each optional | per chart | space around the plot; without a `left`, a chart with a y axis makes room for the names there, up to a third of the width. A `left` you set stays as it is |
 | `theme` | `ChartTheme` | `'accent'` | chart colour |
 | `animate` | boolean | true | entry animation; always off under reduced motion |
 | `animation` | `AnimationConfig` | | `enabled`, `duration` and `delay` and `stagger` in ms, `easing` |
@@ -166,7 +167,7 @@ const bar = new BarChart('#latency', {
 | `showValues` | boolean | false |
 | `xAxis`, `yAxis`, `legend`, `annotations`, `syncGroup` | as for the line chart | |
 
-On horizontal bars `xAxis` is the value axis and `yAxis` the categories.
+On horizontal bars `xAxis` is the value axis and `yAxis` the categories. A value with no room beside its horizontal bar is written on the bar.
 
 ## Donut and pie chart
 
@@ -229,7 +230,7 @@ gauge.getValue();
 | `showValue`, `showMinMax` | boolean | true, true |
 | `formatValue` | `(value) => string` | rounded number |
 | `label` | string | empty |
-| `thresholds` | `GaugeThreshold[]`: `{ value, color?, theme? }` | none |
+| `thresholds` | `GaugeThreshold[]`: `{ value, color?, theme?, label? }` | none |
 | `showTicks`, `tickCount` | boolean, number | true, 10 |
 
 A threshold's `value` is where its zone ends, included; the zone starts after the previous threshold, or at `min`. The arc takes the colour of the zone it stops in: above, 60 is green and 72 is yellow. The gauge is exposed to assistive technology as a meter.
@@ -305,7 +306,7 @@ const scatter = new ScatterChart('#regions', {
 | `maxPoints` | interactive points at most; the rest is still drawn. 0 for no limit | 1000 |
 | `xAxis`, `yAxis`, `legend` | `AxisConfig`, `LegendConfig` | shown; top, end |
 
-Markers: `'circle'`, `'diamond'`, `'triangle'`, `'square'`, `'cross'`, `'triangle-down'`, `'star'`; by default each series gets the next one. With dates, `min`, `max` and `formatLabel` of the x axis use epoch milliseconds.
+Markers: `'circle'`, `'diamond'`, `'triangle'`, `'square'`, `'cross'`, `'triangleDown'`, `'star'`; by default each series gets the next one. With dates, `min` and `max` of the x axis are epoch milliseconds.
 
 ## Heatmap and calendar
 
@@ -377,7 +378,7 @@ const price = new CandlestickChart('#price', {
 | `maxPoints` | candles at most, 0 for every session | one per 4 pixels |
 | `formatValue` | `(value) => string` for prices | localised number |
 | `xAxis`, `yAxis` | `AxisConfig` | shown |
-| `legend` | `show` only; it stays at the top right | shown |
+| `legend` | `LegendConfig`, names the two directions | top, end |
 
 - A session is missing when a weekday (daily data) or an interval inside a trading day has no entry, or when one of its prices is not finite. Weekends count only when the data trades on them.
 - Beyond `maxPoints`, neighbouring sessions merge into one candle: first open, last close, highest high, lowest low, summed volume. The data table keeps every session.
@@ -471,11 +472,12 @@ const chart = createChart('bar', '#sales', { data: [{ x: 'Q1', y: 40 }] });
 const markup: string = chart.toSVG();
 const png: Blob = await toPNG(chart, { scale: 3, background: 'var(--color-bg-elevated)' });
 await downloadChart(chart, 'sales.png');
-await downloadChart(chart, 'sales', 'svg');
+await downloadChart(chart, 'sales', { format: 'svg' });
 ```
 
 - `toPNG` and `downloadChart` are functions, not chart methods. The chart is an instance or the ref of a React component.
 - The file looks like the page: tokens, theme and stylesheet rules are written into it, and animations are at their end.
+- `downloadChart` takes the options of `toPNG`, and `format` (`'png'` or `'svg'`) for a name without an extension.
 - `scale` is pixels per chart pixel, default 2 (PNG only). `background` is any CSS colour or `'transparent'`; by default it is what the page shows behind the chart. `toSVG()` adds no background.
 - Nothing is requested from the network. A PNG cannot use web fonts: text falls back to an installed font of the same stack.
 
@@ -508,7 +510,7 @@ chart.on('barClick', (event: ChartEvent<{ point: DataPoint; series: DataSeries }
 | Event | Charts | `event.data` |
 |---|---|---|
 | `pointHover`, `pointClick` | line, radar, scatter | `{ point, series }` |
-| `pointHover`, `pointClick` | heatmap | the `HeatmapCell` or `HeatmapDay` |
+| `pointHover`, `pointClick` | heatmap | `{ point }`: the `HeatmapCell` or `HeatmapDay` |
 | `barHover`, `barClick` | bar | `{ point, series }` |
 | `barHover`, `barClick` | candlestick | `{ point, sessions }`: the candle, and the sessions merged into it |
 | `segmentHover`, `segmentClick` | donut, treemap | the `DonutSegment` or `TreemapItem` |
@@ -645,7 +647,7 @@ Colours are CSS custom properties with built-in fallbacks: a chart follows cyber
 
 - With cybercore-css, `data-theme="magenta"` on an ancestor retints every `'accent'` chart inside it. Per chart: `theme`, or `color` on a series, a point, a segment, a tile or a threshold.
 - Helpers: `themeColor(theme, shade)` and `seriesColor(index)` return the `var(--token, fallback)` strings the charts use; `SERIES_PALETTE` is the series order; `uiColors` holds the non-data colours; `cyberColors` is the fallback palette.
-- The stylesheet is optional polish (hover states, tooltip and legend styling): `@use 'cybercore-charts/styles';` in Sass.
+- The stylesheet is optional polish (hover states, tooltip and legend styling, dark inks in print): `@use 'cybercore-charts/styles';` in Sass.
 
 ## Accessibility
 
