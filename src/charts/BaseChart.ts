@@ -226,7 +226,9 @@ export abstract class BaseChart<
    */
   protected resolveContainer(container: HTMLElement | string): HTMLElement {
     if (typeof document === 'undefined') {
-      throw new Error('CyberCharts requires a DOM');
+      throw new Error(
+        'CyberCharts requires a DOM; create charts after mount, not during server rendering'
+      );
     }
     if (typeof container === 'string') {
       const el = document.querySelector(container);
@@ -579,7 +581,6 @@ export abstract class BaseChart<
 
   private enterItem(item: ChartItem, event?: MouseEvent): void {
     if (this.activeItem === item) {
-      if (event?.type === 'mouseover' && this.activeEvent) this.activeEvent = event;
       return;
     }
     this.activeItem?.leave();
@@ -684,10 +685,8 @@ export abstract class BaseChart<
       const item = this.itemFor(event.target);
       if (item) {
         this.setFocusRing(item.element, false);
-        if (
-          this.activeItem === item ||
-          (this.activeEvent?.type === 'click' && !svg.contains(event.relatedTarget as Node | null))
-        ) {
+        // The mark under the pointer keeps its tooltip; one that a script clicked does not
+        if (this.activeItem === item || this.activeItem?.element.matches(':hover') === false) {
           this.leaveActiveItem();
         }
       }
@@ -717,10 +716,15 @@ export abstract class BaseChart<
       return;
     }
     const opts = this.options as BaseChartOptions;
-    const title = this.svg.getElementById(this.ref('title'));
-    const description = this.svg.getElementById(this.ref('desc'));
-    if (title) title.textContent = opts.ariaLabel || name;
-    if (description) description.textContent = (opts.description || summary) + extra;
+    // By id: the page may add elements of its own
+    const write = (part: string, text: string): void => {
+      const element = this.svg?.getElementById(this.ref(part));
+      if (element) {
+        element.textContent = text;
+      }
+    };
+    write('title', opts.ariaLabel || name);
+    write('desc', (opts.description || summary) + extra);
     // Focusable marks inside role="img" would be hidden from assistive tech
     const interactive = this.keyboardEnabled() && this.items.length > 0;
     this.svg.setAttribute('role', interactive ? 'group' : 'img');

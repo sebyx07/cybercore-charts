@@ -681,15 +681,16 @@ describe('a render under the pointer or the focus', () => {
       expect(tooltips()).toHaveLength(0);
     });
 
-    it('keeps a hovered mark when focus leaves after a click', () => {
+    // The pointer moved, but not onto the mark that the script clicked
+    it('dismisses it also when the tooltip follows the pointer', () => {
       const el = mount();
-      draw('bar', el);
+      draw('bar', el, { tooltip: { followCursor: true } });
       const [first, second] = marks(el);
       first.focus();
       second.dispatchEvent(new MouseEvent('click', { bubbles: true }));
-      hover(second);
-      document.body.appendChild(document.createElement('button')).focus();
-      expect(tooltips()[0]?.textContent).toContain('Feb');
+      first.dispatchEvent(new MouseEvent('mousemove', { bubbles: true }));
+      first.blur();
+      expect(tooltips()).toHaveLength(0);
     });
   });
 
