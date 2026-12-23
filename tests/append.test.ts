@@ -208,6 +208,36 @@ describe('LineChart.append', () => {
     expect(document.activeElement).toBe(circles(el)[2]);
   });
 
+  it('reuses an empty fixed-axis plot until a visible point returns', () => {
+    const el = mount();
+    const chart = new LineChart(el, {
+      ...quiet,
+      data: [{ x: 0, y: 1 }],
+      xAxis: { min: 0, max: 1 },
+      yAxis: { min: 0, max: 5 },
+    });
+    circles(el)[0].focus();
+    chart.append({ x: 2, y: 1 }, { window: 1 });
+    frame();
+    expect(document.activeElement).toBe(el.querySelector('svg'));
+    const area = el.querySelector('.cyber-chart__area');
+    for (const x of [3, 4, 5]) {
+      chart.append({ x, y: 1 }, { window: 1 });
+      frame();
+      expect(el.querySelector('.cyber-chart__area')).toBe(area);
+      expect(circles(el)).toHaveLength(0);
+    }
+    vi.advanceTimersByTime(5000);
+    expect(rows(el)).toEqual(['5']);
+    chart.append({ x: 1, y: 2 }, { window: 1 });
+    frame();
+    expect(circles(el)).toHaveLength(1);
+    expect(document.activeElement).toBe(circles(el)[0]);
+    expect(circles(el)[0].getAttribute('aria-label')).toBe('1: 2');
+    expect(el.querySelector('svg')!.getAttribute('role')).toBe('group');
+    expect(rows(el)).toEqual(['1']);
+  });
+
   it('streams a line without points without describing it on every frame', () => {
     const el = mount();
     const chart = new LineChart(el, { ...quiet, data: points(0, 3), showPoints: false });

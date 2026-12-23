@@ -626,7 +626,6 @@ export class ScatterChart extends BaseChart<
 
     this.addItem({
       element,
-      x: plotted.xValue,
       label: name ? `${name}: ${values}` : values,
       enter: (event) => {
         this.moveCursor(plotted, color);

@@ -61,6 +61,28 @@ test.describe('keyboard on a chart', () => {
     });
   }
 
+  test('Tab closes the tooltip, unless the pointer is on its mark', async ({ page }) => {
+    await openChart(page, 'bar');
+    const [first, second] = [marks(page).nth(0), marks(page).nth(1)];
+    const leave = () =>
+      page.evaluate(() => {
+        (document.activeElement as SVGElement).blur();
+      });
+    await first.focus();
+    await second.dispatchEvent('click');
+    await expect(tooltip(page)).toHaveCSS('opacity', '1');
+    await leave();
+    await expect(tooltip(page)).toHaveCSS('opacity', '0');
+
+    await first.focus();
+    await second.hover();
+    await leave();
+    await page.waitForTimeout(500); // longer than the tooltip takes to fade
+    await expect(tooltip(page)).toHaveCSS('opacity', '1');
+    await page.getByRole('heading', { level: 1 }).hover();
+    await expect(tooltip(page)).toHaveCSS('opacity', '0');
+  });
+
   test('focus stays on its chart while data streams in', async ({ page }) => {
     await page.goto('dashboard/');
     const chart = page.locator('.cyber-chart:has([data-item])').first();

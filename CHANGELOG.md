@@ -14,6 +14,24 @@ Each section below becomes that version's GitHub Release notes.
 
 ## [Unreleased]
 
+### Changed
+
+- Documentation comments are stripped from the ES module and CommonJS
+  JavaScript, making them about a fifth smaller when compressed. Type
+  declarations keep their docs.
+
+### Fixed
+
+- A click is always reported for the mark that was clicked, also when a hover
+  handler removes that mark, or when several marks have the same name.
+- A line chart no longer draws everything again on every frame while live data
+  is outside a fixed axis range.
+- The focus returns to a mark when `keyboard` is turned off and on again.
+- A candlestick chart does not call the formatter of its x axis when the labels
+  are hidden.
+- A destroyed chart no longer keeps its SVG in memory when the page still holds
+  the chart.
+
 ## [1.0.0] - 2026-12-22
 
 Upgrading from 0.3: see the

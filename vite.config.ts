@@ -57,6 +57,9 @@ const library: UserConfig = {
       external: PEERS,
       output: {
         exports: 'named',
+        // The docs are in the declarations. Bundlers need the annotations (`#__PURE__`) to drop
+        // what an app does not use.
+        comments: { legal: true, annotation: true, jsdoc: false },
         // Next.js App Router imports the React components from Server Components: the directive
         // marks the entry as a client boundary. Only the entry file, so the shared chunk stays neutral.
         banner: (chunk) => (chunk.isEntry && chunk.name === 'react/index' ? "'use client';" : ''),

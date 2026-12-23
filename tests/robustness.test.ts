@@ -422,6 +422,7 @@ describe('the formatter of an axis without names', () => {
     ['values of a scatter chart', 'scatter', 'yAxis', {}],
     ['x axis of a line chart', 'line', 'xAxis', {}],
     ['x axis of a scatter chart', 'scatter', 'xAxis', {}],
+    ['x axis of a candlestick chart', 'candlestick', 'xAxis', {}],
   ];
 
   it.each(cases)('is not called: %s', (_, type, axis, options) => {
@@ -574,19 +575,6 @@ describe('colours from outside', () => {
 });
 
 describe('a render under the pointer or the focus', () => {
-  it('reports a click for the mark that a hover handler has just drawn', () => {
-    const el = mount();
-    const chart = draw('bar', el);
-    const clicked = vi.fn();
-    chart.on('barHover', () => chart.update(points.map((point) => ({ ...point, y: 77 }))));
-    chart.on('barClick', clicked);
-    marks(el)[1].dispatchEvent(new MouseEvent('click', { bubbles: true }));
-    expect(clicked).toHaveBeenCalledTimes(1);
-    const [event] = clicked.mock.calls[0] as [{ target: Element; data: { point: DataPoint } }];
-    expect(event.data.point.y).toBe(77);
-    expect(event.target).toBe(marks(el)[1]);
-  });
-
   describe('and a click', () => {
     /** Clicks the first mark of a chart whose hover handler runs `change`, and returns what it says */
     function clicked(type: ChartType, change: (chart: AnyChart, el: Element) => void) {
@@ -615,49 +603,105 @@ describe('a render under the pointer or the focus', () => {
     }
     const reversed = (type: ChartType): unknown[] => (dataOf(type) as unknown[]).reverse();
 
-    it.each(MARKED)('%s reports the mark that was clicked, not the one it focused', (type) => {
-      const { label, said } = clicked(type, (_, el) => marks(el)[1].focus());
-      expect(said).toEqual([label]);
+    const CHANGES: Array<[string, (chart: AnyChart, el: Element, type: ChartType) => void]> = [
+      ['draws the same data again', (chart, _, type) => chart.update(dataOf(type))],
+      ['reverses the order', (chart, _, type) => chart.update(reversed(type))],
+      ['removes all marks', (chart) => chart.update([])],
+      ['destroys the chart', (chart) => chart.destroy()],
+      ['focuses another mark', (_, el) => marks(el)[1].focus()],
+    ];
+    it.each(CHANGES)('reports the mark that was clicked when a hover handler %s', (_, change) => {
+      for (const type of MARKED) {
+        const { label, said } = clicked(type, (chart, el) => change(chart, el, type));
+        expect(said, type).toEqual([label]);
+      }
     });
 
-    it.each(MARKED)('%s finds the mark again when the order changed', (type) => {
-      const { label, said } = clicked(type, (chart) => chart.update(reversed(type)));
-      expect(said).toEqual([label]);
+    // Neither the name nor the place on the axis tells these apart
+    it.each<[string, ChartType, object[]]>([
+      ['points without a name at one x', 'scatter', [2, 3].map((y) => ({ x: 1, y }))],
+      ['two series of one name', 'bar', ['a', 'b'].map((id) => ({ id, name: 'S', data: points }))],
+    ])('is not taken for its neighbour: %s', (_, type, data) => {
+      for (const left of [[data[0]], [data[1]], [...data].reverse()]) {
+        const el = mount();
+        const chart = draw(type, el, { data });
+        const heard: unknown[] = [];
+        for (const kind of ['pointHover', 'barHover'] as const) {
+          chart.on(kind, () => chart.update(left));
+        }
+        chart.on('pointClick', (event) => heard.push((event.data as { point: unknown }).point));
+        chart.on('barClick', (event) => {
+          heard.push((event.data as { series: DataSeries }).series.id);
+        });
+        const clickedMark = marks(el).find(
+          (mark) => !mark.getAttribute('aria-label')!.includes('3')
+        )!;
+        clickedMark.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+        expect(heard).toEqual([type === 'bar' ? 'a' : data[0]]);
+      }
     });
 
-    it.each(MARKED)('%s reports nothing for a mark that is gone', (type) => {
-      const { said } = clicked(type, (chart, el) => {
-        const [name] = labels(el)[0]!.split(': ');
-        const data = dataOf(type) as Array<{ label?: string; x?: unknown }>;
-        const rest = data.filter(({ label, x }) => !name.includes(String(label ?? x)));
-        expect(rest).toHaveLength(data.length - 1);
-        chart.update(rest);
-      });
-      expect(said).toEqual([]);
-    });
-
-    it('tells points without a name apart by their place on the x axis', () => {
-      const { said } = clicked('scatter', (chart) =>
-        chart.update([
-          { x: 0, y: 9 },
-          { x: 1, y: 7 },
-        ])
-      );
-      expect(said).toEqual(['x 1, y 7']);
-    });
-
-    it('tells marks with the same name apart by their place', () => {
-      const twice = ['a', 'b'].map((id) => ({ id, name: 'S', data: points }));
+    it('leaves the chart as its own handler left it', () => {
       const el = mount();
-      const chart = draw('bar', el, { data: twice });
-      const heard = vi.fn();
-      chart.on('barHover', () => chart.update(twice));
-      chart.on('barClick', ({ data }) => {
-        heard((data as { series: DataSeries }).series.id);
-      });
-      marks(el)[4].dispatchEvent(new MouseEvent('click', { bubbles: true }));
-      expect(heard.mock.calls).toEqual([['b']]);
+      const chart = draw('bar', el);
+      const click = (index: number) =>
+        marks(el)[index].dispatchEvent(new MouseEvent('click', { bubbles: true }));
+      let act = () => marks(el)[2].focus();
+      chart.on('barClick', () => act());
+      hover(marks(el)[0]);
+      click(0);
+      expect(tooltips()[0].textContent).toContain('Mar');
+      act = () => chart.destroy();
+      click(0);
+      expect(tooltips()).toHaveLength(0);
     });
+
+    it.each(MARKED)('%s enters a clicked mark when another mark is active', (type) => {
+      const el = mount();
+      const chart = draw(type, el);
+      const heard = vi.fn();
+      for (const kind of ['pointHover', 'barHover', 'segmentHover'] as const) chart.on(kind, heard);
+      const [first, second] = marks(el);
+      first.focus();
+      const previous = tooltips()[0].textContent;
+      second.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+      expect(heard).toHaveBeenCalledTimes(2);
+      expect(heard).toHaveBeenLastCalledWith(expect.objectContaining({ target: second }));
+      expect(tooltips()[0].textContent).not.toBe(previous);
+    });
+
+    it.each(MARKED)('%s dismisses a script-clicked mark when focus leaves', (type) => {
+      const el = mount();
+      draw(type, el);
+      const [first, second] = marks(el);
+      first.focus();
+      second.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+      expect(tooltips()).toHaveLength(1);
+      document.body.appendChild(document.createElement('button')).focus();
+      expect(tooltips()).toHaveLength(0);
+    });
+
+    // The pointer moved, but not onto the mark that the script clicked
+    it('dismisses it also when the tooltip follows the pointer', () => {
+      const el = mount();
+      draw('bar', el, { tooltip: { followCursor: true } });
+      const [first, second] = marks(el);
+      first.focus();
+      second.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+      first.dispatchEvent(new MouseEvent('mousemove', { bubbles: true }));
+      first.blur();
+      expect(tooltips()).toHaveLength(0);
+    });
+  });
+
+  it('leaves the focus where a click beside the marks put it', () => {
+    const el = mount();
+    const chart = draw('bar', el);
+    const svg = el.querySelector('svg')!;
+    svg.focus();
+    chart.update(points);
+    chart.setOptions({ theme: 'green' });
+    expect(document.activeElement).toBe(svg);
   });
 
   it.each(MARKED)('%s gives the focus to a mark when it has marks again', (type) => {
@@ -709,6 +753,21 @@ describe('a render under the pointer or the focus', () => {
     expect(marks(el).filter((mark) => mark.hasAttribute('tabindex'))).toHaveLength(0);
     expect(tooltips()).toHaveLength(0);
     expect(partner.querySelector('.cyber-chart__cursor')).toBeNull();
+  });
+
+  it('restores keyboard focus only when the chart still holds it', () => {
+    const el = mount();
+    const chart = draw('bar', el);
+    marks(el)[1].focus();
+    chart.setOptions({ keyboard: false });
+    expect(document.activeElement).toBe(el.querySelector('svg'));
+    chart.setOptions({ keyboard: true });
+    expect(marks(el)).toContain(document.activeElement);
+    chart.setOptions({ keyboard: false });
+    const input = document.body.appendChild(document.createElement('input'));
+    input.focus();
+    chart.setOptions({ keyboard: true });
+    expect(document.activeElement).toBe(input);
   });
 
   it.each(MARKED)('%s keeps focus and tooltip on the mark, without telling again', (type) => {
@@ -818,6 +877,67 @@ describe('a render under the pointer or the focus', () => {
 });
 
 describe('the container', () => {
+  it('updates accessibility text for subclass IDs containing selector characters', () => {
+    class Quoted extends LineChart {
+      protected override ref(name: string): string {
+        return `${super.ref(name)}"\\`;
+      }
+    }
+    const el = mount().attachShadow({ mode: 'open' }).appendChild(document.createElement('div'));
+    const chart = new Quoted(el, {
+      ...quiet,
+      data: points,
+      ariaLabel: 'Name',
+      description: 'Details',
+    });
+    const svg = chart.getSVG();
+    expect(svg.querySelector('title')?.textContent).toBe('Name');
+    expect(svg.querySelector('desc')?.textContent).toBe('Details');
+    chart.setOptions({ ariaLabel: 'New name', description: 'New details' });
+    expect(svg.querySelector('title')?.textContent).toBe('New name');
+    expect(svg.querySelector('desc')?.textContent).toBe('New details');
+  });
+
+  it.each(TYPES)('%s keeps accessibility text in its own elements after insertion', (type) => {
+    const el = mount();
+    const chart = draw(type, el, { ariaLabel: 'Chart name', description: 'Chart description' });
+    const svg = el.querySelector('svg')!;
+    const style = document.createElementNS('http://www.w3.org/2000/svg', 'style');
+    style.textContent = '.example { fill: red; }';
+    svg.prepend(style);
+    chart.setOptions({ theme: 'green' });
+    expect(style.textContent).toBe('.example { fill: red; }');
+    expect(svg.querySelector(`[id="${svg.getAttribute('aria-labelledby')}"]`)?.textContent).toBe(
+      'Chart name'
+    );
+    expect(svg.querySelector(`[id="${svg.getAttribute('aria-describedby')}"]`)?.textContent).toBe(
+      'Chart description'
+    );
+  });
+
+  it.each(TYPES)('%s holds nothing of its SVG once it is destroyed', (type) => {
+    const el = mount();
+    const chart = draw(type, el);
+    const svg = el.querySelector('svg')!;
+    if (marks(el)[0]) {
+      hover(marks(el)[0]);
+    }
+    chart.destroy();
+    const seen = new Set<object>();
+    const holdsSVG = (value: unknown): boolean => {
+      if (value instanceof Event) return holdsSVG(value.target);
+      if (value instanceof Node) return svg.contains(value);
+      if (!value || typeof value !== 'object' || seen.has(value)) return false;
+      if (!Array.isArray(value) && Object.getPrototypeOf(value) !== Object.prototype) return false;
+      seen.add(value);
+      return Object.values(value).some(holdsSVG);
+    };
+    expect(holdsSVG([{ group: svg.firstElementChild }])).toBe(true);
+    const held = Object.entries(chart).filter(([, value]) => holdsSVG(value));
+    expect(held.map(([name]) => name)).toEqual([]);
+    expect(() => chart.destroy()).not.toThrow();
+  });
+
   it.each(TYPES)('%s takes the place of the chart before it', (type) => {
     const el = mount();
     const first = draw(type, el);

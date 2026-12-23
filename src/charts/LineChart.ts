@@ -199,12 +199,8 @@ export class LineChart extends CartesianChart<ResolvedLineOptions> {
   /** Drawn series by index; streaming updates them in place */
   private plots: SeriesPlot[] = [];
   private entryAnimated = false;
-  /**
-   * Marks that still have the styles of an entry animation are built again. The first marks come
-   * with a full render: the role of the chart changes, and it may hold the focus for them.
-   */
-  private readonly drawLive = (): void =>
-    this.draw(!this.entryAnimated && (this.items.length > 0 || !this.options.showPoints));
+  /** Marks that still have the styles of an entry animation are built again */
+  private readonly drawLive = (): void => this.draw(!this.entryAnimated);
 
   constructor(container: HTMLElement | string, options: LineChartOptions) {
     super(container, mergeOptions(DEFAULT_OPTIONS, options), { width: 400, height: 300 });
@@ -280,7 +276,14 @@ export class LineChart extends CartesianChart<ResolvedLineOptions> {
     }
 
     const scales = this.calculateScales();
-    if (!this.renderSeries(scales, animate)) {
+    const bare = live && this.items.length === 0;
+    let complete = this.renderSeries(scales, animate);
+    if (bare && this.items.length > 0) {
+      // The first marks change the role of the chart, and it may hold the focus for them
+      this.items = [];
+      complete = false;
+    }
+    if (!complete) {
       this.render();
       return;
     }
