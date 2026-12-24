@@ -128,9 +128,9 @@ need the changes listed in the [changelog](CHANGELOG.md).
 ## How pull requests get merged
 
 This repository is maintained by [developerz.ai](https://developerz.ai). Its
-agent reviews every pull request, may ask for changes, and a maintainer
-merges it once you mark it ready for review, the `CI OK` check passes and every
-comment is resolved. The agent merges only its own and the dependency bots' pull
+agent reviews every pull request, may ask for changes, and a maintainer merges
+it once you mark it ready for review, the `CI OK` check passes and every comment
+is resolved. The agent merges only its own and the dependency bots' pull
 requests. The policy is in
 [`.dz/maintainer/maintainer.yml`](.dz/maintainer/maintainer.yml). Good to know:
 

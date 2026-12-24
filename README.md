@@ -402,8 +402,9 @@ builds target ES2022, the UMD bundle ES2020.
 
 **This project is maintained by [developerz.ai](https://developerz.ai).** Its
 maintainer agent triages issues, reviews every pull request, merges its own and
-the dependency bots' once CI passes (a maintainer merges the rest), and opens release pull requests. The policy
-is in [`.dz/maintainer/maintainer.yml`](.dz/maintainer/maintainer.yml). Breaking
+the dependency bots' once CI passes (a maintainer merges the rest), and opens
+release pull requests. The policy is in
+[`.dz/maintainer/maintainer.yml`](.dz/maintainer/maintainer.yml). Breaking
 changes and major releases stay with the owner.
 
 - **Using Cybercore Charts in your project?** Point your agent at
