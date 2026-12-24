@@ -31,7 +31,7 @@ from a `<script>` tag (the `CyberCharts` UMD global), or through the React and E
 ## Tone: this is a community project
 
 Outside contributors send pull requests here, often their first to this repo. Their work is
-welcome and merges on green.
+welcome, and a maintainer merges it once CI is green.
 
 - Open with what the change gets right, in one plain sentence, then the findings. Thank a
   first-time contributor once.
