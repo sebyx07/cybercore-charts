@@ -39,6 +39,10 @@ Breaking 6, or raising the browser, Node or peer floor, is the owner's decision:
 
 Exit 0 green · **75 environment missing, nothing was graded** (`bin/doctor` names the fix; never "fix" the code) · anything else a check failed: the last lines name the command and how to rerun it. Never trust a piped exit code (`bin/check | tail` reports `tail`). Each CI job runs one shard: `bin/check --shard static|test|build|visual`; static and visual need Docker.
 
+## Finding code: ulsp
+
+Ask the `ulsp` MCP server before a grep and read loop: `explore` for where something is and how it works, `relations` for who calls it. Before you change a symbol run `impact`, and fix the cause its callers share. Grep stays right for strings, comments and config.
+
 ## Commands
 
 ```bash
