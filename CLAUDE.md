@@ -1,11 +1,11 @@
 # cybercore-charts
 
-Zero-dependency SVG chart library with a cyberpunk look: ten chart types. TypeScript; React, Ember and custom-element adapters; npm `cybercore-charts`, served by jsDelivr and unpkg (`CyberCharts` UMD global), demo at https://sebyx07.github.io/cybercore-charts/. Public repo, default branch `main`, maintained by the developerz.ai agent (`.dz/`). Companion: cybercore-css, whose tokens the charts read.
+Zero-dependency SVG chart library with a cyberpunk look: ten chart types. TypeScript; React, Ember and custom-element adapters; npm `cybercore-charts`, served by jsDelivr and unpkg (`CyberCharts` UMD global), demo at https://sebyx07.github.io/cybercore-charts/. Public, maintained by the developerz.ai agent (`.dz/`). Companion: cybercore-css (its tokens).
 
 ## Response rules
 
-- Execute. No preamble. Lead with the action or the answer; disagree once, with the reason, when the request is wrong.
-- Read the code before claiming anything about it. Report what you verified, never what you assume.
+- Execute. Lead with the action or the answer; disagree once, with the reason, when the request is wrong.
+- Read the code before any claim about it. Report what you verified, not what you assume.
 - Terse. Commands, paths, option and token names stay exact.
 
 ## Coding rules
@@ -39,9 +39,7 @@ Breaking 6, or raising the browser, Node or peer floor, is the owner's decision:
 
 Exit 0 green · **75 environment missing, nothing was graded** (`bin/doctor` names the fix; never "fix" the code) · anything else a check failed: the last lines name the command and how to rerun it. Never trust a piped exit code (`bin/check | tail` reports `tail`). Each CI job runs one shard: `bin/check --shard static|test|build|visual`; static and visual need Docker.
 
-## Finding code: ulsp
-
-Ask the `ulsp` MCP server before a grep and read loop: `explore` for where something is and how it works, `relations` for who calls it. Before you change a symbol run `impact`, and fix the cause its callers share. Grep stays right for strings, comments and config.
+**Finding code:** ask the `ulsp` MCP server before grep: `explore`, `impact`.
 
 ## Commands
 
@@ -106,7 +104,7 @@ Merging a `package.json` version bump to `main` is the release: `release.yml` pr
 - **Versions move together.** `package.json`, `VERSION` in `src/index.ts`, and every `cybercore-charts@x.y.z` in `README.md` and `llms.txt` (guard: `bin/repo-guards`). After a release is on npm, `node demo/scripts/sync-cdn.mjs` refreshes the demo's CDN snippet.
 - **The tarball is checked, not trusted.** 0.1.0 to 0.2.0 shipped without their ESM, CJS and type files. `bun run check:package` installs the packed tarball (npm and bun) and imports every entry.
 - **Docs are part of the change.** An option, export or usage change updates `llms.txt`, `README.md` when a newcomer needs it, the demo, and `CHANGELOG.md` `## [Unreleased]`, in the same pull request. Snippets in both docs are type-checked by `bin/docs-check`: write real code, no `[...]` placeholders.
-- **Agent-read files are code.** `CLAUDE.md`, `.claude/`, `.dz/`, `.mcp.json`, `llms.txt`: no HTML comments, no invisible characters; this file stays under 12,000 characters (`bin/repo-guards`).
+- **Agent-read files are code.** `CLAUDE.md`, `.claude/`, `.dz/`, `.mcp.json`, `llms.txt`: no HTML comments or invisible characters; this file stays under 12,000 characters (`bin/repo-guards`).
 
 ## Never
 
