@@ -198,7 +198,7 @@ export abstract class BaseChart<
   /** Pointer on the active mark; undefined for keyboard focus */
   private activeEvent: MouseEvent | undefined;
   /** Marks to bring back after a render: the focused and the active one, none at -1 */
-  private resume: Array<{ index: number; key?: string }> = [];
+  private resume: Array<{ index: number; key?: string; label?: string }> = [];
   /** Marks are entered again after a render: the page heard about them before */
   private resuming = false;
   /** Stroke that the focus ring replaces on the focused mark */
@@ -517,6 +517,7 @@ export abstract class BaseChart<
     this.resume = [this.itemFor(focus), this.activeItem].map((item) => ({
       index: items.indexOf(item as ChartItem),
       key: keyOf(item),
+      label: item?.label,
     }));
     // Without marks for the keyboard, the chart holds the focus for the first one that comes
     if (focus === this.svg && !items[0]?.element.hasAttribute('tabindex')) {
@@ -532,16 +533,19 @@ export abstract class BaseChart<
    */
   private resumeItems(): void {
     const { activeEvent } = this;
-    const [focused = -1, active = -1] = this.resume.map(({ index, key }) => {
-      let found = -1;
-      this.items.forEach((item, i) => {
-        const nearer = found < 0 || Math.abs(i - index) < Math.abs(found - index);
-        if (index >= 0 && keyOf(item) === key && nearer) {
-          found = i;
+    const { items } = this;
+    const [focused = -1, active = -1] = this.resume.map(({ index, key, label }) => {
+      // When the mark is gone, the one that has its place now
+      let found = index;
+      let least = Infinity;
+      items.forEach((item, i) => {
+        // Of several with one key the one that reads the same, else the nearest
+        const away = Math.abs(i - index) + (item.label === label ? 0 : items.length);
+        if (index >= 0 && keyOf(item) === key && away < least) {
+          [found, least] = [i, away];
         }
       });
-      // When the mark is gone, the one that has its place now
-      return found < 0 ? index : found;
+      return found;
     });
     this.resume = [];
     if (focused < 0 && active < 0) {

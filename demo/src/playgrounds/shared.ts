@@ -75,8 +75,11 @@ export const SHOW_GRID_Y: Control = {
   help: 'Grid lines from the y axis.',
 };
 
-/** How the values of an axis are spread */
-export function axisScale(axis: 'xAxis' | 'yAxis', label: string): Control {
+/**
+ * How the values of an axis are spread
+ * @param where - For a chart that has its values on this axis only sometimes: when that is
+ */
+export function axisScale(axis: 'xAxis' | 'yAxis', label: string, where = ''): Control {
   return {
     kind: 'select',
     key: `${axis}.scale`,
@@ -86,7 +89,7 @@ export function axisScale(axis: 'xAxis' | 'yAxis', label: string): Control {
       { value: 'log', label: 'Logarithmic' },
     ],
     default: 'linear',
-    help: 'Logarithmic gives every power of ten the same room. It has no place for zero and negative values: they are left out.',
+    help: `${where}Logarithmic gives every power of ten the same room. It has no place for zero and negative values: they are left out.`,
   };
 }
 

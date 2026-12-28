@@ -31,6 +31,7 @@ interface PointItem extends ChartItem {
 
 /** A pointer that is down */
 interface Press {
+  id: number;
   x: number;
   /** Where it went down on the axis */
   place: number;
@@ -122,10 +123,8 @@ export abstract class ZoomChart<
   /** @internal Tells the page what is shown when that changed, or when a gesture ended */
   protected tellZoom(silent?: boolean): void {
     const { axisX, zoomView, zoomActive: active } = this;
-    if (axisX.values.length === 0) {
-      return;
-    }
-    const [from, to] = axisX.rangeOf(this.shownSpan());
+    // Without data there are no ends
+    const [from = NaN, to = NaN] = axisX.rangeOf(this.shownSpan());
     const data: ZoomEventData = { from, to, zoomed: zoomView !== null, active };
     // The ends of the whole axis are no news
     const told = zoomView || active ? JSON.stringify(data) : '';
@@ -138,14 +137,16 @@ export abstract class ZoomChart<
 
   /** Shows a span, or as much more as it takes to see two points */
   private showSpan([from, to]: Span, linked?: boolean): void {
-    const { places, half } = this.axisX;
+    const { places, half, ends } = this.axisX;
     const before = places.filter((place) => place < from);
     const after = places.filter((place) => place > to);
-    const few = places.length - before.length - after.length < 2;
-    this.setZoomView(
-      few ? [(before.pop() ?? from) - half, (after[0] ?? to) + half] : [from, to],
-      linked
-    );
+    const missing = 2 - (places.length - before.length - after.length);
+    if (missing > 0 && from <= ends[1] && to >= ends[0]) {
+      // The next one on either side, or as many as are missing where only one side has data
+      from = (before.slice(after.length > 0 ? -1 : -missing)[0] ?? from) - half;
+      to = (after.slice(0, before.length > 0 ? 1 : missing).pop() ?? to) + half;
+    }
+    this.setZoomView([from, to], linked);
   }
 
   /** Redraws after the view changed. The focus stays on its point, or goes to the nearest one */
@@ -201,7 +202,8 @@ export abstract class ZoomChart<
 
   /**
    * Shows the x axis from one x value to another, both included; also without the `zoom` option.
-   * An x value that the axis does not have shows all of it.
+   * Numbers and dates may lie between two points. A name that the axis does not have, or a range
+   * beside the axis, shows all of it.
    */
   zoomTo(from: X, to: X): void {
     this.zoomBetween([from, to]);
@@ -349,6 +351,8 @@ export abstract class ZoomChart<
       const [low, high] = this.shownSpan();
       this.showSpan([place - (place - low) * factor, place + (high - place) * factor]);
     };
+    /** Whether an event is of the pointer that is down, not of another finger */
+    const isPress = (event: PointerEvent) => event.pointerId === this.zoomPress?.id;
     const release = () => {
       this.zoomPress = null;
       this.drawSelection();
@@ -360,12 +364,18 @@ export abstract class ZoomChart<
       if (event.isPrimary && !event.button && place === clamp(place, ...this.shownSpan())) {
         // A finger has no Shift key: it moves what is zoomed
         const pan = config().drag === 'pan' || event.shiftKey || event.pointerType === 'touch';
-        this.zoomPress = { x: event.clientX, place, pan: pan && this.zoomView !== null, to: NaN };
+        this.zoomPress = {
+          id: event.pointerId,
+          x: event.clientX,
+          place,
+          pan: pan && this.zoomView !== null,
+          to: NaN,
+        };
       }
     });
     on('pointermove', (event) => {
       const { zoomPress: press } = this;
-      if (!press) {
+      if (!press || !isPress(event)) {
         return;
       }
       if (!event.buttons) {
@@ -386,18 +396,24 @@ export abstract class ZoomChart<
         }
       }
     });
-    on('pointerup', () => {
-      const range = this.selection();
-      release();
-      if (range) {
-        this.showSpan(range);
+    on('pointerup', (event) => {
+      if (isPress(event)) {
+        const range = this.selection();
+        release();
+        if (range) {
+          this.showSpan(range);
+        }
       }
     });
     // The browser took the pointer: for scrolling, or with the window
-    on('pointercancel', release);
-    on('lostpointercapture', ({ target }) => {
+    on('pointercancel', (event) => {
+      if (isPress(event)) {
+        release();
+      }
+    });
+    on('lostpointercapture', (event) => {
       // A finger is captured by what it touches first, which loses it to the chart
-      if (target === svg) {
+      if (event.target === svg && isPress(event)) {
         release();
       }
     });
@@ -421,7 +437,7 @@ export abstract class ZoomChart<
     });
 
     on('keydown', (event) => {
-      if (isShortcut(event)) {
+      if (isShortcut(event) || !this.keyboardEnabled()) {
         return;
       }
       const { key } = event;

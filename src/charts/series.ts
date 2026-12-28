@@ -119,6 +119,8 @@ export function seriesTable(
   xLabel?: string,
   totals?: Totals
 ): ChartDataTable {
+  /** What a series counts with where it has no value */
+  const partOf = (part?: number) => (part === undefined ? '' : `≈ ${formatNumber(part, locale)}`);
   const rows = new Map<string | number, string[]>();
   series.forEach((s, column) => {
     for (const point of s.data) {
@@ -127,22 +129,23 @@ export function seriesTable(
       }
       const key = xKey(point.x);
       let row = rows.get(key);
+      // Without a place on the axis a point is in no stack
+      const sums = totals?.get(key);
       if (!row) {
         // Rows past the limit are only counted
-        row = rows.size < MAX_TABLE_ROWS ? [nameOf(point), ...series.map(() => '')] : UNSHOWN;
+        row =
+          rows.size < MAX_TABLE_ROWS
+            ? [nameOf(point), ...series.map((_, i) => partOf(sums?.parts[i]))]
+            : UNSHOWN;
         if (totals && row.length > 0) {
-          const between = (part?: number) =>
-            part === undefined ? '' : `≈ ${formatNumber(part, locale)}`;
-          // Without a place on the axis a point is in no stack
-          const sums = totals.get(key);
-          row.splice(1, sums ? series.length : 0, ...(sums?.parts.map(between) ?? []));
           row.push(sums ? formatNumber(sums.total, locale) : '');
         }
         rows.set(key, row);
       }
       if (row.length > 0) {
         const counts = !totals || s.visible !== false;
-        row[column + 1] = counts && hasValue(point) ? formatNumber(point.y, locale) : '';
+        row[column + 1] =
+          counts && hasValue(point) ? formatNumber(point.y, locale) : partOf(sums?.parts[column]);
       }
     }
   });

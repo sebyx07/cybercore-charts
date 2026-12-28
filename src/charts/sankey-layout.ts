@@ -9,6 +9,8 @@
  * sort and to count crossings in a Fenwick tree, and MAX_WORK bounds the passes of a large graph.
  * `placeFlow` runs on every resize: a fixed number of O(S) scans. 200 nodes with 1,000 links in 7
  * columns take about 50 ms and 5 ms; full of cycles, which makes many columns, about 130 and 100.
+ * S grows with links times columns, so MAX_LANES bounds it: past that, the longest links run behind
+ * the nodes.
  */
 
 import { clamp, lerp, round } from '../utils/math';
@@ -29,7 +31,7 @@ export interface FlowPlan {
   columnOf: number[];
   columns: Stop[][];
   nodes: Stop[];
-  /** The parts of each link. One that returns is a single part, from its source to its target */
+  /** The parts of each link. One that returns, or has no lanes, is one part from end to end */
   strandsOf: Strand[][];
   /** Ways back below the columns, and the one of each link that closes a cycle */
   lanes: ReturnLane[];
@@ -110,9 +112,39 @@ const SORTING_PASSES = 3;
 const REACH = 8;
 /** Links looked at while untangling: a graph of thousands gets fewer passes, not a frozen page */
 const MAX_WORK = 8_000;
+/** Lanes of all links together: 200 nodes with 1,000 links full of cycles need about 17,000 */
+const MAX_LANES = 20_000;
 const PLACING_PASSES = 8;
 /** Below this, weighted crossings are what rounding leaves */
 const NO_CROSSINGS = 1e-12;
+
+/**
+ * Column of each node by the longest way to it. A cycle has no start: there the ways begin at the
+ * first of its nodes
+ */
+function longestWays(next: number[][]): number[] {
+  const columnOf = next.map(() => 0);
+  const waitsFor = next.map(() => 0);
+  next.flat().forEach((node) => waitsFor[node]++);
+  const open = new Set(next.keys());
+  const queue = [...open].filter((node) => waitsFor[node] === 0);
+  while (open.size > 0) {
+    if (queue.length === 0) {
+      const [first] = open;
+      queue.push(first);
+    }
+    for (const node of queue.splice(0)) {
+      open.delete(node);
+      for (const target of next[node].filter((other) => open.has(other))) {
+        columnOf[target] = Math.max(columnOf[target], columnOf[node] + 1);
+        if (--waitsFor[target] === 0) {
+          queue.push(target);
+        }
+      }
+    }
+  }
+  return columnOf;
+}
 
 /**
  * Columns by the longest way from a node without a source. Links are added from the largest to the
@@ -124,14 +156,17 @@ function findColumns(
   links: Flow[],
   align: SankeyAlign
 ): { columnOf: number[]; returns: number[] } {
-  const columnOf = new Array<number>(count).fill(0);
-  const next = Array.from({ length: count }, (): number[] => []);
+  const all = Array.from({ length: count }, (): number[] => []);
+  links.forEach(({ source, target }) => all[source].push(target));
+  // A link that leads on in these columns closes no cycle. Without cycles, every link does
+  const order = longestWays(all);
+  const next = all.map((): number[] => []);
   const returns: number[] = [];
   const bySize = [...links.keys()].sort((a, b) => links[b].value - links[a].value);
   for (const index of bySize) {
     const { source, target } = links[index];
-    if (columnOf[target] <= columnOf[source]) {
-      const moved = new Map([[target, columnOf[source] + 1]]);
+    if (order[target] <= order[source]) {
+      const moved = new Map([[target, order[source] + 1]]);
       const queue = [target];
       for (const node of queue) {
         if (node === source) {
@@ -139,7 +174,7 @@ function findColumns(
         }
         const column = (moved.get(node) ?? 0) + 1;
         for (const other of next[node]) {
-          if ((moved.get(other) ?? columnOf[other]) < column) {
+          if ((moved.get(other) ?? order[other]) < column) {
             moved.set(other, column);
             queue.push(other);
           }
@@ -149,11 +184,12 @@ function findColumns(
         returns.push(index);
         continue;
       }
-      moved.forEach((column, node) => (columnOf[node] = column));
+      moved.forEach((column, node) => (order[node] = column));
     }
     next[source].push(target);
   }
 
+  const columnOf = longestWays(next);
   const last = columnOf.reduce((max, column) => Math.max(max, column), 0);
   const fed = new Set(next.flat());
   const aligned = [...columnOf];
@@ -442,8 +478,15 @@ export function planFlow(
   const nodes = columnOf.map((column, node) =>
     addStop(column, Math.max(inflow[node], outflow[node], SMALLEST_WEIGHT), true)
   );
+  // The shortest links come first, so as few as possible do without lanes
+  const spanOf = links.map(({ source, target }) => columnOf[target] - columnOf[source]);
+  let room = MAX_LANES;
+  const direct = [...links.keys()]
+    .sort((a, b) => spanOf[a] - spanOf[b])
+    .filter((index) => (room -= Math.max(0, spanOf[index] - 1)) < 0);
+  const late = new Set([...direct, ...laneOf.keys()]);
   const strandsOf = links.map(({ source, target }, index): Strand[] => {
-    if (laneOf.has(index)) {
+    if (late.has(index)) {
       return [];
     }
     const weight = weights[index];
@@ -458,7 +501,8 @@ export function planFlow(
   });
   const ordered = untangle(columns, iterations);
   // Returning links take the far end of a node, the outermost one first, so they do not cross
-  for (const [index] of [...laneOf].sort(([, a], [, b]) => b - a)) {
+  const returning = [...laneOf].sort(([, a], [, b]) => b - a).map(([index]) => index);
+  for (const index of [...direct, ...returning]) {
     const { source, target } = links[index];
     strandsOf[index] = [connect(nodes[source], nodes[target], weights[index], 0)];
   }

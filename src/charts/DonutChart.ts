@@ -98,6 +98,8 @@ const MIN_RING = 40;
 const LABEL_OFFSET = 20;
 /** Gap between a label and the plot edge */
 const LABEL_EDGE = 4;
+/** Segment under the pointer or the focus */
+const LIFTED = 'scale(1.05)';
 
 /** Moves the labels on one side apart, away from the widest part of the ring */
 function spread(labels: Point[], centerY: number): void {
@@ -304,7 +306,13 @@ export class DonutChart extends BaseChart<ResolvedDonutOptions, DonutSegment[]> 
           GROWN,
           this.options.animation,
           this.staggerDelay(index, count),
-          (run) => this.nextFrame(run)
+          (run) =>
+            this.nextFrame(() => {
+              run();
+              if (this.activeItem?.element === path) {
+                path.style.transform = LIFTED;
+              }
+            })
         );
       }
       group.appendChild(path);
@@ -325,7 +333,7 @@ export class DonutChart extends BaseChart<ResolvedDonutOptions, DonutSegment[]> 
           // That of the entry animation is slow, and starts late for the last segments
           path.style.transition = 'transform 200ms';
         }
-        path.style.transform = 'scale(1.05)';
+        path.style.transform = LIFTED;
         this.emit('segmentHover', {
           type: 'segmentHover',
           target: path,

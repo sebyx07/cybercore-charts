@@ -144,6 +144,26 @@ describe('stacked: true', () => {
     expect(el.querySelector('title')!.textContent).toBe('Stacked area chart');
   });
 
+  it.each([
+    ['linear', '≈ 5', '6'],
+    ['stepAfter', '≈ 0', '1'],
+    ['stepBefore', '≈ 10', '11'],
+    ['step', '≈ 0', '1'],
+  ] as const)('counts a series with %s lines where its line is', (interpolation, part, total) => {
+    const data = [line('a', at([0, 10], [0, 10])), line('b', at([interpolation === 'step' ? 4 : 5], [1]))]; // prettier-ignore
+    const { el } = draw(data, { interpolation });
+    expect(texts(el, 'tbody tr:last-child td')).toEqual([part, '1', total]);
+  });
+
+  it('shows the point that counts on a linked chart, when there are two at one x value', () => {
+    const data = [line('a', at([0, 1, 1], [1, 10, 20])), line('b', at([0, 1], [1, 5]))];
+    const { el, chart } = draw(data, { syncGroup: 'twice' });
+    chart.showLinkedX(1);
+    expect(tooltip()).toBe('a1: 20b1: 5Total: 25');
+    const marks = [...el.querySelectorAll('.cyber-chart__cursor--point')];
+    expect(marks.map((mark) => mark.getAttribute('d')!.split(' ')[2])).toEqual(['73', '68']);
+  });
+
   it('says the total once for linked charts, and lifts their marks', () => {
     const data = [line('a', at([0, 10], [10, 20])), line('b', at([0, 10], [30, 5]))];
     const first = draw(data, { syncGroup: 'stack' });
@@ -218,6 +238,17 @@ describe('the table of a stack', () => {
       ['1', '10', '≈ 5', '', '15'],
       ['2', '10', '6', '1', '17'],
     ]);
+  });
+});
+
+describe('a missing value in the table of a stack', () => {
+  const data = [line('a', at([0, 1, 2], [10, 10, 10])), line('b', at([0, 1, 2], [4, null, 6]))];
+  const row = (options: Partial<LineChartOptions>) =>
+    texts(draw(data, options).el, 'tbody tr:nth-child(2) td');
+
+  it('is filled in where the line goes on, and empty where it breaks', () => {
+    expect(row({ connectNulls: true })).toEqual(['10', '≈ 5', '15']);
+    expect(row({})).toEqual(['10', '', '10']);
   });
 });
 

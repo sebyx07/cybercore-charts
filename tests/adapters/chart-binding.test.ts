@@ -123,6 +123,22 @@ describe('ChartBinding', () => {
     expect(binding.chart?.options).toEqual({ data: [1] });
   });
 
+  it('rebuilds with the next update when the page threw before the rebuild', () => {
+    const initial: FakeOptions = { data: [1], theme: 'magenta' };
+    const binding = new ChartBinding(FakeChart, mount(), initial);
+    const first = binding.chart;
+    const fail = () => {
+      throw new Error('from the page');
+    };
+
+    expect(() => binding.update({ data: [1] }, {}, fail)).toThrow('from the page');
+    expect(binding.chart).toBe(first);
+    binding.update({ data: [1] });
+
+    expect(first?.destroy).toHaveBeenCalledOnce();
+    expect(binding.chart?.options).toEqual({ data: [1] });
+  });
+
   it('calls the handler of the latest update, without re-subscribing', () => {
     const first = vi.fn();
     const second = vi.fn();

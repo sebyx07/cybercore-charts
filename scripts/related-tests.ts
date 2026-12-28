@@ -11,11 +11,14 @@ const ROOT = resolve(import.meta.dirname, '..');
 const list = process.argv[2] === '--list';
 const paths = process.argv.slice(list ? 3 : 2);
 
-/** Tests that run these files instead of importing them */
+/** Tests that run or copy these files instead of importing them */
 const RUN_BY: Record<string, RegExp> = {
   'tests/bin-scripts.test.ts': /^bin\//,
+  'tests/gate-tools.test.ts':
+    /^(eslint(\.leaks)?\.config\.js|scripts\/ember-modules\.ts|(demo\/)?tsconfig(\.\w+)?\.json)$/,
   'tests/gate.test.ts':
     /^(bin\/(_dx\.sh|check|docs-check|repo-guards)|\.github\/.+|scripts\/(visual\.sh|related-tests\.ts))$/,
+  'tests/release.test.ts': /^scripts\/changelog-notes\.sh$/,
   'tests/scaffold.test.ts': /^bin\/(_new-chart\.mjs|new)$/,
 };
 

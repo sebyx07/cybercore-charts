@@ -220,6 +220,9 @@ describe('<cyber-chart>', () => {
   it.each([
     [`data='{"a":1}'`, /data must be an array/, 1],
     [`type="gauge" data='"high"'`, /data must be a number/, 1],
+    [`type="sankey" data='{}'`, /data must be an array or { nodes, links }/, 1],
+    [`type="sankey" data='{"nodes":[{"id":"a"}],"links":5}'`, /or { nodes, links }/, 1],
+    [`type="sankey" data='{"links":[]}'`, null, 1],
     [`type="gauge" data="null"`, null, 1],
     [`data="null" options="null"`, null, 1],
     [`data='[1,null,"x",{}]'`, null, 1],

@@ -70,7 +70,8 @@ describe('a size that cannot be drawn', () => {
   it('draws a finite number of ticks on a gauge', () => {
     const el = mount();
     new GaugeChart(el, { ...quiet, value: 4, tickCount: 5000 });
-    expect(el.querySelectorAll('.cyber-chart__tick').length).toBeLessThanOrEqual(1001);
+    // A thousand steps have a tick at both ends
+    expect(el.querySelectorAll('.cyber-chart__tick')).toHaveLength(1001);
   });
 
   it('rounds no cell by less than nothing', () => {
@@ -403,13 +404,36 @@ describe('texts and the room they have', () => {
     expect(Math.max(...inside)).toBeLessThan(165 - 10 - 5);
   });
 
+  it('formats no value of a gauge but the one it shows', () => {
+    // A page may know a text for its own values only
+    const texts = new Map([[42, 'Fine']]);
+    const formatValue = vi.fn((value: number) => texts.get(value)!.toUpperCase());
+    const el = mount();
+    const thresholds = [{ value: 60, label: 'Low' }, { value: 100, label: 'High' }]; // prettier-ignore
+    new GaugeChart(el, { ...quiet, value: 42, thresholds, formatValue });
+    expect(el.querySelector('.cyber-chart__value-text')!.textContent).toBe('FINE');
+    expect(new Set(formatValue.mock.calls.flat())).toEqual(new Set([42]));
+  });
+
+  it('keeps the names of gauge zones clear of a value that grows', () => {
+    const el = mount();
+    const size = { width: 240, height: 240, max: 100_000 };
+    const chart = new GaugeChart(el, { ...quiet, ...size, value: 1, thresholds: [
+      { value: 30_000, label: 'Low' }, { value: 70_000, label: 'Mid' }, { value: 100_000, label: 'High' },
+    ] }); // prettier-ignore
+    chart.update(98_765);
+    const texts = boxesOf(el, '.cyber-chart__static text, .cyber-chart__value-text');
+    expect(texts.length).toBeGreaterThan(5);
+    expect(touching(texts)).toEqual([]);
+  });
+
   it('says the zones of a gauge in its description, whether they are drawn or not', () => {
     const el = mount();
     new GaugeChart(el, { ...quiet, ...temperature, width: 120, height: 120 });
     expect(el.querySelectorAll('.cyber-chart__threshold-label')).toHaveLength(0);
     expect(el.querySelector('desc')!.textContent).toBe(
       '612 °C (Elevated) on a scale from 200 to 900. ' +
-        'Zones: Nominal to 550 °C, Elevated to 750 °C, Critical to 900 °C.'
+        'Zones: Nominal to 550, Elevated to 750, Critical to 900.'
     );
   });
 });
@@ -530,6 +554,16 @@ describe('groups of options with numbers that are none', () => {
   });
 });
 
+describe('texts among the options', () => {
+  it('may read like a number that is none', () => {
+    const el = mount();
+    const data = [{ x: 'a', y: 'r', value: 1 }];
+    createChart('heatmap', el, { ...quiet, data, xAxis: { label: 'Infinity' } });
+    const headings = [...el.querySelectorAll('th[scope="col"]')].map((th) => th.textContent);
+    expect(headings).toContain('Row / Infinity');
+  });
+});
+
 describe('the focus after an update', () => {
   const candle = (x: number, close: number) => ({ x, open: 1, high: 9, low: 0, close });
   /** Data, and data with new values where the mark that had the focus moved one place on */
@@ -552,6 +586,17 @@ describe('the focus after an update', () => {
       chart.update(after as never);
       expect(name()).toBe(focused);
     }
+  });
+
+  it('tells two segments of one name apart by their values', () => {
+    const el = mount();
+    const data = [{ label: 'a', value: 3 }, { label: 'a', value: 5 }]; // prettier-ignore
+    const chart = new DonutChart(el, { ...quiet, data });
+    marks(el)[0].focus();
+    const focused = document.activeElement!.getAttribute('aria-label');
+    chart.setOptions({ sortSegments: 'desc' });
+    expect(document.activeElement).toBe(marks(el)[1]);
+    expect(document.activeElement!.getAttribute('aria-label')).toBe(focused);
   });
 
   it('goes by the label where a chart gives its marks no key, and else by the place', () => {
@@ -629,6 +674,24 @@ describe('a donut segment under the pointer', () => {
     expect(last.style.transition).toBe('transform 200ms');
   });
 
+  it('stays large when the entry animation starts under it', () => {
+    const frames: FrameRequestCallback[] = [];
+    vi.stubGlobal('requestAnimationFrame', (run: FrameRequestCallback) => frames.push(run));
+    const el = mount();
+    const chart = new DonutChart(el, { data: segments });
+    const scales = () => {
+      frames.splice(0).forEach((run) => run(0));
+      return marks(el).slice(0, 2).map(({ style }) => style.transform); // prettier-ignore
+    };
+    hover(marks(el)[0]);
+    expect(scales()).toEqual(['scale(1.05)', 'scale(1)']);
+    // New data plays it again, under a pointer that rests
+    chart.update(segments.map(({ label, value }) => ({ label, value: value + 1 })));
+    expect(scales()).toEqual(['scale(1.05)', 'scale(1)']);
+    marks(el)[0].closest('svg')!.dispatchEvent(new MouseEvent('mouseleave'));
+    expect(scales()).toEqual(['scale(1)', 'scale(1)']);
+  });
+
   it('does not move without animations', () => {
     const el = mount();
     new DonutChart(el, { ...quiet, data: segments });
@@ -669,6 +732,12 @@ describe('a responsive gauge', () => {
     expect(width()).toBe('250');
     frames.splice(0).forEach((run) => run(0));
     expect(width()).toBe('200');
+    // Only the last one of several sizes counts
+    resize(150, 250);
+    resize(200, 250);
+    frames.splice(0).forEach((run) => run(0));
+    expect(width()).toBe('200');
+    resize(150, 250);
     chart.destroy();
     expect(() => frames.splice(0).forEach((run) => run(0))).not.toThrow();
   });

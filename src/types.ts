@@ -343,7 +343,8 @@ export interface LineChartOptions extends BaseChartOptions {
    * ones downwards from zero; 'percent' shows each as a share of all the values at its `x`, and
    * the y axis, annotations included, is in percent. The tooltip and the data table add the total.
    * A series counts with its line where only others have a point, and with nothing where its value
-   * is missing or its line has ended. Needs one value per `x` in each series: the last one counts
+   * is missing or its line has ended. One whose sign changes passes to the other side of the stack
+   * between two points. Needs one value per `x` in each series: the last one counts
    */
   stacked?: boolean | 'percent';
   /**
@@ -355,7 +356,7 @@ export interface LineChartOptions extends BaseChartOptions {
    * selects until then; `wheel: false` leaves the wheel to the page. A zoomed chart stays on its
    * data: a view that ends with the newest point follows `append()`, a view of categories stays on
    * its names, and one whose data is gone shows everything. So does switching `zoom` off. Charts of
-   * a `syncGroup` with `zoom` show the same range
+   * a `syncGroup` with `zoom` show the same range; new data moves the view of each by itself
    */
   zoom?: boolean | { drag?: 'select' | 'pan'; wheel?: boolean };
   /**
@@ -1178,7 +1179,10 @@ export interface ChartEvent<T = unknown> {
  * gesture, and when new data moves or ends a zoom
  */
 export interface ZoomEventData {
-  /** First x value shown. Between two points on an axis of numbers or dates, else a category */
+  /**
+   * First x value shown. Between two points on an axis of numbers or dates, else a category; NaN
+   * without data
+   */
   from: DataPoint['x'];
   /** Last x value shown */
   to: DataPoint['x'];

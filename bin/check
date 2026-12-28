@@ -151,7 +151,7 @@ add_file_steps() {
       src/react/*.tsx | demo/src/*.tsx) if grep -q '&&' "$path"; then jsx+=("$path"); fi ;;
     esac
     case "$path" in
-      src/* | tests/* | scripts/* | bin/* | .github/* | *.config.*) tested+=("$path") ;;
+      src/* | tests/* | scripts/* | bin/* | .github/* | *.config.* | *tsconfig*.json) tested+=("$path") ;;
     esac
   done
   [ "${#js[@]}" -eq 0 ] || add_step lint '' "bun lint --no-script ${js[*]@Q}"

@@ -148,7 +148,7 @@ const line = new LineChart('#traffic', {
 
 - `showPoints: false` also removes tooltips, events and keyboard access: they belong to the points.
 - A series longer than `maxPoints` is simplified before drawing; 0 turns that off. A zoomed chart counts only what it shows, so detail appears.
-- `stacked: true` adds the series up, negative values downwards from zero; `'percent'` shows shares of the total at each `x`, and the y axis and annotations are in percent. Areas are always filled. Tooltip and data table show the value itself and the total. Series need not have the same `x` values: where only others have a point, a series counts with its line; where its value is missing, with nothing. The table marks such values with ≈.
+- `stacked: true` adds the series up, negative values downwards from zero; `'percent'` shows shares of the total at each `x`, and the y axis and annotations are in percent. Areas are always filled. Tooltip and data table show the value itself and the total. Series need not have the same `x` values: where only others have a point, a series counts with its line; where its value is missing, with nothing. A series whose sign changes passes to the other side of the stack between two points. The table marks such values with ≈.
 
 ### Zoom and pan (line)
 
@@ -175,10 +175,10 @@ traffic.resetZoom();
 - Touch: a sideways drag selects a range, and moves along once zoomed. Up and down scrolls the page.
 - Keyboard, on a focused point, or on the chart itself with `showPoints: false`: + and - zoom, Shift with an arrow key moves, Escape resets (the first Escape closes an open tooltip).
 - `zoom: { drag: 'pan' }`: once zoomed, a drag moves without Shift; until then it selects. `{ wheel: false }` leaves the wheel to the page. Switching `zoom` off shows everything.
-- `zoomTo(from, to)` includes both ends, takes them in either order, and works without the `zoom` option. An `x` the axis does not have shows everything. At least two points stay in view.
+- `zoomTo(from, to)` includes both ends, takes them in either order, and works without the `zoom` option. On an axis of numbers or dates they may lie between points, and one beyond the axis is moved to its end; a category that the axis does not have, or a range beside it, shows everything. At least two points stay in view.
 - The y axis follows the values in view. A view that ends at the newest point follows `append()`; any other view stays on its values, or names, until they are gone.
-- The `zoom` event comes with every step of a gesture (`active: true`), once at its end (`active: false`), and when new data moves or ends the view. Wait for `active: false` before loading data. In React keep `data` in `useMemo` when `onZoom` sets state.
-- Charts of one `syncGroup` that have `zoom` share the range; only the one that was moved emits `zoom`. A chart that joins the group takes its range.
+- The `zoom` event comes with every step of a gesture (`active: true`), once at its end (`active: false`), and when new data moves or ends the view. `from` and `to` are `NaN` when the chart has no data. Wait for `active: false` before loading data. In React keep `data` in `useMemo` when `onZoom` sets state.
+- Charts of one `syncGroup` that have `zoom` share the range; only the one that was moved emits `zoom`. A chart that joins the group takes its range. New data moves the view of each chart by itself, so charts that get the same data keep the same range.
 - `toSVG()` and `toPNG()` export what is in view.
 
 ### Logarithmic axes (line, bar and scatter)
@@ -807,7 +807,7 @@ Colours are CSS custom properties with built-in fallbacks: a chart follows cyber
 ## Accessibility
 
 - The root SVG has a `<title>` (`ariaLabel`) and a `<desc>` (`description`, or a generated summary). A visually hidden table of the data follows it (`dataTable`, up to 500 rows).
-- Keyboard: one tab stop per chart, arrow keys, Page Up/Page Down (ten marks) and Home/End move between marks, Enter or Space activates, Escape closes the tooltip.
+- Keyboard: a chart with data marks has one tab stop; arrow keys, Page Up/Page Down (ten marks) and Home/End move between the marks, Enter or Space activates, Escape closes the tooltip. A sparkline and a gauge have no tab stop, and neither has a line chart with `showPoints: false`, unless it has `zoom`: then the chart itself takes the zoom keys.
 - No animation when the system asks for reduced motion or an ancestor has `data-motion="reduce"`; higher contrast with the system setting or `data-contrast="high"`.
 - With forced colours (Windows contrast themes) charts draw in system colours, with or without the stylesheet; colours set through options stay as given.
 - Series are told apart by name in the legend, the tooltip and the table, and by marker shape on radar and scatter charts.

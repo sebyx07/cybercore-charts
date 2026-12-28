@@ -78,7 +78,10 @@ interface Entry {
 }
 
 /** An entry on the screen, in plot coordinates */
-interface Mark extends Entry, BarShape {}
+interface Mark extends Entry, BarShape {
+  /** Share of the drawn part that is done; undefined without progress */
+  done: number | undefined;
+}
 
 interface Tick {
   value: number;
@@ -410,15 +413,19 @@ export class TimelineChart extends BaseChart<ResolvedTimelineOptions, TimelineLa
     const [from, to] = this.range(width);
     const own: Mark[][] = names.map(() => []);
     for (const entry of this.entries) {
-      const { start, milestone, planned, lane } = entry;
+      const { start, planned, lane } = entry;
       const end = !isPresent(entry.item.end) && !(entry.end < to) ? to : entry.end;
-      if (milestone ? start >= from && start <= to : start < to && end > from) {
-        const [x, x2] = [start, end].map((time) =>
+      // A milestone, or an item that starts at `now`
+      const moment = start === entry.end;
+      if (moment ? start >= from && start <= to : start < to && end > from) {
+        const share = this.share(entry);
+        const [x, x2, doneTo] = [start, end, start + (end - start) * (share ?? 0)].map((time) =>
           clamp(((time - from) / (to - from)) * width, 0, width)
         );
         const shape = { x, y: 0, width: x2 - x, height: 0 };
-        const cutEnd = planned || end > to;
-        own[lane].push({ ...entry, ...shape, cutStart: start < from, cutEnd });
+        const cutEnd = planned || entry.end > to;
+        const done = share === undefined ? share : (doneTo - x) / (x2 - x || 1);
+        own[lane].push({ ...entry, ...shape, cutStart: start < from, cutEnd, done });
       }
     }
     const rows = own.map((marks) => {
@@ -772,23 +779,22 @@ export class TimelineChart extends BaseChart<ResolvedTimelineOptions, TimelineLa
     edges: SVGGElement
   ): string {
     const { classPrefix: prefix, borderRadius } = this.options;
-    const { color, x, y, width, height, milestone, open, planned } = mark;
+    const { color, x, y, width, height, milestone, open, planned, cutEnd, done } = mark;
     const middle = y + height / 2;
     const size = n(clamp(height / 2, 2, MILESTONE));
-    const share = this.share(mark);
     const solid = milestone || width < 3;
     // A hairline keeps items apart that follow each other
     const length = Math.max(1, width - (open || planned ? 0 : Math.min(1, width / 5)));
     const outline = milestone
       ? `M${n(x)} ${n(middle - size)}l${size} ${size}l${-size} ${size}l${-size} ${-size}Z`
       : barPath({ ...mark, width: length }, borderRadius);
-    const painted = !solid && (open || share !== undefined);
+    const painted = !solid && (open || done !== undefined);
     const bar = createPath(outline, {
       fill: !painted
         ? color
         : open
           ? this.stripes(paints, color)
-          : this.progress(paints, mark, share ?? 0),
+          : this.progress(paints, mark, done ?? 0),
       stroke: color,
       strokeWidth: width < 3 && !milestone ? 0 : 1,
       strokeLinejoin: 'miter',
@@ -806,15 +812,16 @@ export class TimelineChart extends BaseChart<ResolvedTimelineOptions, TimelineLa
           className: `${prefix}__${name}`,
         })
       );
-    if (open) {
+    // Beyond the axis the item goes on: its end is not here
+    if (open && !cutEnd) {
       edge(x + width, 2.5, 'live-edge');
       if (height > 9) {
         const dot = (radius: number, opacity: number) =>
           createCircle(n(x + width), n(middle), radius, { fill: color, opacity });
         edges.append(dot(6, 0.35), dot(3, 1));
       }
-    } else if (share && share < 1 && painted) {
-      edge(x + width * share, 1.5, 'progress-edge');
+    } else if (done && done < 1 && painted) {
+      edge(x + width * done, 1.5, 'progress-edge');
     }
     return outline;
   }
@@ -970,7 +977,8 @@ export class TimelineChart extends BaseChart<ResolvedTimelineOptions, TimelineLa
       ['Status', status],
       ['Progress', done && `${done} done`],
     ];
-    return facts.filter(([, value]) => value);
+    // A tooltip has the time, also when `formatValue` returns nothing
+    return facts.filter(([, value], i) => value || i === 0);
   }
 
   private tooltipContent(
@@ -1027,10 +1035,13 @@ export class TimelineChart extends BaseChart<ResolvedTimelineOptions, TimelineLa
     );
     const running = entries.filter(({ open }) => open).length;
     const planned = entries.filter((entry) => entry.planned).length;
-    const statuses = [...this.statuses.values()]
-      .map(({ name }) => [name, entries.filter(({ status }) => status === name).length] as const)
-      .filter(([, items]) => items > 0)
-      .map((pair) => pair.join(': '));
+    const counts = new Map([...this.statuses.values()].map(({ name }) => [name, 0]));
+    for (const { status } of entries) {
+      if (status) {
+        counts.set(status, (counts.get(status) ?? 0) + 1);
+      }
+    }
+    const statuses = [...counts].filter(([, items]) => items > 0).map((pair) => pair.join(': '));
     return `${[
       `${count}, ${this.when(...span)}`,
       running && `${running} still running`,

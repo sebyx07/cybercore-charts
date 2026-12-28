@@ -461,6 +461,18 @@ describe('motion', () => {
     expect([style.opacity, style.transform]).toEqual(['1', 'scaleX(1)']);
   });
 
+  it('ends a move at the next frame when motion is no longer wanted', () => {
+    const { el, chart } = draw(power, moving);
+    frame(performance.now());
+    const next = [link('Solar', 'Grid', 5), ...power.slice(1)];
+    chart.update(next);
+    frame(performance.now() + 20);
+    document.documentElement.setAttribute('data-motion', 'reduce');
+    frame(performance.now() + 20);
+    expect(shape(el, 'Solar to Grid')).toBe(shape(draw(next).el, 'Solar to Grid'));
+    expect(frames).toHaveLength(0);
+  });
+
   it('exports the end of a transition, and stops it on destroy', () => {
     const { el, chart } = draw(power, moving);
     const next = [link('Solar', 'Grid', 5), ...power.slice(1)];
@@ -590,12 +602,22 @@ describe('data without a place on the chart', () => {
       { orientation: 'vertical' },
       { width: 30, height: 30 },
       { nodeWidth: NaN, nodePadding: -5, iterations: Infinity },
+      { nodeWidth: Infinity, nodePadding: Infinity },
+      { nodePadding: Number.MAX_VALUE },
     ] as const) {
       const { el } = draw(data, options);
       const links = Array.isArray(data) ? data : data.links;
       expect(all(el, LINK)).toHaveLength(links.length);
       expect(markup(el)).not.toMatch(/NaN|Infinity|undefined/);
     }
+  });
+
+  it('is let go by a destroyed chart, with everything made from it', () => {
+    const { chart } = draw(power);
+    const held = () => (chart as unknown as { plan: { nodes: unknown[] } }).plan.nodes;
+    expect(held()).toHaveLength(5);
+    chart.destroy();
+    expect(held()).toHaveLength(0);
   });
 
   it('leaves the data as it was', () => {

@@ -36,7 +36,9 @@ export function mergeOptions<
     } else if (group && typeof group === 'object' && !Array.isArray(group)) {
       const known = Object.entries(definedOptions(options[name] ?? {})).filter(
         ([key, value]) =>
-          !Number.isNaN(value) && (key === 'ticks' || Math.abs(Number(value)) !== Infinity)
+          typeof value !== 'number' ||
+          Number.isFinite(value) ||
+          (key === 'ticks' && !Number.isNaN(value))
       );
       const whole: { ticks?: number } = { ...group, ...Object.fromEntries(known) };
       if (whole.ticks) {

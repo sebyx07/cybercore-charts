@@ -315,7 +315,11 @@ export abstract class CartesianChart<TOptions extends CartesianOptions> extends 
       const color = uiColors.text;
       marks.push(bars ? { type: 'band', x: [x, x], color } : { type: 'line', x, color });
       this.series.forEach((series, index) => {
-        const point = series.data.find((p) => isPresent(p) && xKey(p.x) === xKey(x));
+        const isAt = (p: DataPoint) => isPresent(p) && xKey(p.x) === xKey(x);
+        // Of two at one x value, a stack counts with the last
+        const point = this.options.stacked
+          ? series.data.filter(isAt).pop()
+          : series.data.find(isAt);
         if (series.visible !== false && hasValue(point)) {
           const color = this.markColor(point, this.colorOf(series, index));
           values.append(this.tooltipContent(point, series, color));

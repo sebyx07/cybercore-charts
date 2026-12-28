@@ -144,6 +144,22 @@
   height: 100%;
 }
 
+.site-deferred--failed {
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: var(--space-xs);
+  color: var(--color-text-secondary);
+  font-size: var(--text-sm);
+  text-align: center;
+
+  // A thumbnail is a picture beside its link: hidden from assistive tech, so nothing in it takes
+  // the focus
+  .site-tile__preview & > button {
+    display: none;
+  }
+}
+
 // ------------------------------------------------------------
 // Dialogs
 // ------------------------------------------------------------

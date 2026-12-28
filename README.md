@@ -378,9 +378,9 @@ Sass.
   `<desc>` from `description`, or a generated summary of the data.
 - **Data table.** A visually hidden table of the data follows each chart
   (`dataTable`, up to 500 rows).
-- **Keyboard.** One tab stop per chart. Arrow keys, Page Up, Page Down, Home and
-  End move between data marks, Enter or Space activates one, Escape closes the
-  tooltip.
+- **Keyboard.** One tab stop per chart with data marks. Arrow keys, Page Up,
+  Page Down, Home and End move between them, Enter or Space activates one,
+  Escape closes the tooltip.
 - **Gauges are meters.** A gauge exposes its value, minimum and maximum to
   assistive technology.
 - **Preferences.** No animation under reduced motion, stronger text and lines

@@ -3,18 +3,13 @@
  * What a part of the x axis shows of a line, and where it is after new data.
  */
 
-import type { Line, Spot } from './stack';
+import type { Between, Line, Spot } from './stack';
 import type { Span, XAxis } from '../charts/xAxis';
 
 /**
  * Lowest and highest value of a line in a view: of its points there, and where it crosses the edges
- * @param between - Value of the line at a share of the way between two points
  */
-export function extentIn(
-  edges: Span,
-  line: Line,
-  between: (a: number, b: number, share: number) => number
-): [number, number] {
+export function extentIn(edges: Span, line: Line, between: Between): [number, number] {
   let [min, max] = [Infinity, -Infinity];
   const add = (value: number) => {
     min = Math.min(min, value);
@@ -26,7 +21,8 @@ export function extentIn(
       add(spot.y);
     }
     for (const edge of edges) {
-      if (spot && before && before.x < edge && spot.x > edge) {
+      // In either direction: a line may run from right to left
+      if (spot && before && (before.x - edge) * (spot.x - edge) < 0) {
         add(between(before.y, spot.y, (edge - before.x) / (spot.x - before.x)));
       }
     }

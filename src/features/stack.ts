@@ -4,7 +4,7 @@
  */
 
 import { hasValue, isPresent, xKey } from '../charts/series';
-import { lerp, sum } from '../utils/math';
+import { sum } from '../utils/math';
 
 import type { DataPoint, DataSeries } from '../types';
 
@@ -20,6 +20,9 @@ export interface Spot {
 
 /** The line of a series, broken by null */
 export type Line = Array<Spot | null>;
+
+/** Value of a line at a share of the way between two points */
+export type Between = (a: number, b: number, share: number) => number;
 
 /** What is stacked at an x value */
 export interface Sums {
@@ -43,6 +46,7 @@ export interface Stack {
  * Stacks series on the x values of all of them. Positive values add up from zero, negative ones
  * down from it.
  * @param places - Where the x values are on the axis, in ascending order
+ * @param between - What a series counts with where only others have a point
  * @param percent - Measure in shares of the stack instead of values
  * @param connect - Pass over missing values
  */
@@ -50,6 +54,7 @@ export function stackSeries(
   series: DataSeries[],
   xValues: Array<DataPoint['x']>,
   places: number[],
+  between: Between,
   percent: boolean,
   connect: boolean
 ): Stack {
@@ -66,7 +71,7 @@ export function stackSeries(
         // Between two points the series is as high as its line
         for (let k = last + 1; from && k < i; k++) {
           const share = (places[k] - from.x) / (places[i] - from.x);
-          line[k] = { x: places[k], y: lerp(from.y, datum.y, share), base: 0 };
+          line[k] = { x: places[k], y: between(from.y, datum.y, share), base: 0 };
         }
         last = i;
       } else if (datum && !connect) {

@@ -106,6 +106,35 @@ describe('columns', () => {
   });
 });
 
+describe('a graph no chart can show', () => {
+  const chain = (length: number) => flow(Array.from({ length }, (_, i) => [i, i + 1, 1]));
+
+  it('has its columns at once when its links come last first', () => {
+    const start = performance.now();
+    const { columnOf } = planFlow(20_001, chain(20_000).reverse(), 'justify', 0);
+    // Tens of milliseconds, and many seconds when every link moves all nodes behind it
+    expect(performance.now() - start).toBeLessThan(5000);
+    expect(columnOf).toEqual([...columnOf.keys()]);
+  });
+
+  it('gets lanes for its shorter links only, and a straight way for the others', () => {
+    const nodes = 301;
+    const links = [...chain(nodes - 1), ...flow(Array.from({ length: nodes - 2 }, (_, i) => [0, i + 2, 1]))]; // prettier-ignore
+    const placed = layOut(links, { iterations: 3 });
+    // One lane per column on the way: 44,850 without a limit
+    expect(placed.plan.columns.flat().length).toBeLessThanOrEqual(nodes + 20_000);
+    const [short, long] = [placed.links[nodes - 1], placed.links[links.length - 1]];
+    expect(short.points).toHaveLength(8);
+    expect(long.points).toHaveLength(4);
+    expect(long.returning).toBe(false);
+    expect(long.points[0]).toBeCloseTo(placed.links[0].points[0]);
+    expect(long.points[2]).toBeCloseTo(placed.links[nodes - 2].points[2]);
+    const { across, size } = placed.nodes[nodes - 1];
+    expect(long.points[3]).toBeGreaterThanOrEqual(across - 0.01);
+    expect(long.points[3] + long.size).toBeLessThanOrEqual(across + size + 0.01);
+  });
+});
+
 describe('places', () => {
   const links = randomFlow(24, 48, 5);
   const placed = layOut(links);

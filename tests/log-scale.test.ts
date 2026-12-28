@@ -52,19 +52,26 @@ describe('ticks of a logarithmic axis', () => {
     for (const [min, max] of [
       [5e-324, 1.7e308],
       [1e308, 1.7e308],
-      [5e-324, 1e-323],
+      [1e-300, 2e-300],
     ]) {
       const [low, high] = logExtent(min, max, {});
       expect(low).toBeGreaterThan(0);
       expect(high).toBeLessThan(Infinity);
-      expect(logTicks(low, high).every((tick) => tick > 0 && tick < Infinity)).toBe(true);
+      const ticks = logTicks(low, high);
+      expect(ticks.length).toBeGreaterThan(1);
+      expect(ticks.every((tick) => tick > 0 && tick < Infinity)).toBe(true);
     }
+    // The smallest numbers there are have no steps between them
+    expect(logTicks(...logExtent(5e-324, 1e-323, {}))).toEqual([]);
   });
 
   it('are written with their own digits, and short where there is no room', () => {
     const write = (values: number[], room = 60) => tickLabels(values, room, 'en-US');
     expect(write([0.001, 0.01, 0.1, 1, 10])).toEqual(['0.001', '0.01', '0.1', '1', '10']);
     expect(write([0.001, 1, 1000])).toEqual(['0.001', '1', '1,000']);
+    expect(write([0.01, 1])).toEqual(['0.01', '1']);
+    expect(write([1e-30, 1e-28])).toEqual(['1E-30', '1E-28']);
+    expect(write([1e-30, 1.2e-30, 1.4e-30])).toEqual(['1E-30', '1.2E-30', '1.4E-30']);
     expect(write([1, 1e3, 1e6, 1e9])).toEqual(['1', '1K', '1M', '1B']);
     expect(write([1e-9, 1e-6, 1e-3], 40)).toEqual(['1E-9', '1E-6', '1E-3']);
   });

@@ -380,6 +380,10 @@ describe('the x axis of a line chart', () => {
     expect(axis()).toEqual({ values: [], places: [], half: 0.5, ends: [0, 1] });
     expect(axis([NaN])).toEqual(axis());
   });
+
+  it('has ends without a finite number too', () => {
+    expect(axis([Infinity])).toEqual({ values: [], places: [], half: 0, ends: [0, 1] });
+  });
 });
 
 describe('numbers at the limits', () => {

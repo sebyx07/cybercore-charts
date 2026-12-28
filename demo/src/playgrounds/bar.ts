@@ -22,7 +22,7 @@ export const bar: PlaygroundDef = {
   slug: 'bar',
   lead: 'Bars for one series or several, standing or lying down. Several series sit side by side or stack into a total.',
   useWhen: [
-    'Use it to compare amounts across categories. Bars start at zero, so lengths can be compared honestly.',
+    'Use it to compare amounts across categories. Bars start at zero, so lengths can be compared honestly; on a logarithmic scale only their ends can.',
     'Go horizontal when category names are long, or when there are more than seven or eight of them.',
     'Stack only when the total matters as much as the parts. Grouped bars make the parts easier to compare.',
   ],
@@ -107,7 +107,8 @@ export const bar: PlaygroundDef = {
       value: BAR_ANNOTATIONS,
       help: 'A limit line drawn over the bars.',
     },
-    axisScale('yAxis', 'Y axis scale'),
+    axisScale('yAxis', 'Y axis scale', 'For vertical bars. '),
+    axisScale('xAxis', 'X axis scale', 'For horizontal bars, whose values are on the x axis. '),
     THEME,
     SHOW_GRID_Y,
     LEGEND,

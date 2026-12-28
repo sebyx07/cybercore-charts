@@ -115,6 +115,9 @@ export class GaugeChart extends BaseChart<ResolvedGaugeOptions, number> {
   private targetValue: number = 0;
   /** Height that was asked for; 0 before the container had a say */
   private askedHeight = 0;
+  /** Side of the square that fits the container */
+  private fitting = 0;
+  private readonly fit = (): void => this.resize(this.fitting, this.fitting);
 
   // Cached elements for animation frames, which only move the value
   private valueArcElement: SVGPathElement | null = null;
@@ -124,8 +127,8 @@ export class GaugeChart extends BaseChart<ResolvedGaugeOptions, number> {
   constructor(container: HTMLElement | string, options: GaugeChartOptions) {
     super(container, mergeOptions(DEFAULT_OPTIONS, options), { width: 300, height: 300 });
     this.validateOptions();
-    this.currentValue = this.options.min;
     this.targetValue = this.sanitizeValue(this.options.value);
+    this.currentValue = this.shouldAnimate() ? this.options.min : this.targetValue;
 
     this.createRoot(
       `${this.options.classPrefix} ${this.options.classPrefix}--gauge`,
@@ -268,11 +271,13 @@ export class GaugeChart extends BaseChart<ResolvedGaugeOptions, number> {
       );
     }
     const { min, max, showValue, formatValue } = this.options;
-    const taken = (showValue ? [min, max, this.targetValue] : []).map((value) => ({
-      ...roomFor(formatValue(value), text.value),
-      x: geometry.centerX,
-      y: geometry.centerY,
-    }));
+    const { targetValue } = this;
+    const [digits, ...ends] = [targetValue, min, max].map((n) => String(Math.round(n)).length);
+    // Room for a value that grows. Only for its digits: the page may format no value but its own
+    const readout =
+      formatValue(targetValue) + '0'.repeat(Math.max(0, ...ends.map((n) => n - digits)));
+    const { centerX: x, centerY: y } = geometry;
+    const taken: Box[] = showValue ? [{ ...roomFor(readout, text.value), x, y }] : [];
     // The value first, then the label, the ends of the scale, its ticks and the names of the zones
     for (const element of [...staticGroup.querySelectorAll('text')].reverse()) {
       const [x, y, size] = ['x', 'y', 'font-size'].map((name) =>
@@ -505,10 +510,10 @@ export class GaugeChart extends BaseChart<ResolvedGaugeOptions, number> {
   // ==========================================================================
 
   private summary(): string {
-    const { min, max, locale, formatValue } = this.options;
+    const { min, max, locale } = this.options;
     const zones = this.sortedThresholds()
       .filter(({ label }) => label)
-      .map(({ label, value }) => `${label} to ${formatValue(value)}`);
+      .map(({ label, value }) => `${label} to ${formatNumber(value, locale)}`);
     return (
       `${this.valueText()} on a scale from ${formatNumber(min, locale)} to ${formatNumber(max, locale)}.` +
       (zones.length > 0 ? ` Zones: ${zones.join(', ')}.` : '')
@@ -624,12 +629,12 @@ export class GaugeChart extends BaseChart<ResolvedGaugeOptions, number> {
       style.height = '';
       return by;
     };
-    const size = Math.round(Math.min(width, height + growth(this.askedHeight)));
-    if (growth(size) === 0) {
-      this.resize(size, size);
+    this.fitting = Math.round(Math.min(width, height + growth(this.askedHeight)));
+    if (growth(this.fitting) === 0) {
+      this.fit();
     } else {
       // Changed while it is observed, the container would make browsers report an error to the page
-      this.nextFrame(() => this.resize(size, size), false);
+      this.queueRedraw(this.fit);
     }
   }
 

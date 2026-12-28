@@ -60,7 +60,7 @@ Minors, patches and the audit are Dependabot's and the gate's. Take one major, a
 - For anything visible: looked at in the browser at 1440 and 390 wide, with the keyboard, with reduced motion and with forced colours; screenshots before and after in the pull request; baselines re-rendered only for the intended change (`bun run build:demo && bun run test:visual:update`).
 - `bin/api-diff` reports nothing removed and no signature narrowed, `bun run check:size` is inside the budget, and the budget is not raised.
 - `bin/check` is green.
-- The line it came from is gone from `## Next`.
+- Work that came from `## Next`: its line is gone from there.
 - One pull request, small enough to review, titled with what it changes; the body has the evidence (the screenshots, the bytes before and after, the upstream page).
 
 Not here: the version (`release-due`), `.dz/maintainer/`, a break of the public API or a raised floor (the owner's: file it). A change under `.github/` never shares a pull request with code: open it on its own and say that it changes CI. The platform's merge gate proves only an action pinned to a commit SHA or a narrowed permission, and holds every other workflow edit for the owner.

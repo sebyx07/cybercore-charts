@@ -121,16 +121,17 @@ export class ChartBinding<TOptions extends object, TChart extends BindableChart<
 
     const next = definedOptions(options);
     const previous = this.options;
-    this.options = next;
-
     const removed = (Object.keys(previous) as (keyof TOptions)[]).some((key) => !(key in next));
     if (removed) {
+      // When the page throws here, the next update still finds the option gone
       beforeRebuild?.(this.instance);
+      this.options = next;
       this.instance.destroy();
       this.instance = this.create();
       return;
     }
 
+    this.options = next;
     const changed: Partial<TOptions> = {};
     let hasChanges = false;
     for (const key of Object.keys(next) as (keyof TOptions)[]) {

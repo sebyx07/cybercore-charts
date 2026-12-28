@@ -745,6 +745,34 @@ describe('the range that the page is told', () => {
     expect(live.heard.mock.lastCall).toEqual([{ from: 'd', to: 'f', zoomed: true }]);
   });
 
+  it('is not moved or ended by a second finger', () => {
+    const { el, svg, heard } = draw();
+    const second = { pointerId: 2, isPrimary: false, pointerType: 'touch' };
+    pointer(svg, 'down', 200, { pointerId: 1 });
+    pointer(svg, 'move', 400, { pointerId: 1 });
+    pointer(svg, 'down', 700, second);
+    pointer(svg, 'move', 800, second);
+    expect(band(el)).toEqual([200, 200]);
+    for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) {
+      svg.dispatchEvent(new PointerEvent(type, { bubbles: true, clientX: 800, ...second }));
+    }
+    expect(band(el)).toEqual([200, 200]);
+    expect(heard).not.toHaveBeenCalled();
+    pointer(svg, 'move', 500, { pointerId: 1 });
+    pointer(svg, 'up', 500, { pointerId: 1 });
+    expect(heard.mock.calls).toEqual([[{ from: 20, to: 50, zoomed: true }]]);
+  });
+
+  it('ends when the chart loses all of its data', () => {
+    const { chart, heard } = draw();
+    chart.zoomTo(20, 40);
+    chart.update([]);
+    expect(heard.mock.lastCall).toEqual([{ from: NaN, to: NaN, zoomed: false }]);
+    chart.update(hundred);
+    expect(heard).toHaveBeenCalledTimes(2);
+    expect(draw({ data: [] }).heard).not.toHaveBeenCalled();
+  });
+
   it('ends a selection when the browser takes the pointer away', () => {
     const { el, svg, heard } = draw();
     pointer(svg, 'down', 200);
@@ -818,6 +846,21 @@ describe('zoom switched on and off', () => {
     expect(ends(el)[2]).toBe(11);
   });
 
+  it('takes the range of its group again when it is switched on again', () => {
+    const [a, b] = [draw({ syncGroup: 'again' }), draw({ syncGroup: 'again' })];
+    a.chart.zoomTo(20, 40);
+    frame();
+    a.chart.setOptions({ zoom: false });
+    // Out of the shared range, it leaves the others where they are
+    expect([ends(a.el)[2], ends(b.el)[2]]).toEqual([101, 21]);
+    a.chart.setOptions({ zoom: true });
+    frame();
+    expect(ends(a.el)[2]).toBe(21);
+    b.chart.resetZoom();
+    frame();
+    expect(ends(a.el)[2]).toBe(101);
+  });
+
   it('takes the range of a group that it joins', () => {
     const first = draw({ syncGroup: 'late' });
     first.chart.zoomTo(10, 20);
@@ -838,12 +881,34 @@ describe('zoom switched on and off', () => {
 
 describe('small print of a zoom', () => {
   it('reaches back to the data from an empty stretch of the axis', () => {
-    const { svg, heard } = draw({ xAxis: { max: 200 } });
+    const { el, svg, heard } = draw({ xAxis: { max: 200 } });
     drag(svg, 700, 900);
-    expect(heard).toHaveBeenCalledWith({ from: 100, to: 180, zoomed: true });
+    expect(heard).toHaveBeenCalledWith({ from: 99, to: 180, zoomed: true });
+    expect(ends(el)[2]).toBe(2);
     const early = draw({ xAxis: { min: -100 } });
     drag(early.svg, 100, 300);
-    expect(early.heard).toHaveBeenCalledWith({ from: -80, to: 0, zoomed: true });
+    expect(early.heard).toHaveBeenCalledWith({ from: -80, to: 1, zoomed: true });
+    expect(ends(early.el)[2]).toBe(2);
+    // All of a range beside the axis is out of reach, a single point is not
+    for (const [from, to, count] of [
+      [-90, -20, 101],
+      [200, 300, 101],
+      [100, 100, 2],
+      [0, 0, 2],
+    ]) {
+      // prettier-ignore
+      const beside = draw();
+      beside.chart.zoomTo(from, to);
+      frame();
+      expect(ends(beside.el)[2]).toBe(count);
+    }
+    // One point at the end of what is selected needs one more
+    const last = draw({ xAxis: { max: 200 } });
+    drag(last.svg, 498, 900);
+    expect(last.heard).toHaveBeenCalledWith({ from: 99, to: 180, zoomed: true });
+    const lone = draw({ data: [{ x: 5, y: 1 }], xAxis: { min: 0, max: 100 } });
+    drag(lone.svg, 500, 900);
+    expect(lone.heard).toHaveBeenCalledWith({ from: 5, to: 90, zoomed: true });
   });
 
   it('zooms at the point at zero too', () => {
@@ -865,6 +930,13 @@ describe('small print of a zoom', () => {
     expect(heard.mock.lastCall).toEqual([{ from: 35, to: 55, zoomed: true }]);
     wheel(svg, 500, { deltaY: 50, shiftKey: true });
     expect(heard.mock.lastCall![0].from).toBeLessThan(35);
+  });
+
+  it('leaves the keys alone with `keyboard: false`', () => {
+    const { svg, heard } = draw({ keyboard: false });
+    drag(svg, 200, 400);
+    expect([key(svg, '+'), key(svg, 'Escape')].map((event) => event.defaultPrevented)).toEqual([false, false]); // prettier-ignore
+    expect(heard).toHaveBeenCalledTimes(1);
   });
 
   it('is in the description at once, and after a pan when it ends', () => {
@@ -920,6 +992,18 @@ describe('small print of a zoom', () => {
       expect(Number(left) + 24).toBeLessThanOrEqual(1030);
       // Forced colours reach the surface of a chart, not that of a tooltip
       expect(button.getAttribute('style')).toContain('--color-bg-primary');
+    }
+  });
+
+  it('makes room for a line that passes through from right to left', () => {
+    const across = [{ x: 100, y: 1000 }, { x: 0, y: 1000 }]; // prettier-ignore
+    const inside = [{ x: 40, y: 1 }, { x: 60, y: 1 }]; // prettier-ignore
+    for (const data of [across, [...across].reverse()]) {
+      const lines = [{ id: 'a', name: 'A', data }, { id: 'b', name: 'B', data: inside }]; // prettier-ignore
+      const { el, chart } = draw({ data: lines, padding: {} });
+      chart.zoomTo(40, 60);
+      frame();
+      expect(texts(el, '.cyber-chart__y-axis text').at(-1)).toBe('1,000');
     }
   });
 

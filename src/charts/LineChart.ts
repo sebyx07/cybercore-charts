@@ -367,8 +367,15 @@ export class LineChart extends ZoomChart<ResolvedLineOptions> {
     const log = this.isLog();
     const fits = (value: number) => !log || value > 0;
 
+    /** Value of a line between two points, as it is drawn */
+    const between = (a: number, b: number, share: number) => {
+      const steps = { step: Math.round(share), stepBefore: 1, stepAfter: 0 };
+      const at = steps[interpolation as keyof typeof steps] ?? share;
+      return log ? 10 ** lerp(Math.log10(a), Math.log10(b), at) : lerp(a, b, at);
+    };
+
     this.stack = stacked
-      ? stackSeries(this.series, xValues, places, percent, connectNulls)
+      ? stackSeries(this.series, xValues, places, between, percent, connectNulls)
       : undefined;
     const lines =
       this.stack?.lines ??
@@ -384,12 +391,6 @@ export class LineChart extends ZoomChart<ResolvedLineOptions> {
         }
         return line;
       });
-    /** Value of a line between two points, as it is drawn */
-    const between = (a: number, b: number, share: number) => {
-      const steps = { step: Math.round(share), stepBefore: 1, stepAfter: 0 };
-      const at = steps[interpolation as keyof typeof steps] ?? share;
-      return log ? 10 ** lerp(Math.log10(a), Math.log10(b), at) : lerp(a, b, at);
-    };
     const marked = annotationValues(annotations).filter(fits);
     let dataMin = Math.min(...marked);
     let dataMax = Math.max(...marked);
@@ -927,6 +928,9 @@ export class LineChart extends ZoomChart<ResolvedLineOptions> {
     if (zoom && !this.options.zoom) {
       // Nothing would be left to end it with
       this.zoomView = null;
+    } else if (!zoom && this.options.zoom) {
+      // Joins its group again, and takes the range
+      this.syncLink('');
     }
     if (!this.svg) {
       return;

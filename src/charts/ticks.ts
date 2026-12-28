@@ -177,13 +177,16 @@ export function tickLabels(
 ): string[] {
   const step = ticks.length > 1 ? ticks[1] - ticks[0] : Math.abs(ticks[0]) || 1;
   const digits = clamp(Math.ceil(-Math.log10(step) - 1e-9), ticks.length > 1 ? 0 : 2, 20);
-  // On a logarithmic axis each has a magnitude of its own
-  const own = ticks[2] - ticks[1] > step * 1.5 && { maximumSignificantDigits: 3 };
+  // On a logarithmic axis each has a magnitude of its own; even ticks grow from one to the next,
+  // but the second is at most twice the first
+  const grows = ticks[2] - ticks[1] > step * 1.5 || (ticks[0] > 0 && ticks[1] >= ticks[0] * 10);
+  const own = grows && { maximumSignificantDigits: 3 };
   const write = (options: Intl.NumberFormatOptions) => {
     const number = new Intl.NumberFormat(locale, options);
     return ticks.map((tick) => format?.(tick) ?? number.format(tick));
   };
-  const fits = (labels: string[], space: number) => widestText(labels, TICK_FONT_SIZE) <= space;
+  const fits = (labels: string[], space: number) =>
+    widestText(labels, TICK_FONT_SIZE) <= space && new Set(labels).size === ticks.length;
 
   const plain = write(own || { maximumFractionDigits: digits });
   if (fits(plain, room)) {
@@ -191,7 +194,7 @@ export function tickLabels(
   }
   const shorter = (['compact', 'scientific'] as const)
     .map((notation) => write({ notation, ...(own || { maximumFractionDigits: 2 }) }))
-    .find((labels) => fits(labels, reach) && new Set(labels).size === ticks.length);
+    .find((labels) => fits(labels, reach));
   return shorter ?? plain;
 }
 

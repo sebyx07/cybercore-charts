@@ -21,7 +21,7 @@ import { TreemapChart } from '../charts/TreemapChart';
 
 import type { ChartEventHandlers } from '../adapters/chart-binding';
 import type { ChartInstanceMap, ChartOptionsMap, ChartType } from '../index';
-import type { ChartEvent } from '../types';
+import type { ChartEvent, SankeyData } from '../types';
 
 export type { ChartInstanceMap, ChartOptionsMap, ChartType } from '../index';
 export type * from '../types';
@@ -261,7 +261,7 @@ function createElementClass(): CustomElementConstructor {
       const sankey = type === 'sankey';
       const fits = gauge
         ? typeof given === 'number'
-        : Array.isArray(given) || (sankey && typeof given === 'object' && given !== null);
+        : Array.isArray(given) || (sankey && Array.isArray((given as Partial<SankeyData>)?.links));
       if (!fits) {
         const wanted = gauge ? 'a number' : `an array${sankey ? ' or { nodes, links }' : ''}`;
         this.#report(`data must be ${wanted}, so nothing is drawn.`);

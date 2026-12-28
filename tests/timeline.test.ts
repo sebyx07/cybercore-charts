@@ -296,6 +296,34 @@ describe('items without an end', () => {
   });
 });
 
+describe('a running item at the end of the axis', () => {
+  it('has a mark when it starts there, at `now`', () => {
+    for (const xAxis of [{}, { max: 10 }, { min: 10, max: 20 }]) {
+      const { el } = draw([lane('a', { start: 0, end: 5 }, { label: 'b', start: 10 })], {
+        ...PLAIN,
+        now: 10,
+        xAxis,
+      });
+      const started = bars(el).at(-1);
+      expect(started?.getAttribute('aria-label')).toBe('a: b, since 10, still running');
+      expect(started?.hasAttribute('tabindex')).toBe(true);
+    }
+  });
+
+  it('goes on beyond it when `now` does, without a live end', () => {
+    const { el, chart } = draw([lane('a', { start: 0 })], {
+      ...PLAIN,
+      now: 100,
+      xAxis: { max: 50 },
+    });
+    expect(boxOf(bars(el)[0]).right).toBe(600);
+    expect(paintOf(bars(el)[0])).toContain('stripes');
+    expect(el.querySelector('.cyber-chart__live-edge, .cyber-chart__edges circle')).toBeNull();
+    chart.setOptions({ xAxis: { max: 100 } });
+    expect(el.querySelectorAll('.cyber-chart__live-edge')).toHaveLength(1);
+  });
+});
+
 describe('items that have not started', () => {
   const planned = [lane('a', { start: 0, end: 100 }), lane('b', { label: 'job', start: 90 })];
   const outline = (el: Element) => bars(el)[1].getAttribute('stroke-dasharray');
@@ -509,6 +537,24 @@ describe('progress', () => {
     expect(el.querySelector('.cyber-chart__progress-edge')).toBeNull();
   });
 
+  it.each([
+    ['only the open part is seen', 50, 100, ['0%', '0%', '0%'], undefined],
+    ['only the done part is seen', 0, 40, ['0%', '100%', '100%'], undefined],
+    ['both are', 25, 75, ['0%', '50%', '50%'], '300'],
+    ['both are, off centre', 40, 80, ['0%', '25%', '25%'], '150'],
+  ])(
+    'is measured on the whole item when an end is cut off: %s',
+    (_name, min, max, offsets, edge) => {
+      const half = [lane('a', { start: 0, end: 100, progress: 0.5 })];
+      const { el } = draw(half, { ...PLAIN, xAxis: { min, max } });
+      const stops = [...el.querySelectorAll('linearGradient stop')];
+      expect(stops.map((stop) => stop.getAttribute('offset'))).toEqual(offsets);
+      const line = el.querySelector('.cyber-chart__progress-edge');
+      expect(line?.getAttribute('x1')).toBe(edge);
+      expect(labels(el)[0]).toContain('50% done');
+    }
+  );
+
   it('leaves no gradient of an earlier render behind', () => {
     const { el, chart } = draw(plan(0.4));
     chart.update(plan(0.5));
@@ -688,7 +734,31 @@ describe('interaction', () => {
   });
 });
 
+describe('a `formatValue` that returns nothing', () => {
+  it('leaves the tooltip of a bare milestone with its title', () => {
+    const { el } = draw([lane('a', { label: 'Go', start: 5, end: 5 })], { formatValue: () => '' });
+    expect(() => bars(el)[0].focus()).not.toThrow();
+    expect(tooltip()).toContain('a, Go');
+    expect(labels(el)).toEqual(['a: Go']);
+  });
+});
+
 describe('accessibility', () => {
+  it('counts items by the name of their status, once for each name', () => {
+    const { el } = draw(
+      [
+        lane(
+          'a',
+          { start: 0, end: 5, status: 'x' },
+          { start: 5, end: 9, status: 'y' },
+          { start: 9, end: 10 }
+        ),
+      ],
+      { statuses: { x: { label: 'Down' }, y: { label: 'Down' }, z: { label: 'Unused' } } }
+    );
+    expect(described(el)).toBe('1 lane, 3 items, 0 – 10. Down: 2.');
+  });
+
   it('summarises the chart', () => {
     const { el } = draw(incidents);
     expect(described(el)).toBe(

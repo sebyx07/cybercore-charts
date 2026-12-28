@@ -83,7 +83,7 @@ export class XAxis {
     this.places = places;
     let [low, high] = [0, places.length || 1];
     if (!this.half) {
-      [low, high] = [min ?? places[0], max ?? places[high - 1]];
+      [low, high] = [min ?? places[0] ?? 0, max ?? places[high - 1] ?? 1];
       if (low === high) {
         // A single x value sits in the middle of the axis
         low -= 1;

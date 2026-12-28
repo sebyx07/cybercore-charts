@@ -526,6 +526,12 @@ describe.concurrent('bin/check files and changed', () => {
     });
   });
 
+  it('grades a tsconfig by the tests that use it, not by its format alone', async ({ expect }) => {
+    const dir = await repository({ 'demo/tsconfig.json': '{}' });
+    const steps = await run(dir, 'bin/check', 'files', 'demo/tsconfig.json', '--list');
+    expect(lines(steps).test).toBe("bun scripts/related-tests.ts 'demo/tsconfig.json'");
+  });
+
   it('refuses files nothing would check, and files that do not exist', async ({ expect }) => {
     const dir = await repository({ LICENSE: '' });
     const nothing = await run(dir, 'bin/check', 'files', 'LICENSE');
@@ -584,6 +590,10 @@ describe.concurrent('scripts/related-tests.ts', () => {
     ['what a test imports', 'src/ember/cyber-chart.ts', 'tests/ember/cyber-chart.test.ts'],
     ['what that imports in turn', 'src/utils/math.ts', 'tests/ember/cyber-chart.test.ts'],
     ['a script a test runs', 'bin/repo-guards', 'tests/gate.test.ts'],
+    ['a shell script a test runs', 'scripts/changelog-notes.sh', 'tests/release.test.ts'],
+    ['a configuration a test copies', 'eslint.config.js', 'tests/gate-tools.test.ts'],
+    ['a preload a test copies', 'scripts/ember-modules.ts', 'tests/gate-tools.test.ts'],
+    ['a tsconfig a test copies', 'demo/tsconfig.node.json', 'tests/gate-tools.test.ts'],
     ['a module with a generic arrow function', 'scripts/live.ts', 'tests/live.test.ts'],
   ])('finds the tests of %s', async (_what, path, test) => {
     expect(await related(path)).toContain(`${test}\n`);

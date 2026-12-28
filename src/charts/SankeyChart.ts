@@ -400,7 +400,8 @@ export class SankeyChart extends BaseChart<ResolvedSankeyOptions, SankeyLink[] |
       along: start + outside[0],
       length: Math.max(0, plot.length - outside[0] - outside[1]),
       nodeWidth: Math.max(0, this.options.nodeWidth) || 0,
-      nodePadding: Math.max(0, this.options.nodePadding) || 0,
+      // Sums of gaps stay finite
+      nodePadding: clamp(this.options.nodePadding, 0, Number.MAX_SAFE_INTEGER) || 0,
     });
 
     const draw = (
@@ -767,7 +768,8 @@ export class SankeyChart extends BaseChart<ResolvedSankeyOptions, SankeyLink[] |
       if (this.transition) {
         const [start, end] = this.moving;
         // The frame may have started before the call, and there may be no duration to divide by
-        const progress = end > start ? clamp((now - start) / (end - start), 0, 1) : 1;
+        const goes = end > start && this.shouldAnimate();
+        const progress = goes ? clamp((now - start) / (end - start), 0, 1) : 1;
         this.transition(ease(progress));
         this.transition = progress < 1 ? this.transition : null;
       }
@@ -994,6 +996,7 @@ export class SankeyChart extends BaseChart<ResolvedSankeyOptions, SankeyLink[] |
     this.transition = null;
     this.nodes = [];
     this.links = [];
+    this.plan = planFlow(0, [], 'justify', 0);
     this.nodeMarks = [];
     this.linkMarks = [];
     this.marks = [];

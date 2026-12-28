@@ -71,7 +71,8 @@ Each section below becomes that version's GitHub Release notes.
 - The tooltip is next to its mark on pages that use CSS `zoom`.
 - The names of thin donut segments are moved apart. Those without a place are
   left out.
-- A donut segment grows as soon as the pointer is on it.
+- A donut segment grows as soon as the pointer is on it, and stays large when
+  new data arrives.
 - The label of a gauge no longer runs over the arc, and its texts are not
   written over each other.
 - An infinite or huge number of ticks, `ticks` on an axis or `tickCount` on a
