@@ -11,7 +11,7 @@ A name is public API from the release that ships it: an option, an export, an ev
 
 ## The places a change lives
 
-A new chart type starts with `bin/new chart <name>`: it writes rows 1 to 6 as a working stub, registered everywhere. Then edit them.
+A new chart type starts with `bin/new chart <name>`: it writes every row as a working stub, registered everywhere, and prints what is left. Then edit them; `bin/repo-guards` fails while one of its `TODO:` texts is still there.
 
 | # | What | Where |
 |---|---|---|
@@ -19,10 +19,11 @@ A new chart type starts with `bin/new chart <name>`: it writes rows 1 to 6 as a 
 | 2 | The behaviour | `src/charts/<Chart>.ts` (shared code in `src/charts/BaseChart.ts` or `src/utils/` only at its second caller) |
 | 3 | The export, for a new chart, type or helper | `src/index.ts`; for a chart also `createChart` and its type maps, and `src/cdn.ts` (the `CyberCharts` global) |
 | 4 | The adapters: the option reaches the core as a prop and as an `@arg` | `src/react/`, `src/ember/` |
-| 5 | A test of what it does | `tests/` (mirror the nearest test of the same chart) |
-| 6 | A runnable example | the demo, `demo/src/` (read `demo/CLAUDE.md`) |
+| 5 | A test of what it does | `tests/` (mirror the nearest test of the same chart); a row in `tests/helpers/options.ts`, for a chart also in `tests/robustness.test.ts` (without it they do not compile) |
+| 6 | A runnable example | the playground's control and default, `demo/src/playgrounds/<chart>.ts` (read `demo/CLAUDE.md`) |
 | 7 | The reference for people and for AI tools | `README.md` when it changes what a newcomer needs; always `llms.txt` |
 | 8 | The changelog | `CHANGELOG.md`, under `## [Unreleased]` → `### Added` |
+| 9 | A new chart's import budget | `bun run build && bun run check:size --add` writes it to `scripts/check-size.ts` |
 
 ## Rules of the change itself
 
@@ -30,7 +31,7 @@ A new chart type starts with `bin/new chart <name>`: it writes rows 1 to 6 as a 
 2. **No dependency.** Scale, path, colour and easing math lives in `src/utils/`. Write the few lines.
 3. **Import-safe.** No `window`, `document`, `matchMedia` or `ResizeObserver` at module scope; guard them at run time on any path `toSVG()` or server rendering reaches.
 4. **Ids are per instance.** Every gradient, filter, clip path or mask id comes from the chart's own id source, never a constant, and its `url(#…)` reference uses the same value.
-5. **Accessible.** The root `<svg>` keeps `role="img"` and its name; a new visual element that carries information has a text equivalent (a label, the tooltip, the summary), and colour is never the only difference between two series.
+5. **Accessible.** The root's name and role come from `updateAccessibility()`; marks are registered with `addItem()`; a new visual element that carries information has a text equivalent (a label, the tooltip, the summary), and colour is never the only difference between two series.
 6. **Themed.** Colours come from the theme helpers and `var(--token, fallback)`; no literal that a cybercore-css theme should have changed.
 7. **Motion.** Anything animated is skipped when `animate` is false and under `prefers-reduced-motion: reduce`, and the final state is drawn at once.
 8. **Cleans up.** Whatever the option adds (a listener, a timer, an observer, a DOM node) is removed in `destroy()`.

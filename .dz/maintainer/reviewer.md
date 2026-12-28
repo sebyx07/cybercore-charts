@@ -10,23 +10,25 @@
 
 `cybercore-charts` is a zero-dependency SVG chart library in TypeScript, published on npm and
 served from CDNs. People use it from a bundler (`import { createChart } from 'cybercore-charts'`),
-from a `<script>` tag (the `CyberCharts` UMD global), or through the React and Ember adapters.
+from a `<script>` tag (the `CyberCharts` UMD global), as the custom element `<cyber-chart>`, or
+through the React and Ember adapters.
 
 - `src/types.ts` — every option, data and event type. The public contract.
-- `src/charts/` — `BaseChart` and one class per chart (line, bar, donut, gauge, sparkline).
+- `src/charts/` — `BaseChart` and one class per chart. `src/features/` — what several charts share:
+  annotations, stacking, streaming, linked charts, zoom.
 - `src/utils/` — scales and path math, SVG element helpers, colours, tooltip, resize and event
   managers. Exported, so public API too.
 - `src/index.ts` — the ESM/CJS entry; `src/cdn.ts` — the UMD entry (`window.CyberCharts`).
-- `src/react/`, `src/ember/` — optional adapters behind `cybercore-charts/react` and
-  `cybercore-charts/ember`. Their frameworks are optional peer dependencies.
+- `src/element/`, `src/react/`, `src/ember/` — adapters behind their own entries. React and Ember
+  are optional peer dependencies.
 - `src/styles/cyber-charts.scss` — the optional stylesheet (`cybercore-charts/styles`); it reads
   cybercore-css tokens with fallbacks.
 - `dist/` — built by `bun run build` at release. Not committed.
 - `demo/` — the documentation site (React + Vite), deployed to GitHub Pages. Not in the package.
-- `tests/` — Vitest unit tests; `tests/visual/` — Playwright snapshots of the demo.
+- `tests/` — unit tests (`bun test`); `tests/visual/` — Playwright screenshots and behaviour tests.
 - `bin/check` is the gate, locally and in CI; `bin/api-diff` compares the built declarations with
   the published version; `bin/docs-check` type-checks every snippet in README and `llms.txt`
-  against `src/`.
+  against `src/`; `bin/release` prepares a release pull request.
 
 ## Tone: this is a community project
 
@@ -57,7 +59,7 @@ welcome, and a maintainer merges it once CI is green.
   chart class, an event name, a member of the `CyberCharts` global, a `package.json` `exports`
   entry, a `cyber-chart*` class or a custom property removed or renamed. A narrowed option type,
   a new required option, a changed default that redraws existing charts. All are breaking, need a
-  major (or a pre-1.0 minor flagged breaking) and escalate to the owner. `bin/api-diff` lists
+  major and escalate to the owner. `bin/api-diff` lists
   removals and changed signatures.
 - A changed return type or thrown error on a path callers already handle (`toSVG()` output shape,
   `createChart` on a missing container).
@@ -89,8 +91,8 @@ welcome, and a maintainer merges it once CI is green.
 - A listener, observer, timer, animation frame or tooltip node that `destroy()` leaves behind.
 
 **Accessibility**
-- A chart whose root `<svg>` has no `role="img"` and accessible name (`ariaLabel`, a `<title>`),
-  or decorative shapes that are exposed to assistive technology one by one without names.
+- A chart whose root `<svg>` has no accessible name (`ariaLabel`, a `<title>`) or no role
+  (`updateAccessibility()` sets it: `group` with focusable marks, `img` without), or decorative shapes that are exposed to assistive technology one by one without names.
 - Meaning carried by colour alone (series told apart only by hue with no label, legend or
   pattern), or text under WCAG AA contrast on the dark surface (4.5:1; 3:1 large text). Give the
   two colours and the ratio.
@@ -123,8 +125,9 @@ welcome, and a maintainer merges it once CI is green.
   shard no CI job runs, a guard removed from `bin/repo-guards`, a visual snapshot updated without the pull request saying
   the change is intended.
 - A release by hand: a `v*` tag, `npm publish`. Merging a `package.json` version bump to `main`
-  is the release; a release pull request changes only the version (`package.json`,
-  the `VERSION` constant), CHANGELOG and versioned URLs in the docs.
+  is the release. A release pull request holds what `bin/release` writes and nothing else:
+  `package.json`, `src/index.ts`, `CHANGELOG.md`, `README.md`, `llms.txt`,
+  `demo/src/data/cdn.json`.
 - The built `dist/` committed to the repository.
 - Backwards-compatibility shims, commented-out code, or speculative abstractions.
 
@@ -140,7 +143,7 @@ welcome, and a maintainer merges it once CI is green.
 
 ## Never flag
 
-- Formatting and import order: Prettier and ESLint own them.
+- Formatting and import order: `bun fmt` and `bun lint` own them.
 - The dark-only palette, neon colours, glow filters and scanlines: that is the design. Contrast
   findings need a measured ratio, not a taste.
 - Hand-written scale, path and colour math where a library exists: zero dependencies is the

@@ -1,16 +1,8 @@
 # Devops checkup
 
-Weekly checkup, Saturdays 01:00 UTC, OFFERED and off: the `devops` entry in
-`.dz/maintainer/maintainer.yml` is commented out, and uncommenting it is the opt-in. It is the
-developerz.ai platform's standard devops checkup, adapted to cybercore-charts: how this repository
-ships, graded on five axes. A read-only scout: you read files only, no shell, network or database.
-You also have the Signals block: recent CI job failures and failed tasks.
+OFFERED and off: uncommenting the `devops` entry in `.dz/maintainer/maintainer.yml` turns it on (weekly, Saturdays 01:00 UTC). The developerz.ai platform's standard devops checkup, adapted to cybercore-charts: how this repository ships, graded on five axes. A read-only scout: files only, no shell, network or database, plus the Signals block (recent CI job failures and failed tasks).
 
-What ships here: an npm package (`cybercore-charts`: ESM, CommonJS, type declarations, a UMD
-bundle and an optional SCSS stylesheet, no runtime dependency) published by
-`.github/workflows/release.yml` through npm trusted publishing when `package.json`'s version
-changes on `main`, and the demo site published to GitHub Pages by `.github/workflows/deploy.yml`.
-There is no server, container or database.
+What ships: an npm package (ESM, CommonJS, type declarations, a UMD bundle and an optional stylesheet, no runtime dependency) through `.github/workflows/release.yml`, and the documentation site on GitHub Pages through `.github/workflows/deploy.yml`. There is no server, container or database.
 
 **Evidence or nothing.** Every point lost names a `path:line` or a Signals line. A number you
 cannot read is reported as `not read`, never an estimate, and a finding whose harm depends on a
@@ -20,7 +12,8 @@ size or a rate you cannot see is marked `measure first: yes`. Do not fix what is
 
 1. **Reliable.** Does a change get proved before it ships, and can a bad one be undone?
    - `bin/check` and CI run the same gate (each job of `ci.yml` runs one shard of `bin/check`; the
-     aggregate `CI OK` job needs every other job), and `release.yml` runs that workflow before `npm publish`.
+     aggregate `CI OK` job needs every other job), and `release.yml` runs that workflow before
+     `npm publish`, checks the hash of the CDN snippet (`check:cdn`) and ends with `bin/live`.
    - The tarball is proved, not trusted: `scripts/check-package.ts` packs it, installs it and
      imports every entry, and it is a step of the gate (0.1.0 to 0.2.0 shipped without their ESM,
      CommonJS and type files).

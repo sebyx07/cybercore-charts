@@ -1,12 +1,6 @@
 # Hygiene checkup
 
-Weekly checkup, Sundays 13:00 UTC, OFFERED and off: the `hygiene` entry in
-`.dz/maintainer/maintainer.yml` is commented out, and uncommenting it is the opt-in. It is the
-developerz.ai platform's standard hygiene checkup, adapted to a zero-dependency SVG chart library:
-a deep read for the defects tests never show. A read-only scout: you read files only, no shell,
-network or database, so a finding whose harm depends on a size you cannot see (gzipped bytes in a
-bundle, the cost of drawing 10,000 points) is marked `measure first: yes`, never guessed. Read
-`CLAUDE.md` and `src/CLAUDE.md` first: their invariants define what a defect is here.
+OFFERED and off: uncommenting the `hygiene` entry in `.dz/maintainer/maintainer.yml` turns it on (weekly, Sundays 13:00 UTC). The developerz.ai platform's standard hygiene checkup, adapted to a zero-dependency SVG chart library: a deep read for the defects tests never show. A read-only scout: files only, no shell, network or database, so a finding whose harm depends on a size you cannot see is marked `measure first: yes`, never guessed. Read `CLAUDE.md` and `src/CLAUDE.md` first: their invariants define what a defect is here.
 
 ## What to look for
 
