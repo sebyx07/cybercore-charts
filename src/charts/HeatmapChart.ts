@@ -5,7 +5,7 @@
 
 import { LEGEND } from '../constants';
 import { cyberColors, getThemeColor, hexToRGB, mixColors } from '../utils/colors';
-import { counted, isShortcut } from '../utils/a11y';
+import { counted, isShortcut, tableRows } from '../utils/a11y';
 import { fitLabel, formatDate, formatNumber, textWidth, widestText } from '../utils/format';
 import { clamp, round } from '../utils/math';
 import {
@@ -16,6 +16,7 @@ import {
   createRect,
   createSVGElement,
   createText,
+  setAttributes,
 } from '../utils/svg';
 import { prefersHighContrast, themeColor, uiColors } from '../utils/theme';
 import { coloredContent, dataPointContent } from '../utils/Tooltip';
@@ -23,6 +24,7 @@ import { coloredContent, dataPointContent } from '../utils/Tooltip';
 import { BaseChart } from './BaseChart';
 import { HIDDEN, playEntry, SHOWN } from './motion';
 import { mergeOptions } from './options';
+import { ROUNDED } from './ticks';
 import { clockOf, formatX, isPresent, xKey } from './series';
 
 import type {
@@ -606,9 +608,10 @@ export class HeatmapChart extends BaseChart<ResolvedHeatmapOptions, HeatmapCell[
       ? widestText(rowLabels, FONT_SIZE)
       : 0;
 
+    const rowLabelRoom = Math.min(rowLabelWidth, width * 0.3);
     const left =
       padding?.left ??
-      EDGE + (rowLabelWidth > 0 ? Math.min(rowLabelWidth, width * 0.3) + LABEL_GAP : 0);
+      Math.max(EDGE + rowLabelRoom, rowLabelRoom * ROUNDED) + (rowLabelWidth > 0 ? LABEL_GAP : 0);
     const top = padding?.top ?? EDGE + legendTop;
     const right = padding?.right ?? EDGE;
     const bottom = padding?.bottom ?? EDGE + legendBottom + columnLabels;
@@ -723,7 +726,7 @@ export class HeatmapChart extends BaseChart<ResolvedHeatmapOptions, HeatmapCell[
       // A calendar names every other day, as its rows are close together
       const shown = calendar ? row % 2 === 1 && interval <= 2 : row % interval === 0;
       const y = geometry.y + offset + row * geometry.pitchY + geometry.height / 2;
-      return shown ? [this.tickLabel(x, y, text, x, 'end')] : [];
+      return shown ? [this.tickLabel(x, y, text, x / ROUNDED, 'end')] : [];
     });
   }
 
@@ -736,7 +739,7 @@ export class HeatmapChart extends BaseChart<ResolvedHeatmapOptions, HeatmapCell[
       if (column % interval !== 0) {
         return [];
       }
-      const half = Math.min(textWidth(text, FONT_SIZE), room) / 2;
+      const half = (Math.min(textWidth(text, FONT_SIZE), room) * ROUNDED) / 2;
       const center = geometry.x + column * geometry.pitchX + geometry.width / 2;
       const x = clamp(center, half, Math.max(half, this.options.width - half));
       return [this.tickLabel(x, plot.y + plot.height + 14, text, room, 'middle')];
@@ -820,7 +823,10 @@ export class HeatmapChart extends BaseChart<ResolvedHeatmapOptions, HeatmapCell[
     const prefix = this.options.classPrefix;
     const live = supportsLiveColor();
     const outlined = prefersHighContrast(this.container);
-    const radius = Math.min(this.options.cellRadius, geometry.width / 2, geometry.height / 2);
+    const radius = Math.max(
+      0,
+      Math.min(this.options.cellRadius, geometry.width / 2, geometry.height / 2)
+    );
     const [width, height] = [round(geometry.width, 2), round(geometry.height, 2)];
     const fontSize = this.valueFontSize(geometry);
     const values = createOverlay(`${prefix}__cell-values`);
@@ -834,7 +840,22 @@ export class HeatmapChart extends BaseChart<ResolvedHeatmapOptions, HeatmapCell[
     const order = (slot: number) =>
       calendar ? slot : (slot % rows) * columns + Math.floor(slot / rows);
     const slots = [...cells.keys()].sort((a, b) => order(a) - order(b));
-    const paints = new Map<number, Paint>();
+    /** Paint and finished cell per colour position: copying a cell is much faster than making one */
+    const looks = new Map<number, { paint: Paint; shape: SVGRectElement }>();
+    const lookAt = (position: number) => {
+      let look = looks.get(position);
+      if (!look) {
+        const paint = this.paintAt(position);
+        const shape = createRect(0, 0, width, height, { rx: radius, className: `${prefix}__cell` });
+        HeatmapChart.applyPaint(shape, 'fill', paint, live);
+        if (outlined) {
+          shape.style.setProperty('stroke', uiColors.axis);
+        }
+        look = { paint, shape };
+        looks.set(position, look);
+      }
+      return look;
+    };
 
     for (const slot of slots) {
       const cell = cells.get(slot);
@@ -842,15 +863,10 @@ export class HeatmapChart extends BaseChart<ResolvedHeatmapOptions, HeatmapCell[
         continue;
       }
       const position = HeatmapChart.snap(scale.position(cell.value), scale.steps);
-      const paint = paints.get(position) ?? this.paintAt(position);
-      paints.set(position, paint);
-
+      const { paint, shape } = lookAt(position);
       const [x, y] = this.cellPosition(slot, geometry);
-      const rect = createRect(x, y, width, height, { rx: radius, className: `${prefix}__cell` });
-      HeatmapChart.applyPaint(rect, 'fill', paint, live);
-      if (outlined) {
-        rect.style.setProperty('stroke', uiColors.axis);
-      }
+      const rect = shape.cloneNode() as SVGRectElement;
+      setAttributes(rect, { x, y });
       this.itemOfSlot.set(slot, this.items.length);
       this.slotOfItem.push(slot);
       this.addCellItem(rect, cell, live ? paint.live : paint.fixed, { x, y, width, height });
@@ -909,6 +925,7 @@ export class HeatmapChart extends BaseChart<ResolvedHeatmapOptions, HeatmapCell[
     const text = this.formatValue(value);
     this.addItem({
       element: rect,
+      key: label,
       label: `${label}: ${text}`,
       enter: (event) => {
         this.reticle?.setAttribute('d', HeatmapChart.reticlePath(box));
@@ -1123,12 +1140,12 @@ export class HeatmapChart extends BaseChart<ResolvedHeatmapOptions, HeatmapCell[
       ? {
           caption,
           headers: ['Date', 'Value'],
-          rows: listed.map((cell) => [cell.label, this.formatValue(cell.value)]),
+          rows: tableRows(listed, (cell) => [cell.label, this.formatValue(cell.value)]),
         }
       : {
           caption,
           headers: [rowHeader, xAxis.label || 'Column', 'Value'],
-          rows: listed.map((cell) => [cell.row, cell.column, this.formatValue(cell.value)]),
+          rows: tableRows(listed, (cell) => [cell.row, cell.column, this.formatValue(cell.value)]),
         };
   }
 

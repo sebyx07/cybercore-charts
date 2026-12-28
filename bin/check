@@ -5,24 +5,27 @@
 #   bin/check                   every step in STEPS below; independent steps run in parallel
 #   bin/check --shard <name>…   only the steps of static, test, build, visual or behaviour (one CI
 #                               job each), with the steps of other shards that those need
-#   bin/check fast              inner loop: guards, lint, typecheck and unit tests
-#   bin/check files <path>…     only the named files: eslint on .ts/.tsx/.js, prettier on all of
-#                               them, vitest on the tests whose imports reach them
-#   bin/check --list            the steps as "name <tab> shard <tab> needs <tab> command"
+#   bin/check fast              inner loop: guards, lint, format, typecheck and unit tests
+#   bin/check files <path>…     only the named files: lint, format and types of each, and the unit
+#                               tests whose imports reach them
+#   bin/check changed           the same for every file whose working copy differs from origin/main
+#                               (committed, uncommitted or new), and the guards
+#   bin/check --list            the steps as "name <tab> shard <tab> needs <tab> command"; with a
+#                               tier (`bin/check changed --list`), what that one would run
 #   -v, --verbose               also print the output of steps that pass (always on in CI)
 #
-# A step's output is printed in one piece when it ends. BIN_CHECK_JOBS=<1 to 999> limits how many
-# steps run at once (default: half the CPUs, because most steps use two or more).
+# A step's output is printed in one piece when it ends, long lines cut. BIN_CHECK_JOBS=<1 to 999>
+# limits how many steps run at once (default: half the CPUs, because most steps use two or more).
 # GREEN means that every step of the run reported a pass.
 #
 # Exit: 0 green · 75 environment missing (nothing was graded: bin/doctor names the fix) · 1 a check
 # failed. Every failure prints the failing command and the command to rerun just that step.
 #
-# The static, visual and behaviour shards need a running Docker daemon; static also needs the npm registry
-# (advisories). Without Docker: bin/check --shard test build.
-# `fast` blind spots: formatting, workflow lint, advisories, the docs truth check, the build
-# (library, types, UMD bundle, demo), size budgets, package contents and browser tests.
-# `files` also skips the repo guards and the type check of files no test imports.
+# The static, visual and behaviour shards need a running Docker daemon; static also needs the npm
+# registry (advisories). Without Docker: bin/check --shard test build.
+# `fast` blind spots: workflow lint, advisories, the docs truth check, the build (library, types,
+# UMD bundle, demo), size budgets, package contents and browser tests.
+# `files` and `changed` also miss a type error the change causes in a file they were not given.
 # Agents sharing this checkout run `bin/check files <their paths>` only.
 set -uo pipefail
 # shellcheck source-path=SCRIPTDIR source=_dx.sh
@@ -44,12 +47,13 @@ STEPS=(
   'docs|test||bin/docs-check'
   'build|build||bun run --silent build'
   'check:size|build|build|bun run --silent check:size'
+  'check:cdn|build|build|bun run --silent check:cdn'
   'check:package|build|build|bun run --silent check:package'
   'build:demo|build||bun run --silent build:demo'
   'test:visual|visual|build:demo docker|bun run --silent test:visual'
   'test:behaviour|behaviour|build:demo docker|bun run --silent test:behaviour'
 )
-FAST_STEPS=(guards lint typecheck test)
+FAST_STEPS=(guards lint format:check typecheck test)
 
 usage() { awk 'NR > 1 { if (!/^#/) exit; sub(/^# ?/, ""); print }' "$0"; }
 usage_error() {
@@ -65,12 +69,13 @@ in_list() {
   return 1
 }
 
-verbose=false
+verbose=false list=false
 [ -z "${CI:-}" ] || verbose=true
 args=()
 for arg in "$@"; do
   case "$arg" in
     -v | --verbose) verbose=true ;;
+    --list) list=true ;;
     *) args+=("$arg") ;;
   esac
 done
@@ -114,6 +119,54 @@ add_steps() {
   done
 }
 
+# tsconfig_of <path> — the project that type-checks a file (package.json, typecheck:*).
+tsconfig_of() {
+  case "$1" in
+    src/ember/* | tests/ember/*) echo tsconfig.ember.json ;;
+    src/*) echo tsconfig.json ;;
+    tests/*) echo tsconfig.test.json ;;
+    demo/src/*) echo demo/tsconfig.json ;;
+    demo/*) echo demo/tsconfig.node.json ;;
+    *) echo tsconfig.node.json ;;
+  esac
+}
+
+# add_file_steps <path>… — the steps that grade these files and nothing else.
+add_file_steps() {
+  local path project
+  local js=() jsx=() formatted=() tested=()
+  local -A typed=()
+  for path in "$@"; do
+    path="${path#"$ROOT/"}" path="${path#./}"
+    case "$path" in
+      *.ts | *.tsx | *.js | *.mjs | *.cjs | *.json | *.md | *.yml | *.yaml | *.css | *.scss | *.html)
+        formatted+=("$path") ;;
+    esac
+    case "$path" in *.ts | *.tsx | *.js | *.mjs | *.cjs) js+=("$path") ;; esac
+    case "$path" in
+      *.ts | *.tsx) project="$(tsconfig_of "$path")"; typed[$project]+=" ${path@Q}" ;;
+    esac
+    # The rule of lint:leaks is about `&&`: without one there is no program to build.
+    case "$path" in
+      src/react/*.tsx | demo/src/*.tsx) if grep -q '&&' "$path"; then jsx+=("$path"); fi ;;
+    esac
+    case "$path" in
+      src/* | tests/* | scripts/* | bin/* | .github/* | *.config.* | *tsconfig*.json) tested+=("$path") ;;
+    esac
+  done
+  [ "${#js[@]}" -eq 0 ] || add_step lint '' "bun lint --no-script ${js[*]@Q}"
+  [ "${#jsx[@]}" -eq 0 ] ||
+    add_step lint:leaks '' "bunx --no-install eslint --quiet --config eslint.leaks.config.js ${jsx[*]@Q}"
+  [ "${#formatted[@]}" -eq 0 ] ||
+    add_step format:check '' "bun fmt --no-script --check ${formatted[*]@Q}"
+  # Only the errors of these files: someone else may be in the middle of an edit of another.
+  for project in "${!typed[@]}"; do
+    add_step "types ${project%.json}" '' "bun check --no-script -p $project --no-follow-imports${typed[$project]}"
+  done
+  [ "${#tested[@]}" -eq 0 ] || add_step test '' "bun scripts/related-tests.ts ${tested[*]@Q}"
+}
+
+staged=''
 mode="${1:-full}"
 case "$mode" in
   full)
@@ -133,25 +186,25 @@ case "$mode" in
   files)
     shift
     [ "$#" -ge 1 ] || usage_error 'files needs at least one path'
-    js=() all=()
     for path in "$@"; do
       [ -e "$path" ] || { echo "bin/check files: no such file: $path" >&2; exit 2; }
-      case "$path" in
-        *.ts | *.tsx | *.js | *.mjs | *.cjs) js+=("$path"); all+=("$path") ;;
-        *.json | *.md | *.yml | *.yaml | *.css | *.scss | *.html) all+=("$path") ;;
-      esac
     done
-    if [ "${#js[@]}" -gt 0 ]; then add_step lint '' "bunx --no-install eslint ${js[*]@Q}"; fi
-    if [ "${#all[@]}" -gt 0 ]; then
-      add_step format:check '' "bunx --no-install prettier --check --ignore-unknown ${all[*]@Q}"
-    fi
-    # `vitest related` runs the tests whose import graph reaches the named files.
-    paths=("$@")
-    add_step test '' "bunx --no-install vitest related --run --passWithNoTests ${paths[*]@Q}"
+    add_file_steps "$@"
+    [ "${#names[@]}" -gt 0 ] ||
+      { echo "bin/check files: nothing in this tier checks $* (try bin/check fast)" >&2; exit 2; }
     ;;
-  --list)
-    printf '%s\n' "${STEPS[@]}" | tr '|' '\t'
-    exit 0
+  changed)
+    [ "$#" -le 1 ] || usage_error
+    base="$(git merge-base origin/main HEAD 2>/dev/null)" ||
+      env_missing 'this clone has no origin/main to compare with' 'git fetch origin main'
+    mapfile -d '' -t paths < <(
+      git diff -z --name-only --diff-filter=d "$base"
+      git ls-files -z --others --exclude-standard
+    )
+    # The tools read the working copy: what is staged can be something else.
+    staged="$(git status --porcelain | sed -n 's/^[MARCT][MDT] //p' | tr '\n' ' ')"
+    add_steps step guards
+    add_file_steps "${paths[@]}"
     ;;
   -h | --help)
     usage
@@ -159,6 +212,15 @@ case "$mode" in
     ;;
   *) usage_error "unknown mode '$mode'" ;;
 esac
+
+if [ "$list" = true ]; then
+  if [ "$mode" = full ]; then
+    printf '%s\n' "${STEPS[@]}" | tr '|' '\t'
+  else
+    for ((i = 0; i < ${#names[@]}; i++)); do printf '%s\t%s\n' "${names[i]}" "${commands[i]}"; done
+  fi
+  exit 0
+fi
 
 jobs_max="${BIN_CHECK_JOBS:-}"
 if [ -z "$jobs_max" ]; then
@@ -180,7 +242,8 @@ case " ${needs[*]} " in
 esac
 
 count="${#names[@]}"
-logs="$(mktemp -d)"
+logs="$(mktemp -d)" ||
+  env_missing 'mktemp cannot make a temporary directory' 'point TMPDIR to one that exists'
 state=() pids=() started=() elapsed=() status=()
 for ((i = 0; i < count; i++)); do state[i]=waiting; done
 running=0
@@ -236,6 +299,11 @@ start_step() {
   running=$((running + 1))
 }
 
+# print_log <file> — a failed assertion about markup prints all of it: long lines are cut.
+print_log() {
+  awk 'length > 1000 { $0 = substr($0, 1, 1000) " … (" length " characters)" } 1' "$1"
+}
+
 finish_step() {
   local i="$1"
   status[i]="$(cat "$logs/$i.status" 2>/dev/null)"
@@ -261,11 +329,11 @@ finish_step() {
   [ "${state[i]}" = passed ] || mark="✗ exit ${status[i]}:"
   if [ -n "${GITHUB_ACTIONS:-}" ] && [ "${state[i]}" = passed ]; then
     printf '::group::%s %s (%ss)\n' "$mark" "${names[i]}" "$(seconds "${elapsed[i]}")"
-    cat "$logs/$i.log"
+    print_log "$logs/$i.log"
     printf '::endgroup::\n'
   else
     printf '\n▸ %s\n' "${commands[i]}"
-    cat "$logs/$i.log"
+    print_log "$logs/$i.log"
     printf '  %s %s (%ss)\n\n' "$mark" "${names[i]}" "$(seconds "${elapsed[i]}")"
   fi
 }
@@ -322,6 +390,7 @@ for ((i = 0; i < count; i++)); do
   work=$((work + ${elapsed[i]:-0}))
 done
 
+if [ -n "$staged" ]; then printf '  not graded, staged with a content the working copy does not have: %s\n' "$staged"; fi
 if [ "$passed" -gt 0 ] && [ "$passed" -eq "$count" ]; then
   printf 'bin/check %s: GREEN (%ss, %ss of work)\n' "$mode" "$(seconds "$total")" "$(seconds "$work")"
   exit 0
@@ -332,10 +401,10 @@ printf 'bin/check %s: FAILED, %s failed, %s not run (%ss)\n' \
 for ((i = 0; i < count; i++)); do
   [ "${state[i]}" = failed ] || continue
   case "${names[i]}" in
-    test) rerun='bunx vitest run <tests/file.test.ts>   (one file; -t "<name>" for one test)' ;;
+    test) rerun='bun run test <tests/file.test.ts>   (one file; -t "<name>" for one test)' ;;
     *) rerun="${commands[i]}" ;;
   esac
   printf '  ✗ %s\n      failing command: %s\n      rerun:           %s\n' "${names[i]}" "${commands[i]}" "$rerun"
 done
-printf '  autofix: "bun run lint:fix" (eslint) and "bun run format" (prettier).\n'
+printf '  autofix: "bun run lint:fix" and "bun run format".\n'
 exit 1

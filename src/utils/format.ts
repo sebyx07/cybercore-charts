@@ -76,10 +76,21 @@ export function dateText(
 
 /** Average glyph width relative to font size, for monospace-ish chart fonts */
 const GLYPH_WIDTH = 0.6;
+/** Chinese, Japanese and Korean characters and emoji: as wide as the font size */
+const WIDE = /[\u2e80-\ud7a3\uf900-\uff60\p{Emoji_Presentation}]/gu;
+/** Accents and vowel signs that sit on the character before them */
+const MARKS = /\p{Mn}/gu;
+
+/** Length of a text in glyphs of average width. Pages without types also pass numbers as names */
+function glyphsOf(name: string): number {
+  const text = String(name);
+  const count = (kind: RegExp) => text.match(kind)?.length ?? 0;
+  return Array.from(text).length + count(WIDE) * (1 / GLYPH_WIDTH - 1) - count(MARKS);
+}
 
 /** Estimated rendered width of a label, in pixels */
 export function textWidth(text: string, fontSize: number): number {
-  return Array.from(text).length * fontSize * GLYPH_WIDTH;
+  return glyphsOf(text) * fontSize * GLYPH_WIDTH;
 }
 
 /** Estimated width of the widest of several labels, in pixels */
@@ -93,10 +104,19 @@ export function widestText(texts: string[], fontSize: number): number {
  * is stable in SSR, tests and detached nodes.
  */
 export function fitLabel(text: string, maxWidth: number, fontSize: number): string {
-  const maxChars = Math.floor(maxWidth / (fontSize * GLYPH_WIDTH));
-  const chars = Array.from(text);
-  if (chars.length <= maxChars) {
+  // A text that was given exactly its width fits, however that was rounded
+  let room = maxWidth / (fontSize * GLYPH_WIDTH) + 1e-6;
+  if (glyphsOf(text) <= room) {
     return text;
   }
-  return maxChars <= 1 ? '…' : `${chars.slice(0, maxChars - 1).join('')}…`;
+  let cut = '';
+  for (const char of String(text)) {
+    room -= glyphsOf(char);
+    // The ellipsis needs the place of one glyph
+    if (!(room >= 1)) {
+      break;
+    }
+    cut += char;
+  }
+  return `${cut}…`;
 }

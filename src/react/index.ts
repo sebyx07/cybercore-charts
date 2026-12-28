@@ -21,6 +21,8 @@ export { CyberBarChart } from './BarChart';
 export { CyberGaugeChart } from './GaugeChart';
 export { CyberDonutChart } from './DonutChart';
 export { CyberSparkline } from './Sparkline';
+export { CyberTimelineChart } from './TimelineChart';
+export { CyberSankeyChart } from './SankeyChart';
 export { CyberHeatmapChart } from './HeatmapChart';
 export { CyberCandlestickChart } from './CandlestickChart';
 export { CyberTreemapChart } from './TreemapChart';
@@ -36,6 +38,8 @@ export type { CyberBarChartProps, CyberBarChartRef } from './BarChart';
 export type { CyberGaugeChartProps, CyberGaugeChartRef } from './GaugeChart';
 export type { CyberDonutChartProps, CyberDonutChartRef } from './DonutChart';
 export type { CyberSparklineProps, CyberSparklineRef, SparklineStats } from './Sparkline';
+export type { CyberTimelineChartProps, CyberTimelineChartRef } from './TimelineChart';
+export type { CyberSankeyChartProps, CyberSankeyChartRef } from './SankeyChart';
 export type { CyberHeatmapChartProps, CyberHeatmapChartRef } from './HeatmapChart';
 export type { CyberCandlestickChartProps, CyberCandlestickChartRef } from './CandlestickChart';
 export type { CyberTreemapChartProps, CyberTreemapChartRef } from './TreemapChart';
@@ -77,6 +81,20 @@ export type {
   DonutChartOptions,
   DonutSegment,
   SparklineOptions,
+  TimelineAxisConfig,
+  TimelineChartOptions,
+  TimelineEventData,
+  TimelineItem,
+  TimelineLane,
+  TimelineStatus,
+  TimelineTime,
+  SankeyAlign,
+  SankeyChartOptions,
+  SankeyData,
+  SankeyLink,
+  SankeyLinkEvent,
+  SankeyNode,
+  SankeyNodeEvent,
   HeatmapChartOptions,
   HeatmapCell,
   HeatmapDay,
@@ -107,6 +125,7 @@ export type {
   ChartEventType,
   ChartEvent,
   ChartEventHandler,
+  ZoomEventData,
   ChartInstance,
 
   // Color types

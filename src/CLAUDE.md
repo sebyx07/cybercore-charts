@@ -10,24 +10,28 @@ Everything here ships to users: `dist/` is built from it and `src/styles/` goes 
 | `index.ts` | the ESM/CJS entry: charts, `createChart`, types, helpers, `VERSION` |
 | `cdn.ts` | the UMD entry: the `CyberCharts` global (`createChart`, the chart classes, `colors`, `utils`, `VERSION`) |
 | `charts/BaseChart.ts` | lifecycle shared by every chart: container, SVG root, per-instance ids, events, marks and keyboard, accessibility, tooltip, resize, destroy |
-| `charts/<Name>Chart.ts`, `Sparkline.ts` | one class per chart; `charts/series.ts` normalises single- and multi-series data |
+| `charts/<Name>Chart.ts`, `Sparkline.ts` | one class per chart |
+| `charts/<lower-case>.ts` | what charts share: `options` (merging defaults), `series` (one or many series), `ticks`, `axes`, `legend`, `markers`, `motion` (entry animation), and the pure layout of one chart (`<name>-layout.ts`) |
+| `features/` | what several charts can do: `annotations`, `stream` (`append()`), `sync` (linked charts), `stack`, `zoom` |
 | `utils/math.ts` | scales, ticks, paths, downsampling, easings. Pure functions |
 | `utils/svg.ts` | SVG element builders, defs (gradients, filters, clip paths), `escapeHtml` |
 | `utils/theme.ts` | the token map: `themeColor`, `seriesColor`, `SERIES_PALETTE`, `uiColors`, `safeColor`, motion and contrast preferences |
 | `utils/colors.ts` | the built-in palette (the fallbacks) and colour math |
 | `utils/a11y.ts`, `utils/format.ts` | the hidden data table; locale-aware number and date labels, label fitting |
-| `utils/TooltipManager.ts`, `ResponsiveManager.ts`, `EventEmitter.ts` | one job each; created lazily, released in `destroy()` |
+| `utils/Tooltip.ts`, `ResponsiveManager.ts`, `EventEmitter.ts` | one job each; created lazily, released in `destroy()`. `TooltipManager` is `Tooltip` as exported to users: a chart imports `Tooltip` |
+| `utils/export.ts` | a live chart as SVG or PNG that stands alone |
 | `adapters/chart-binding.ts` | framework-neutral "keep one chart in step with these options"; both adapters use it |
 | `react/` | `Cyber*` components and hooks, entry `cybercore-charts/react` |
 | `ember/` | the `cyberChart` modifier, entry `cybercore-charts/ember` |
+| `element/` | `<cyber-chart>`, entries `cybercore-charts/element` and `/element/auto` (registers it) |
 | `styles/cyber-charts.scss` | the optional stylesheet, entry `cybercore-charts/styles` |
 
 ## Public API: add, never change
 
 - A new option is optional, documents its default in TSDoc, and with that default the chart draws exactly what it drew before.
 - Removed or renamed export, option, event, class member (public or protected: `BaseChart` is exported for subclassing), `exports` entry, class or custom property; a narrowed option type; a new required option; a changed default: all breaking. Stop and ask the owner. `bin/api-diff` prints them.
-- A new chart or helper is exported from `index.ts`; a chart also joins `createChart` (`ChartType`, `ChartOptionsMap`, `ChartInstanceMap`), `cdn.ts` and the Ember modifier's maps.
-- `VERSION` in `index.ts` equals `package.json`'s version (`bin/repo-guards`, `npm run check:package`).
+- A new chart starts with `bin/new chart <name>`, which registers it everywhere; a new helper is exported from `index.ts`.
+- `VERSION` in `index.ts` equals `package.json`'s version (`bin/repo-guards`, `bun run check:package`).
 
 ## Zero dependencies
 
@@ -35,7 +39,7 @@ Everything here ships to users: `dist/` is built from it and `src/styles/` goes 
 
 ## Import-safe, DOM at run time only
 
-- Nothing at module scope, in a static initialiser or in a default parameter touches `window`, `document`, `matchMedia`, `ResizeObserver` or `requestAnimationFrame`. `tests/ssr.test.ts` imports every entry in plain Node.
+- Nothing at module scope, in a static initialiser or in a default parameter touches `window`, `document`, `matchMedia`, `ResizeObserver` or `requestAnimationFrame`. `tests/ssr.test.ts` imports every entry without a DOM, `bun run check:package` in Node.
 - Creating a chart needs a DOM. Without one the constructor throws a readable error ("requires a DOM"), never a `ReferenceError`. Keep that message path first in `resolveContainer`.
 - Feature-test at the call site (`typeof matchMedia === 'function'`), as `utils/theme.ts` does.
 - No import-time side effects: `sideEffects` in `package.json` promises tree-shaking.
@@ -47,7 +51,7 @@ Every chart has `this.uid` (`cyber-chart-<n>`). An id written into the SVG comes
 ## Accessibility is built in, not opt-in
 
 - `createRoot()` gives the root `<svg>` a `<title>` and `<desc>` wired with `aria-labelledby` / `aria-describedby`. `updateAccessibility(name, summary)`, called at the end of `render()`, fills them: `ariaLabel` and `description` win, otherwise the chart's own name and a generated summary of the data.
-- Marks that carry data are registered with `addItem({ element, label, enter, leave, activate })`. That gives one tab stop per chart (roving tabindex), arrow keys, Home and End between marks, Enter and Space to activate, Escape to dismiss, and a label per mark. `keyboard: false` turns it off. The root is `role="group"` when marks are focusable, `role="img"` otherwise.
+- Marks that carry data are registered with `addItem({ element, label, enter, leave, activate })`. That gives one tab stop per chart (roving tabindex), arrow keys, Page Up and Page Down (ten marks), Home and End between marks, Enter and Space to activate, Escape to dismiss, and a label per mark. `keyboard: false` turns it off. The root is `role="group"` when marks are focusable, `role="img"` otherwise.
 - `getTableData()` returns the data as rows; `BaseChart` renders it as a visually hidden table after the SVG (`dataTable`, default on, capped at `MAX_TABLE_ROWS`). A new chart overrides it. The gauge is a `role="meter"` instead.
 - Decorative layers (grid, glow, scanlines, static tracks) are `aria-hidden="true"`.
 - Colour is never the only difference: series have names in the legend, the tooltip and the table. `SERIES_PALETTE` is ordered to stay distinguishable under protanopia and deuteranopia; do not reorder it or insert hues without re-checking.
@@ -78,7 +82,7 @@ Listeners (delegated on the root, so marks need none of their own), the `ResizeO
 
 ## Adapters are thin
 
-`react/` and `ember/` hold no chart logic. Both drive `adapters/chart-binding.ts`: create after mount or insert, call `setOptions`/`update` when an option value changes, rebuild only when an option is removed, destroy on unmount or teardown. Nothing touches the DOM during a React render, so server rendering emits the empty container. Every core option must be reachable: React wrappers list option keys in a typed array, so a missing key is a compile error.
+`react/` and `ember/` hold no chart logic. Both drive `adapters/chart-binding.ts`: create after mount or insert, call `setOptions`/`update` when an option value changes, rebuild only when an option is removed, destroy on unmount or teardown. Nothing touches the DOM during a React render, so server rendering emits the empty container. Every core option must be reachable: React wrappers list option keys in a typed record, so a missing key is a compile error.
 
 ## Adding a chart by extending BaseChart
 
@@ -103,11 +107,4 @@ createDefinitions() abstract; addEffectDefinitions(glow, scanlines) covers the s
 
 ## Verify
 
-```bash
-bin/check files src/charts/<Chart>.ts tests/<file>.test.ts
-bin/api-diff        # nothing removed, changed or newly required
-bin/docs-check      # after updating README.md and llms.txt
-bin/check           # before the pull request
-```
-
-Then look at it on a page with several charts: skill `verify-change`, agent `visual-a11y-reviewer`. Adding something new: skill `add-chart`.
+`bin/check files <paths>` after each edit, `bin/api-diff` after a change to an export, an option or a member, `bin/docs-check` after updating `README.md` and `llms.txt`. Then look at it on a page with several charts: skill `verify-change`, agent `visual-a11y-reviewer`. Adding something: skill `add-chart`.

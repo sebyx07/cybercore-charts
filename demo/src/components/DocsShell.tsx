@@ -53,7 +53,7 @@ function DocsShell() {
           </ul>
 
           <p className="site-side__heading">Charts</p>
-          <ul className="site-side__list">
+          <ul className="site-side__list site-side__list--columns">
             {CHART_ROUTES.map((route) => (
               <li key={route.slug}>
                 <NavLink to={route.path} className={linkClass}>

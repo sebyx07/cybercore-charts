@@ -13,6 +13,8 @@ const CHARTS = [
   { slug: 'heatmap', mark: 'rect' },
   { slug: 'candlestick', mark: 'g' },
   { slug: 'treemap', mark: 'path' },
+  { slug: 'sankey', mark: 'path' },
+  { slug: 'timeline', mark: 'path' },
 ];
 
 const stage = (page: Page) => page.locator('.site-play__frame');
@@ -120,6 +122,69 @@ test.describe('touch', () => {
       }
     });
   }
+});
+
+// A chart that measures its texts makes the browser lay out the finished look first. Unit tests have
+// no layout, so only here can that undo the animation.
+test.describe('new data plays the entry animation', () => {
+  test.use({ reducedMotion: 'no-preference' });
+
+  /** Opacity of the faintest mark */
+  const faintest = (page: Page) =>
+    marks(page).evaluateAll((all) =>
+      Math.min(...all.map((mark) => Number(getComputedStyle(mark).opacity)))
+    );
+  const names = (page: Page) =>
+    marks(page).evaluateAll((all) => all.map((mark) => mark.getAttribute('aria-label')));
+
+  for (const slug of ['sankey', 'timeline']) {
+    test(slug, async ({ page }) => {
+      await openChart(page, slug);
+      // The first animation is over, or it would pass for the one of the new data
+      await expect.poll(() => faintest(page)).toBe(1);
+      const before = await names(page);
+
+      const preset = page
+        .getByRole('group', { name: /presets$/ })
+        .getByRole('button')
+        .nth(1);
+      const lowest = await preset.evaluate(async (button) => {
+        const seen: number[] = [];
+        (button as HTMLElement).click();
+        for (const start = performance.now(); performance.now() - start < 1000;) {
+          await new Promise(requestAnimationFrame);
+          const drawn = document.querySelectorAll('.site-play__frame [data-item]');
+          seen.push(...[...drawn].map((mark) => Number(getComputedStyle(mark).opacity)));
+        }
+        return Math.min(...seen);
+      });
+      expect(await names(page)).not.toEqual(before);
+      expect(lowest).toBeLessThan(0.2);
+      await expect.poll(() => faintest(page)).toBe(1);
+    });
+  }
+});
+
+test('charts whose code failed to load say so, and come back with one click', async ({ page }) => {
+  const errors: string[] = [];
+  page.on('pageerror', (error) => errors.push(error.message));
+  await page.route('**/AnyChart*', (route) => route.abort());
+  await page.goto('./');
+  const said = page.getByText('This chart did not load.');
+  await expect(said.nth(1)).toBeAttached();
+  const again = page.getByRole('button', { name: 'Try again' });
+  await again.first().click();
+  // The network is still away
+  await expect(again.first()).toBeFocused();
+  await expect(said.nth(1)).toBeAttached();
+
+  const charts = page.locator('svg.cyber-chart');
+  const before = await charts.count();
+  await page.unroute('**/AnyChart*');
+  await again.first().click();
+  await expect(said).toHaveCount(0);
+  await expect.poll(() => charts.count()).toBeGreaterThan(before + 1);
+  expect(errors).toEqual([]);
 });
 
 // The charts set their colours on the elements, where a rule of a stylesheet does not reach: only

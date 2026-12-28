@@ -1,11 +1,6 @@
 # Post-merge fix sweep
 
-Weekly sweep, Thursdays 19:00 UTC, OFFERED and off: the `fix-sweep` entry in
-`.dz/maintainer/maintainer.yml` is commented out, and uncommenting it is the opt-in. It runs as a
-devops task (`mode: devops`: a shell on a checkout, at most one pull request). It is the
-developerz.ai platform's standard fix sweep, adapted to cybercore-charts: the changes merged into
-`main` in the last 7 days, read again for the defects their own review let through, and fixed in
-one pull request. Read `CLAUDE.md` and `src/CLAUDE.md` first: their invariants bind every fix.
+OFFERED and off: uncommenting the `fix-sweep` entry in `.dz/maintainer/maintainer.yml` turns it on (weekly, Thursdays 19:00 UTC), as a devops task (`mode: devops`: a shell on a checkout, at most one pull request). The developerz.ai platform's standard fix sweep, adapted to cybercore-charts: what merged into `main` in the last 7 days, read again for the defects its review let through. Read `CLAUDE.md` and `src/CLAUDE.md` first: their invariants bind every fix.
 
 ## 1. Find the touched area
 
@@ -46,8 +41,8 @@ fail.
 ## 3. Fix
 
 - One pull request for the whole sweep, one goal: the defects this week's merges brought in.
-- For each defect, a test that fails before the fix and passes after (vitest, in the matching file
-  under `tests/`; two instances on one page for anything with an id). Run it red first.
+- For each defect, a test that fails before the fix and passes after (in the matching file under
+  `tests/`; two instances on one page for anything with an id). Run it red first.
 - A visible fix carries before and after screenshots at 1440 and 390 wide, re-rendered baselines
   when the demo changed (`bun run build:demo && bun run test:visual:update`), and a CHANGELOG
   `## [Unreleased]` line.

@@ -20,9 +20,10 @@ import { segmentContent } from '../utils/Tooltip';
 import { BaseChart } from './BaseChart';
 import { GROWN, HIDDEN, playEntry, SHOWN } from './motion';
 import { mergeOptions } from './options';
+import { ROUNDED } from './ticks';
 import { drawLegend, layoutLegend, LEGEND_FONT_SIZE, LEGEND_ICON } from './legend';
 
-import type { DonutChartOptions, DonutSegment } from '../types';
+import type { DonutChartOptions, DonutSegment, Point } from '../types';
 import type { ChartDataTable } from '../utils/a11y';
 import type { LegendLayout, LegendSlot } from './legend';
 import type { UndefaultedOptionKeys } from './series';
@@ -82,17 +83,38 @@ const DEFAULT_OPTIONS: DonutDefaults = {
 const LEGEND_WIDTH = 120;
 /** Between the ring and the legend */
 const LEGEND_GAP = 20;
+/** Room of a name in a legend beside the ring */
+const LEGEND_ROOM = LEGEND_WIDTH - LEGEND_GAP - LEGEND_ICON;
 const LEGEND_ICON_SIZE = 12;
 /** Row height of the legend column, and the least it shrinks to with many segments */
 const LEGEND_ROW = 24;
 const LEGEND_MIN_ROW = 14;
 const LABEL_FONT_SIZE = 11;
+/** Least distance from one label to the next below it */
+const LABEL_ROW = 12;
 /** Smallest radius that labels around the ring may leave it while there is a legend */
 const MIN_RING = 40;
 /** Gap between the ring and its outside labels */
 const LABEL_OFFSET = 20;
 /** Gap between a label and the plot edge */
 const LABEL_EDGE = 4;
+/** Segment under the pointer or the focus */
+const LIFTED = 'scale(1.05)';
+
+/** Moves the labels on one side apart, away from the widest part of the ring */
+function spread(labels: Point[], centerY: number): void {
+  labels.sort((a, b) => Math.abs(a.y - centerY) - Math.abs(b.y - centerY));
+  let [above, below] = [Infinity, -Infinity];
+  for (const label of labels) {
+    if (label.y < centerY) {
+      above = label.y = Math.min(label.y, above - LABEL_ROW);
+      below = Math.max(below, above);
+    } else {
+      below = label.y = Math.max(label.y, below + LABEL_ROW);
+      above = Math.min(above, below);
+    }
+  }
+}
 
 // ============================================================================
 // DonutChart Class
@@ -284,7 +306,13 @@ export class DonutChart extends BaseChart<ResolvedDonutOptions, DonutSegment[]> 
           GROWN,
           this.options.animation,
           this.staggerDelay(index, count),
-          (run) => this.nextFrame(run)
+          (run) =>
+            this.nextFrame(() => {
+              run();
+              if (this.activeItem?.element === path) {
+                path.style.transform = LIFTED;
+              }
+            })
         );
       }
       group.appendChild(path);
@@ -298,9 +326,14 @@ export class DonutChart extends BaseChart<ResolvedDonutOptions, DonutSegment[]> 
     const percentage = this.percentage(segment.value, 1);
     this.addItem({
       element: path,
+      key: segment.label,
       label: `${segment.label}: ${value} (${percentage})`,
       enter: (event) => {
-        path.style.transform = 'scale(1.05)';
+        if (path.style.transition) {
+          // That of the entry animation is slow, and starts late for the last segments
+          path.style.transition = 'transform 200ms';
+        }
+        path.style.transform = LIFTED;
         this.emit('segmentHover', {
           type: 'segmentHover',
           target: path,
@@ -345,7 +378,8 @@ export class DonutChart extends BaseChart<ResolvedDonutOptions, DonutSegment[]> 
     let fitted = radius;
     for (const { start, end, segment } of this.segmentAngles) {
       const reach = Math.abs(Math.cos(degToRad((start + end) / 2 - 90)));
-      const room = halfWidth - LABEL_EDGE - textWidth(this.labelText(segment), LABEL_FONT_SIZE);
+      const width = textWidth(this.labelText(segment), LABEL_FONT_SIZE);
+      const room = halfWidth - Math.max(width + LABEL_EDGE, width * ROUNDED);
       if (reach > 0.01) {
         fitted = Math.min(fitted, room / reach - LABEL_OFFSET);
       }
@@ -363,31 +397,42 @@ export class DonutChart extends BaseChart<ResolvedDonutOptions, DonutSegment[]> 
     const group = createGroup(`${this.options.classPrefix}__labels`);
     group.setAttribute('aria-hidden', 'true');
     const labelRadius = outerRadius + LABEL_OFFSET;
-
-    for (const { start, end, segment } of this.segmentAngles) {
+    const places = this.segmentAngles.map(({ start, end }) => {
       const midAngle = (start + end) / 2;
-      const angleRad = degToRad(midAngle - 90);
       // 0° is twelve o'clock; the left half runs from 180° to 360°
       const normalized = ((midAngle % 360) + 360) % 360;
-      const text = this.labelText(segment);
-      const x = centerX + labelRadius * Math.cos(angleRad);
-      const leftHalf = normalized > 180 && normalized < 360;
-      // Shorten labels to the room between the ring and the plot edge
-      const room = (leftHalf ? x - plotLeft : plotRight - x) - LABEL_EDGE;
-      const label = createText(
-        x,
-        centerY + labelRadius * Math.sin(angleRad),
-        fitLabel(text, room, LABEL_FONT_SIZE),
-        {
-          fill: uiColors.text,
-          fontSize: LABEL_FONT_SIZE,
-          textAnchor: leftHalf ? 'end' : 'start',
-          className: `${this.options.classPrefix}__label`,
-          title: text,
-        }
+      return {
+        ...pointOnCircle(centerX, centerY, labelRadius, degToRad(midAngle - 90)),
+        leftHalf: normalized > 180 && normalized < 360,
+      };
+    });
+    for (const half of [true, false]) {
+      spread(
+        places.filter(({ leftHalf }) => leftHalf === half),
+        centerY
       );
-      this.addLabel(group, label, animate);
     }
+
+    const reach = Math.min(centerY, this.options.height - centerY) - LABEL_EDGE;
+    this.segmentAngles.forEach(({ segment }, index) => {
+      const { x, y, leftHalf } = places[index];
+      if (Math.abs(y - centerY) > reach) {
+        // Too many for one side; the hidden table and the tooltips have them all
+        return;
+      }
+      const text = this.labelText(segment);
+      // Shorten labels to the room between the ring and the plot edge
+      const space = leftHalf ? x - plotLeft : plotRight - x;
+      const room = Math.min(space - LABEL_EDGE, space / ROUNDED);
+      const label = createText(x, y, fitLabel(text, room, LABEL_FONT_SIZE), {
+        fill: uiColors.text,
+        fontSize: LABEL_FONT_SIZE,
+        textAnchor: leftHalf ? 'end' : 'start',
+        className: `${this.options.classPrefix}__label`,
+        title: text,
+      });
+      this.addLabel(group, label, animate);
+    });
 
     this.chartArea?.appendChild(group);
   }
@@ -489,7 +534,8 @@ export class DonutChart extends BaseChart<ResolvedDonutOptions, DonutSegment[]> 
     }
 
     inset[position === 'left' ? 'left' : 'right'] = LEGEND_WIDTH;
-    const x = position === 'left' ? LEGEND_GAP / 2 : width - LEGEND_WIDTH + LEGEND_GAP;
+    const right = Math.floor(width - LEGEND_ICON - LEGEND_ROOM * ROUNDED);
+    const x = position === 'left' ? LEGEND_GAP / 2 : right;
     const count = titles.length;
     const space = height - LEGEND_ICON_SIZE;
     const rowHeight = clamp(space / Math.max(1, count), LEGEND_MIN_ROW, LEGEND_ROW);
@@ -517,10 +563,9 @@ export class DonutChart extends BaseChart<ResolvedDonutOptions, DonutSegment[]> 
 
   /** The name and share when they fit, else the name alone: whole it says more than a cut share */
   private legendText(full: string, name: string): string {
-    const room = LEGEND_WIDTH - LEGEND_GAP - LEGEND_ICON;
-    const fitting = [full, name].find((text) => textWidth(text, LEGEND_FONT_SIZE) <= room);
+    const fitting = [full, name].find((text) => textWidth(text, LEGEND_FONT_SIZE) <= LEGEND_ROOM);
     // Fonts without a narrow ellipsis draw it as wide as the font size
-    return fitting ?? fitLabel(name, room - LEGEND_FONT_SIZE / 2, LEGEND_FONT_SIZE);
+    return fitting ?? fitLabel(name, LEGEND_ROOM - LEGEND_FONT_SIZE / 2, LEGEND_FONT_SIZE);
   }
 
   private renderSegmentLegend(layout: LegendLayout): void {

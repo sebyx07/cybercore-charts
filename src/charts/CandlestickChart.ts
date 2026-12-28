@@ -3,8 +3,8 @@
  * SVG open/high/low/close chart with volume bars and gaps for missing sessions
  */
 
-import { counted } from '../utils/a11y';
-import { fitLabel, formatNumber, widestText } from '../utils/format';
+import { counted, tableRows } from '../utils/a11y';
+import { fitLabel, formatNumber, textWidth, widestText } from '../utils/format';
 import {
   clamp,
   createInvertedScale,
@@ -31,7 +31,15 @@ import { drawLegend, layoutLegend, LEGEND_ROW } from './legend';
 import { HIDDEN, playEntry, SHOWN } from './motion';
 import { mergeOptions } from './options';
 import { formatX, isPresent } from './series';
-import { leftLabels, leftPadding, NAME_GAP, TICK_FONT_SIZE, ticksOn } from './ticks';
+import {
+  leftLabels,
+  leftPadding,
+  leftRoom,
+  ROUNDED,
+  TICK_FONT_SIZE,
+  ticksFor,
+  ticksOn,
+} from './ticks';
 
 import type {
   CandlestickChartOptions,
@@ -376,11 +384,11 @@ export class CandlestickChart extends BaseChart<ResolvedCandlestickOptions, Cand
 
     const padding = this.options.padding as ChartPadding;
     const legend = this.directionLegend();
-    const axis = this.priceAxis();
-    const left = this.nameRoom + legend.inset.left;
     const top = padding.top + legend.inset.top;
-    const width = Math.max(0, this.options.width - left - padding.right - legend.inset.right);
     const height = Math.max(0, this.options.height - top - padding.bottom - legend.inset.bottom);
+    const axis = this.priceAxis(height);
+    const left = this.nameRoom + legend.inset.left;
+    const width = Math.max(0, this.options.width - left - padding.right - legend.inset.right);
     const candles = this.candles(width);
     const layout = this.layOut(candles, axis, width, height);
 
@@ -405,15 +413,20 @@ export class CandlestickChart extends BaseChart<ResolvedCandlestickOptions, Cand
     this.updateAccessibility('Candlestick chart', this.summary());
   }
 
-  private priceAxis(): PriceAxis {
-    const { yAxis, formatValue } = this.options;
+  private priceAxis(height: number): PriceAxis {
+    const { yAxis, formatValue, showVolume } = this.options;
     const { low, high } = priceRange(this.sessions);
     // Too close for ticks, the steps between two prices would vanish in rounding
     const close = high - low < Math.abs(high) * 1e-9;
-    const [niceLow, niceHigh] = niceExtent(close ? high : low, high, yAxis.ticks);
+    const lowest = close ? high : low;
+    const [niceLow, niceHigh] = niceExtent(lowest, high, yAxis.ticks);
     const min = yAxis.min ?? niceLow;
     const max = yAxis.max ?? niceHigh;
-    const ticks = ticksOn(min, max, yAxis.ticks);
+    const range = Math.abs((yAxis.max ?? high) - (yAxis.min ?? lowest));
+    const priceHeight = showVolume ? height * (1 - VOLUME_SHARE) - VOLUME_GAP : height;
+    // An axis that is rounded up has some ticks more than it was asked for
+    const count = ticksFor(priceHeight / 1.6, yAxis.ticks);
+    const ticks = ticksOn(min, max, count, range || undefined);
     const format = (tick: number) => yAxis.formatLabel?.(tick) ?? formatValue?.(tick);
     const names = leftLabels(ticks, yAxis, this.options, LEFT, format);
     this.nameRoom = leftPadding(names, this.options, LEFT);
@@ -473,7 +486,9 @@ export class CandlestickChart extends BaseChart<ResolvedCandlestickOptions, Cand
       createText(
         x,
         y,
-        anchor === 'end' ? fitLabel(text, this.nameRoom - NAME_GAP, TICK_FONT_SIZE) : text,
+        anchor === 'end'
+          ? fitLabel(text, leftRoom(this.nameRoom, this.options), TICK_FONT_SIZE)
+          : text,
         {
           fill: uiColors.text,
           fontSize: TICK_FONT_SIZE,
@@ -504,13 +519,21 @@ export class CandlestickChart extends BaseChart<ResolvedCandlestickOptions, Cand
     }
     if (xAxis.show) {
       line('axis', 0, height, width, height);
+      const { right } = this.options.padding as ChartPadding;
+      let free = -Infinity;
       this.xTicks(candles, layout).forEach(({ x, text }) => {
         if (xAxis.showGrid) {
           line('grid', x, 0, x, height, '4 4');
         }
         if (xAxis.showLabels) {
           line('axis', x, height, x, height + 4);
-          group.append(label(x, height + 20, text, 'middle'));
+          // A long name at the edge moves inside the chart, if the one before it leaves the room
+          const half = (textWidth(text, TICK_FONT_SIZE) * ROUNDED) / 2;
+          const center = clamp(x, half - this.nameRoom, width + right - half);
+          if (center - half > free) {
+            group.append(label(center, height + 20, text, 'middle'));
+            free = center + half;
+          }
         }
       });
     }
@@ -741,6 +764,7 @@ export class CandlestickChart extends BaseChart<ResolvedCandlestickOptions, Cand
       this.emit(type, { type, target: mark, data: { point, sessions }, originalEvent });
     this.addItem({
       element: mark,
+      key: name,
       label:
         `${name}: ${this.isUp(point) ? 'up' : 'down'}, ${prices}` +
         (volume > 0 ? `, volume ${formatNumber(volume, this.options.locale)}` : ''),
@@ -779,21 +803,17 @@ export class CandlestickChart extends BaseChart<ResolvedCandlestickOptions, Cand
     grid.style.cssText =
       'display: grid; grid-template-columns: auto auto; gap: 2px 12px; margin-top: 6px; font-size: 12px;';
     const volume = volumeOf(point);
-    const rows = [
+    const pairs = [
       ['Open', this.formatPrice(point.open)],
       ['High', this.formatPrice(point.high)],
       ['Low', this.formatPrice(point.low)],
       ...(volume > 0 ? [['Volume', this.formatVolume(volume)]] : []),
     ];
-    for (const [term, value] of rows) {
-      const termElement = document.createElement('span');
-      termElement.textContent = term;
-      termElement.style.opacity = '0.75';
-      const valueElement = document.createElement('span');
-      valueElement.textContent = value;
-      valueElement.style.textAlign = 'end';
-      grid.append(termElement, valueElement);
-    }
+    pairs.flat().forEach((text, index) => {
+      const cell = grid.appendChild(document.createElement('span'));
+      cell.textContent = text;
+      cell.style.cssText = index % 2 === 0 ? 'opacity: 0.75' : 'text-align: end';
+    });
     content.appendChild(grid);
     return content;
   }
@@ -805,7 +825,7 @@ export class CandlestickChart extends BaseChart<ResolvedCandlestickOptions, Cand
     }
     const { classPrefix: prefix, theme } = this.options;
     const color = themeColor(theme);
-    const y = clamp(round(layout.price(point.close), 2), 0, layout.priceHeight);
+    const y = round(layout.price(point.close), 2);
     const line = { stroke: color, strokeDasharray: '2 3', opacity: 0.8 };
     const width = Math.max(0, this.nameRoom - 4);
     const text = fitLabel(this.formatPrice(point.close), width - 12, TICK_FONT_SIZE);
@@ -902,7 +922,7 @@ export class CandlestickChart extends BaseChart<ResolvedCandlestickOptions, Cand
         'Close',
         ...(withVolume ? ['Volume'] : []),
       ],
-      rows: this.sessions.map((session) => [
+      rows: tableRows(this.sessions, (session) => [
         this.sessionName(session),
         ...pricesOf(session).map((price) => this.formatPrice(price)),
         ...(withVolume ? [formatNumber(volumeOf(session), locale)] : []),

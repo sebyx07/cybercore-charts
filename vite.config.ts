@@ -1,4 +1,4 @@
-// Library build, in three modes (`npm run build` runs them all; each writes into dist/):
+// Library build, in three modes (`bun run build` runs them all; each writes into dist/):
 //
 //   vite build                  ESM + CJS for the core, the React adapter and the custom element,
 //                               ESM for the Ember adapter (Ember is ESM-only). Shared code lands in

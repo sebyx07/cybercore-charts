@@ -193,12 +193,6 @@ $animation-easing: cubic-bezier(0.4, 0, 0.2, 1);
     transition: stroke-dashoffset $animation-duration $animation-easing;
   }
 
-  .cyber-chart__indicator {
-    transition:
-      cx $animation-duration $animation-easing,
-      cy $animation-duration $animation-easing;
-  }
-
   .cyber-chart__value-text {
     font-weight: bold;
     dominant-baseline: middle;
@@ -249,12 +243,15 @@ $animation-easing: cubic-bezier(0.4, 0, 0.2, 1);
 }
 
 // ============================================================================
-// Heatmap, Candlestick and Treemap Styles
+// Heatmap, Candlestick, Treemap and Sankey Styles
 // ============================================================================
 
 .cyber-chart__cell,
 .cyber-chart__candle,
-.cyber-chart__tile {
+.cyber-chart__tile,
+.cyber-chart__node,
+.cyber-chart__hits,
+.cyber-chart__link {
   cursor: pointer;
 }
 
@@ -291,10 +288,6 @@ $animation-easing: cubic-bezier(0.4, 0, 0.2, 1);
     fill: none;
     stroke-linecap: round;
     stroke-linejoin: round;
-  }
-
-  &__area {
-    fill-opacity: 0.2;
   }
 
   &__point {

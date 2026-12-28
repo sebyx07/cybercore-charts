@@ -9,7 +9,13 @@ import { LineChart } from '../charts/LineChart';
 import { named, splitProps, useChartBinding, useChartHandle } from './useChart';
 
 import type { ChartHandle } from './useChart';
-import type { ChartEventHandler, DataPoint, DataSeries, LineChartOptions } from '../types';
+import type {
+  ChartEventHandler,
+  DataPoint,
+  DataSeries,
+  LineChartOptions,
+  ZoomEventData,
+} from '../types';
 import type { HTMLAttributes } from 'react';
 
 const OPTION_KEYS: Record<keyof LineChartOptions, true> = {
@@ -40,6 +46,8 @@ const OPTION_KEYS: Record<keyof LineChartOptions, true> = {
   yAxis: true,
   legend: true,
   connectNulls: true,
+  stacked: true,
+  zoom: true,
   maxPoints: true,
   simplifyTolerance: true,
   annotations: true,
@@ -58,6 +66,11 @@ export interface CyberLineChartProps
   onPointHover?: ChartEventHandler;
   /** Fired when a data point is clicked */
   onPointClick?: ChartEventHandler;
+  /**
+   * Fired when the chart shows another range of its x axis, with every step of a gesture. Keep
+   * `data` in `useMemo` when the handler sets state: a new array is drawn again each time
+   */
+  onZoom?: ChartEventHandler<ZoomEventData>;
   /** Fired after the chart resizes */
   onResize?: ChartEventHandler;
 }
@@ -82,11 +95,12 @@ export type CyberLineChartRef = ChartHandle<
 export const CyberLineChart = /* @__PURE__ */ named(
   /* @__PURE__ */ forwardRef<CyberLineChartRef, CyberLineChartProps>((props, ref) => {
     const [options, rest] = splitProps<LineChartOptions, CyberLineChartProps>(props, OPTION_KEYS);
-    const { onPointHover, onPointClick, onResize, className, ...attributes } = rest;
+    const { onPointHover, onPointClick, onZoom, onResize, className, ...attributes } = rest;
 
     const { containerRef, getChart } = useChartBinding(LineChart, options, {
       pointHover: onPointHover,
       pointClick: onPointClick,
+      zoom: onZoom,
       resize: onResize,
     });
     useChartHandle(ref, getChart, 'CyberLineChart');

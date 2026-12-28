@@ -195,7 +195,9 @@ function ChartPage() {
           </h2>
           <ul className="site-list">
             {def.useWhen.map((item) => (
-              <li key={item}>{item}</li>
+              <li key={item}>
+                <RichText text={item} />
+              </li>
             ))}
           </ul>
         </section>

@@ -85,6 +85,12 @@ describe('accessible name and description', () => {
       { data: [{ label: 'g', children: [{ label: 'a', value: 4 }] }] },
       '1 tile in 1 group,',
     ],
+    ['sankey', { data: [{ source: 'a', target: 'b', value: 4 }] }, '1 link between 2 nodes.'],
+    [
+      'timeline',
+      { data: [{ label: 'a', items: [{ start: 0, end: 5 }] }] },
+      '1 lane, 1 item, 0 – 5.',
+    ],
     ['heatmap', { data: [{ x: 'a', y: 'b', value: 4 }] }, '1 row by 1 column, 1 value, 0 missing.'],
     [
       'candlestick',

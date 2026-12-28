@@ -3,8 +3,8 @@
  * Radial gauge with cyberpunk styling and threshold zones
  */
 
-import { fitLabel, formatNumber } from '../utils/format';
-import { clamp, degToRad, getEasing, lerp } from '../utils/math';
+import { fitLabel, formatNumber, textWidth } from '../utils/format';
+import { clamp, degToRad, getEasing, lerp, pointOnCircle } from '../utils/math';
 import {
   createCircle,
   createGroup,
@@ -18,8 +18,9 @@ import { safeColor, themeColor, uiColors } from '../utils/theme';
 
 import { BaseChart } from './BaseChart';
 import { mergeOptions } from './options';
+import { ROUNDED } from './ticks';
 
-import type { GaugeChartOptions, GaugeThreshold } from '../types';
+import type { GaugeChartOptions, GaugeThreshold, Point } from '../types';
 import type { UndefaultedOptionKeys } from './series';
 
 // ============================================================================
@@ -41,6 +42,8 @@ const TICK_LENGTH = 8;
 const TICK_LABEL_OFFSET = 12;
 const TICK_LABEL_SIZE = 10;
 const ZONE_LABEL_SIZE = 11;
+/** Ticks at most, whatever is asked for */
+const MAX_TICKS = 1000;
 /** How far past the radius the tick labels reach, a full line of text included for the glyphs' ascent */
 const TICK_LABEL_EXTENT = TICK_GAP + TICK_LENGTH + TICK_LABEL_OFFSET + TICK_LABEL_SIZE;
 
@@ -80,6 +83,29 @@ const DEFAULT_OPTIONS: GaugeDefaults = {
   tickCount: 10,
 };
 
+/** Point at an angle of the dial: 0 degrees is twelve o'clock */
+function onDial({ centerX, centerY, radius }: GaugeGeometry, angle: number, at = radius): Point {
+  return pointOnCircle(centerX, centerY, at, degToRad(angle - 90));
+}
+
+/** Room of a text around its middle */
+interface Box extends Point {
+  width: number;
+  height: number;
+}
+
+const roomFor = (text: string, size: number) => ({
+  width: textWidth(text, size) * ROUNDED,
+  height: size,
+});
+
+/** Whether a text would be written over one of the others */
+const touches = (box: Box, others: Box[]) =>
+  others.some(
+    ({ x, y, width, height }) =>
+      Math.abs(box.x - x) * 2 < box.width + width && Math.abs(box.y - y) * 2 < box.height + height
+  );
+
 // ============================================================================
 // GaugeChart Class
 // ============================================================================
@@ -89,6 +115,9 @@ export class GaugeChart extends BaseChart<ResolvedGaugeOptions, number> {
   private targetValue: number = 0;
   /** Height that was asked for; 0 before the container had a say */
   private askedHeight = 0;
+  /** Side of the square that fits the container */
+  private fitting = 0;
+  private readonly fit = (): void => this.resize(this.fitting, this.fitting);
 
   // Cached elements for animation frames, which only move the value
   private valueArcElement: SVGPathElement | null = null;
@@ -98,8 +127,8 @@ export class GaugeChart extends BaseChart<ResolvedGaugeOptions, number> {
   constructor(container: HTMLElement | string, options: GaugeChartOptions) {
     super(container, mergeOptions(DEFAULT_OPTIONS, options), { width: 300, height: 300 });
     this.validateOptions();
-    this.currentValue = this.options.min;
     this.targetValue = this.sanitizeValue(this.options.value);
+    this.currentValue = this.shouldAnimate() ? this.options.min : this.targetValue;
 
     this.createRoot(
       `${this.options.classPrefix} ${this.options.classPrefix}--gauge`,
@@ -215,8 +244,9 @@ export class GaugeChart extends BaseChart<ResolvedGaugeOptions, number> {
     staticGroup.setAttribute('aria-hidden', 'true');
     this.renderTrack(staticGroup, geometry);
     const text = this.textSizes(geometry.radius);
+    const zones = this.renderThresholds(geometry);
     if (this.options.thresholds.length > 0) {
-      this.renderThresholds(staticGroup, geometry, text.value);
+      staticGroup.appendChild(zones);
     }
     if (this.options.showTicks) {
       this.renderTicks(staticGroup, geometry);
@@ -227,14 +257,40 @@ export class GaugeChart extends BaseChart<ResolvedGaugeOptions, number> {
     if (this.options.label) {
       // Under the value, clear of it at every size
       const below = this.options.showValue ? text.value / 2 + text.label / 2 + 5 : 0;
+      const { label, thickness } = this.options;
+      // As wide as the dial is at the foot of the letters
+      const inner = Math.max(0, geometry.radius - thickness / 2 - 2);
+      const room = 2 * Math.sqrt(Math.max(0, inner ** 2 - (below + text.label / 2) ** 2));
       staticGroup.appendChild(
-        createText(geometry.centerX, geometry.centerY + below, this.options.label, {
+        createText(geometry.centerX, geometry.centerY + below, fitLabel(label, room, text.label), {
           fill: uiColors.text,
           fontSize: text.label,
           className: `${prefix}__label`,
+          title: label,
         })
       );
     }
+    const { min, max, showValue, formatValue } = this.options;
+    const { targetValue } = this;
+    const [digits, ...ends] = [targetValue, min, max].map((n) => String(Math.round(n)).length);
+    // Room for a value that grows. Only for its digits: the page may format no value but its own
+    const readout =
+      formatValue(targetValue) + '0'.repeat(Math.max(0, ...ends.map((n) => n - digits)));
+    const { centerX: x, centerY: y } = geometry;
+    const taken: Box[] = showValue ? [{ ...roomFor(readout, text.value), x, y }] : [];
+    // The value first, then the label, the ends of the scale, its ticks and the names of the zones
+    for (const element of [...staticGroup.querySelectorAll('text')].reverse()) {
+      const [x, y, size] = ['x', 'y', 'font-size'].map((name) =>
+        Number(element.getAttribute(name))
+      );
+      const box = { ...roomFor(element.lastChild?.textContent ?? '', size), x, y };
+      if (touches(box, taken)) {
+        element.remove();
+      } else {
+        taken.push(box);
+      }
+    }
+    this.renderZoneNames(zones, geometry, taken);
     this.chartArea.appendChild(staticGroup);
 
     const dynamicGroup = createGroup(`${prefix}__dynamic`);
@@ -284,9 +340,8 @@ export class GaugeChart extends BaseChart<ResolvedGaugeOptions, number> {
       this.valueArcElement.style.setProperty('stroke', color);
     }
     if (this.indicatorElement) {
-      const angle = degToRad(endAngle - 90);
-      this.indicatorElement.setAttribute('cx', String(centerX + radius * Math.cos(angle)));
-      this.indicatorElement.setAttribute('cy', String(centerY + radius * Math.sin(angle)));
+      const { x, y } = onDial({ centerX, centerY, radius }, endAngle);
+      setAttributes(this.indicatorElement, { cx: x, cy: y });
       this.indicatorElement.style.setProperty('fill', color);
     }
     if (this.valueTextElement) {
@@ -309,9 +364,7 @@ export class GaugeChart extends BaseChart<ResolvedGaugeOptions, number> {
     );
   }
 
-  private renderThresholds(group: SVGGElement, geometry: GaugeGeometry, valueSize: number): void {
-    const { centerX, centerY, radius } = geometry;
-    const labelRadius = radius - this.options.thickness / 2 - 8;
+  private renderThresholds({ centerX, centerY, radius }: GaugeGeometry): SVGGElement {
     const thresholdGroup = createGroup(`${this.options.classPrefix}__thresholds`);
     const sorted = this.sortedThresholds();
     let previous = this.options.startAngle;
@@ -326,74 +379,94 @@ export class GaugeChart extends BaseChart<ResolvedGaugeOptions, number> {
         className: `${this.options.classPrefix}__threshold`,
       });
       thresholdGroup.appendChild(zone);
-      // Inside the arc, growing towards the value, as long as there is room beside it
-      if (threshold.label && labelRadius > valueSize * 2) {
-        const middle = degToRad((previous + angle) / 2 - 90);
-        const side = Math.cos(middle);
-        thresholdGroup.appendChild(
-          createText(
-            centerX + labelRadius * side,
-            centerY + labelRadius * Math.sin(middle),
-            fitLabel(threshold.label, labelRadius - valueSize, ZONE_LABEL_SIZE),
-            {
-              fill: uiColors.text,
-              fontSize: ZONE_LABEL_SIZE,
-              textAnchor: Math.abs(side) < 0.3 ? 'middle' : side > 0 ? 'end' : 'start',
-              className: `${this.options.classPrefix}__threshold-label`,
-              title: threshold.label,
-            }
-          )
-        );
-      }
       previous = angle;
     });
-
-    group.appendChild(thresholdGroup);
+    return thresholdGroup;
   }
 
-  private renderTicks(group: SVGGElement, { centerX, centerY, radius }: GaugeGeometry): void {
+  /**
+   * Names the zones next to their middle: outside the arc, or inside it when more of them have a
+   * place there. A name is written whole or not at all; the description has them all.
+   */
+  private renderZoneNames(
+    group: SVGGElement,
+    { centerX, centerY, radius }: GaugeGeometry,
+    taken: Box[]
+  ): void {
+    const { width, height, thickness, showTicks, startAngle, classPrefix } = this.options;
+    const outer = radius + Math.max(thickness / 2, showTicks ? TICK_GAP + TICK_LENGTH : 0) + 6;
+    const inner = radius - thickness / 2 - 4;
+    const sides: Array<Array<Box & { label: string }>> = [[], []];
+    let previous = startAngle;
+
+    for (const { label, value } of this.sortedThresholds()) {
+      const angle = this.angleFor(value);
+      const way = pointOnCircle(0, 0, 1, degToRad((previous + angle) / 2 - 90));
+      previous = angle;
+      if (!label) {
+        continue;
+      }
+      const room = roomFor(label, ZONE_LABEL_SIZE);
+      // From the middle of the name to its edge, on the way to the arc
+      const reach = (Math.abs(way.x) * room.width + Math.abs(way.y) * room.height) / 2;
+      // Inside, the corners stay in the circle. Not a number for a name that is wider than it
+      const corners = (room.width ** 2 + room.height ** 2) / 4;
+      const inside = Math.sqrt(reach ** 2 + inner ** 2 - corners) - reach;
+      [outer + reach, inside].forEach((away, i) => {
+        const [x, y] = [centerX + way.x * away, centerY + way.y * away];
+        const box = { ...room, x, y, label };
+        if (
+          away > 0 &&
+          Math.abs(x - centerX) * 2 + room.width <= width &&
+          Math.abs(y - centerY) * 2 + room.height <= height &&
+          !touches(box, [...taken, ...sides[i]])
+        ) {
+          sides[i].push(box);
+        }
+      });
+    }
+    const [outside, inside] = sides;
+    for (const { x, y, label } of outside.length < inside.length ? inside : outside) {
+      group.appendChild(
+        createText(x, y, label, {
+          fill: uiColors.text,
+          fontSize: ZONE_LABEL_SIZE,
+          className: `${classPrefix}__threshold-label`,
+        })
+      );
+    }
+  }
+
+  private renderTicks(group: SVGGElement, geometry: GaugeGeometry): void {
     const tickGroup = createGroup(`${this.options.classPrefix}__ticks`);
-    const tickRadius = radius + TICK_GAP;
-    const count = Math.max(1, this.options.tickCount);
+    const tickRadius = geometry.radius + TICK_GAP;
+    const count = clamp(this.options.tickCount, 1, MAX_TICKS);
     const { min, max } = this.options;
     // Steps below 1 keep their decimals: rounded, neighbours would read the same
     const whole = Math.abs(max - min) >= count;
 
     for (let i = 0; i <= count; i++) {
       const progress = i / count;
-      const angleRad = degToRad(
-        lerp(this.options.startAngle, this.options.endAngle, progress) - 90
+      const angle = lerp(this.options.startAngle, this.options.endAngle, progress);
+      const [from, to, name] = [0, TICK_LENGTH, TICK_LENGTH + TICK_LABEL_OFFSET].map((distance) =>
+        onDial(geometry, angle, tickRadius + distance)
       );
-      const cos = Math.cos(angleRad);
-      const sin = Math.sin(angleRad);
       const major = i % 5 === 0;
       tickGroup.appendChild(
-        createLine(
-          centerX + tickRadius * cos,
-          centerY + tickRadius * sin,
-          centerX + (tickRadius + TICK_LENGTH) * cos,
-          centerY + (tickRadius + TICK_LENGTH) * sin,
-          {
-            stroke: uiColors.axis,
-            strokeWidth: major ? 2 : 1,
-            className: `${this.options.classPrefix}__tick`,
-          }
-        )
+        createLine(from.x, from.y, to.x, to.y, {
+          stroke: uiColors.axis,
+          strokeWidth: major ? 2 : 1,
+          className: `${this.options.classPrefix}__tick`,
+        })
       );
       if (major) {
-        const labelRadius = tickRadius + TICK_LENGTH + TICK_LABEL_OFFSET;
         const value = lerp(min, max, progress);
         tickGroup.appendChild(
-          createText(
-            centerX + labelRadius * cos,
-            centerY + labelRadius * sin,
-            this.scaleText(whole ? Math.round(value) : value),
-            {
-              fill: uiColors.textMuted,
-              fontSize: TICK_LABEL_SIZE,
-              className: `${this.options.classPrefix}__tick-label`,
-            }
-          )
+          createText(name.x, name.y, this.scaleText(whole ? Math.round(value) : value), {
+            fill: uiColors.textMuted,
+            fontSize: TICK_LABEL_SIZE,
+            className: `${this.options.classPrefix}__tick-label`,
+          })
         );
       }
     }
@@ -410,12 +483,8 @@ export class GaugeChart extends BaseChart<ResolvedGaugeOptions, number> {
       : formatNumber(value, locale);
   }
 
-  private renderMinMaxLabels(
-    group: SVGGElement,
-    { centerX, centerY, radius }: GaugeGeometry,
-    valueSize: number
-  ): void {
-    const labelRadius = radius - this.options.thickness - 15;
+  private renderMinMaxLabels(group: SVGGElement, geometry: GaugeGeometry, valueSize: number): void {
+    const labelRadius = geometry.radius - this.options.thickness - 15;
     // On a small gauge they would land on the value; aria-valuemin and aria-valuemax still say them
     if (labelRadius < valueSize) {
       return;
@@ -425,18 +494,13 @@ export class GaugeChart extends BaseChart<ResolvedGaugeOptions, number> {
       [this.options.endAngle, this.options.max, 'max'],
     ];
     for (const [angle, value, name] of ends) {
-      const rad = degToRad(angle - 90);
+      const { x, y } = onDial(geometry, angle, labelRadius);
       group.appendChild(
-        createText(
-          centerX + labelRadius * Math.cos(rad),
-          centerY + labelRadius * Math.sin(rad),
-          this.scaleText(value),
-          {
-            fill: uiColors.textMuted,
-            fontSize: 12,
-            className: `${this.options.classPrefix}__${name}-label`,
-          }
-        )
+        createText(x, y, this.scaleText(value), {
+          fill: uiColors.textMuted,
+          fontSize: 12,
+          className: `${this.options.classPrefix}__${name}-label`,
+        })
       );
     }
   }
@@ -447,7 +511,13 @@ export class GaugeChart extends BaseChart<ResolvedGaugeOptions, number> {
 
   private summary(): string {
     const { min, max, locale } = this.options;
-    return `${this.valueText()} on a scale from ${formatNumber(min, locale)} to ${formatNumber(max, locale)}.`;
+    const zones = this.sortedThresholds()
+      .filter(({ label }) => label)
+      .map(({ label, value }) => `${label} to ${formatNumber(value, locale)}`);
+    return (
+      `${this.valueText()} on a scale from ${formatNumber(min, locale)} to ${formatNumber(max, locale)}.` +
+      (zones.length > 0 ? ` Zones: ${zones.join(', ')}.` : '')
+    );
   }
 
   /** The gauge is a meter: expose its target value, not the animated one */
@@ -552,12 +622,20 @@ export class GaugeChart extends BaseChart<ResolvedGaugeOptions, number> {
     const { style } = this.getSVG();
     this.askedHeight ||= this.options.height;
     const before = container.clientHeight;
-    // Tried at the height that was asked for, taken back before anything is drawn
-    style.height = `${this.askedHeight}px`;
-    const room = height + container.clientHeight - before;
-    style.height = '';
-    const size = Math.round(Math.min(width, room));
-    this.resize(size, size);
+    // How much the container grows with a height of the gauge, tried before anything is drawn
+    const growth = (tried: number) => {
+      style.height = `${tried}px`;
+      const by = container.clientHeight - before;
+      style.height = '';
+      return by;
+    };
+    this.fitting = Math.round(Math.min(width, height + growth(this.askedHeight)));
+    if (growth(this.fitting) === 0) {
+      this.fit();
+    } else {
+      // Changed while it is observed, the container would make browsers report an error to the page
+      this.queueRedraw(this.fit);
+    }
   }
 
   /**

@@ -8,6 +8,7 @@ import { counted, MAX_TABLE_ROWS } from '../utils/a11y';
 import { dateText, formatNumber } from '../utils/format';
 import { safeColor, seriesColor, themeColor } from '../utils/theme';
 
+import type { Totals } from '../features/stack';
 import type { ChartTheme, DataPoint, DataSeries } from '../types';
 import type { ChartDataTable } from '../utils/a11y';
 import type { Clock } from '../utils/format';
@@ -101,17 +102,25 @@ export function clockOf(xs: Array<DataPoint['x']>): { clock: Clock; oneDay: bool
   };
 }
 
+/** A row past the limit of the table */
+const UNSHOWN: string[] = [];
+
 /**
  * One row per distinct x value, one column per series. The row-header column is
  * named after the x axis, or "Label": an empty header cell is unnamed for screen readers.
+ * @param totals - Of a stack, by the key of the x value: adds a last column. A series that counts
+ * between two of its points is written with "≈", so the row adds up
  */
 export function seriesTable(
   series: DataSeries[],
   caption: string,
   nameOf: (point: DataPoint) => string,
   locale?: string,
-  xLabel?: string
+  xLabel?: string,
+  totals?: Totals
 ): ChartDataTable {
+  /** What a series counts with where it has no value */
+  const partOf = (part?: number) => (part === undefined ? '' : `≈ ${formatNumber(part, locale)}`);
   const rows = new Map<string | number, string[]>();
   series.forEach((s, column) => {
     for (const point of s.data) {
@@ -120,21 +129,44 @@ export function seriesTable(
       }
       const key = xKey(point.x);
       let row = rows.get(key);
+      // Without a place on the axis a point is in no stack
+      const sums = totals?.get(key);
       if (!row) {
         // Rows past the limit are only counted
-        row = rows.size < MAX_TABLE_ROWS ? [nameOf(point), ...series.map(() => '')] : [];
+        row =
+          rows.size < MAX_TABLE_ROWS
+            ? [nameOf(point), ...series.map((_, i) => partOf(sums?.parts[i]))]
+            : UNSHOWN;
+        if (totals && row.length > 0) {
+          row.push(sums ? formatNumber(sums.total, locale) : '');
+        }
         rows.set(key, row);
       }
       if (row.length > 0) {
-        row[column + 1] = hasValue(point) ? formatNumber(point.y, locale) : '';
+        const counts = !totals || s.visible !== false;
+        row[column + 1] =
+          counts && hasValue(point) ? formatNumber(point.y, locale) : partOf(sums?.parts[column]);
       }
     }
   });
   return {
     caption,
-    headers: [xLabel || 'Label', ...series.map((s) => s.name)],
+    headers: [xLabel || 'Label', ...series.map((s) => s.name), ...(totals ? ['Total'] : [])],
     rows: [...rows.values()],
   };
+}
+
+/** Whether two lists of series have the same points; their looks may differ */
+export function samePoints(a: DataSeries[], b: DataSeries[]): boolean {
+  const same = (p?: DataPoint, q?: DataPoint) =>
+    Object.is(p?.y, q?.y) && xKey(p?.x ?? '') === xKey(q?.x ?? '');
+  return (
+    a.length === b.length &&
+    a.every(
+      ({ data }, i) =>
+        data.length === b[i].data.length && data.every((point, k) => same(point, b[i].data[k]))
+    )
+  );
 }
 
 /**

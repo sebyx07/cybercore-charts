@@ -21,20 +21,22 @@ import {
   markerPath,
   seriesMarker,
 } from './markers';
-import { hasValue, normalizeSeries, seriesPaint } from './series';
+import { hasValue, normalizeSeries, seriesPaint, xKey } from './series';
 import {
   apart,
   leftLabels,
   leftPadding,
-  NAME_GAP,
+  logTicks,
+  leftRoom,
+  ROUNDED,
   TICK_FONT_SIZE,
   tickLabels,
+  ticksFor,
   ticksWithin,
   timeTicks,
 } from './ticks';
 
 import type {
-  AxisConfig,
   MarkerShape,
   Point,
   ScaleFunction,
@@ -65,6 +67,7 @@ interface Tick {
   text: string;
 }
 
+/** `min`, `max` and the scale are in the units of `unitOf()` */
 interface Axis {
   min: number;
   max: number;
@@ -72,7 +75,9 @@ interface Axis {
   ticks: Tick[];
 }
 
-/** Least-squares line through a series, in data coordinates */
+type AxisName = 'xAxis' | 'yAxis';
+
+/** Least-squares line through a series, in the units of the axes: exponents on a logarithmic one */
 interface Trend {
   slope: number;
   /** The line passes through the mean point */
@@ -149,17 +154,17 @@ function readoutWidth(text: string): number {
 }
 
 /** Fit through at least two distinct x values, or null */
-function fitTrend(points: Plotted[]): Trend | null {
+function fitTrend(points: Array<[x: number, y: number]>): Trend | null {
   const count = points.length;
   // Means first: epoch milliseconds squared would lose the slope to rounding
-  const meanX = points.reduce((sum, point) => sum + point.xValue / count, 0);
-  const meanY = points.reduce((sum, point) => sum + point.datum.y / count, 0);
+  const meanX = points.reduce((sum, [x]) => sum + x / count, 0);
+  const meanY = points.reduce((sum, [, y]) => sum + y / count, 0);
   let xx = 0;
   let xy = 0;
   let yy = 0;
-  for (const point of points) {
-    const dx = point.xValue - meanX;
-    const dy = point.datum.y - meanY;
+  for (const [x, y] of points) {
+    const dx = x - meanX;
+    const dy = y - meanY;
     xx += dx * dx;
     xy += dx * dy;
     yy += dy * dy;
@@ -240,9 +245,35 @@ export class ScatterChart extends BaseChart<
           timeStyle: last - first < 3 * DAY_MS ? 'short' : undefined,
         })
       : null;
-    this.trends = this.series.map((_, index) =>
-      fitTrend(this.points.filter((point) => point.series === index))
+    this.trends = this.series.map((_, index) => fitTrend(this.unitsOf(index)));
+  }
+
+  /**
+   * A value in the units that an axis is even in: on a logarithmic one its exponent, which zero
+   * and less do not have. Dates have no such scale.
+   */
+  private unitOf(axis: AxisName, value: number): number {
+    return this.isLog(axis) ? (value > 0 ? Math.log10(value) : NaN) : value;
+  }
+
+  private isLog(axis: AxisName): boolean {
+    return this.options[axis].scale === 'log' && !(axis === 'xAxis' && this.timeFormat);
+  }
+
+  /** The points that both axes have a place for: like missing ones, no others count for the plot */
+  private placedPoints(): Plotted[] {
+    return this.points.filter(
+      ({ xValue, datum }) =>
+        Number.isFinite(this.unitOf('xAxis', xValue)) &&
+        Number.isFinite(this.unitOf('yAxis', datum.y))
     );
+  }
+
+  /** Those of a series, in the units of the axes */
+  private unitsOf(series: number): Array<[x: number, y: number]> {
+    return this.placedPoints()
+      .filter((point) => point.series === series)
+      .map((point) => [this.unitOf('xAxis', point.xValue), this.unitOf('yAxis', point.datum.y)]);
   }
 
   private colorOf(index: number): string {
@@ -273,17 +304,17 @@ export class ScatterChart extends BaseChart<
   // ==========================================================================
 
   /** Marker area is proportional to `size`; the largest size gets the maximum radius */
-  private assignRadii(plotWidth: number, plotHeight: number): number {
+  private assignRadii(points: Plotted[], plotWidth: number, plotHeight: number): number {
     const { pointRadius, maxRadius } = this.options;
     const limit = Math.max(pointRadius, Math.min(maxRadius, Math.min(plotWidth, plotHeight) / 7));
     let largestSize = 0;
-    for (const { datum } of this.points) {
+    for (const { datum } of points) {
       if (Number.isFinite(datum.size)) {
         largestSize = Math.max(largestSize, datum.size ?? 0);
       }
     }
     let largestRadius = pointRadius;
-    for (const point of this.points) {
+    for (const point of points) {
       const { size } = point.datum;
       point.radius =
         typeof size === 'number' && Number.isFinite(size) && largestSize > 0
@@ -300,44 +331,54 @@ export class ScatterChart extends BaseChart<
    */
   private domain(
     values: number[],
-    config: AxisConfig,
+    axis: AxisName,
     length: number,
     margin: number
   ): [number, number] {
-    let [min, max] = values.length > 0 ? extent(values) : [0, 100];
+    const units = values.map((value) => this.unitOf(axis, value));
+    let [min, max] = units.length > 0 ? extent(units) : [0, this.isLog(axis) ? 2 : 100];
     if (min === max) {
       // A lone value sits in the middle of the axis
-      const isTime = this.timeFormat && config === this.options.xAxis;
+      const isTime = this.timeFormat && axis === 'xAxis';
       const spread = isTime ? DAY_MS / 2 : Math.abs(min) / 10 || 1;
       min -= spread;
       max += spread;
     }
     const room = Math.min(margin, length / 4);
     const pad = length > 0 ? ((max - min) * room) / (length - 2 * room) : 0;
-    const from = config.min ?? min - pad;
-    const to = config.max ?? max + pad;
+    const bound = (value: number | undefined, auto: number) => {
+      const unit = this.unitOf(axis, value ?? NaN);
+      return Number.isFinite(unit) ? unit : auto;
+    };
+    const { min: low, max: high } = this.options[axis];
+    const from = bound(low, min - pad);
+    const to = bound(high, max + pad);
     if (from === to || !Number.isFinite(to - from)) {
       return [from, from + 1];
     }
     return from < to ? [from, to] : [to, from];
   }
 
-  private createXAxis(width: number, margin: number): Axis {
+  private ticksOf(axis: AxisName, min: number, max: number, count: number): number[] {
+    return this.isLog(axis) ? logTicks(10 ** min, 10 ** max, count) : ticksWithin(min, max, count);
+  }
+
+  private createXAxis(points: Plotted[], width: number, margin: number): Axis {
     const { xAxis, locale } = this.options;
     const [min, max] = this.domain(
-      this.points.map((point) => point.xValue),
-      xAxis,
+      points.map((point) => point.xValue),
+      'xAxis',
       width,
       margin
     );
     const scale = createLinearScale(min, max, 0, width);
     let ticks: Tick[] = [];
     // Fewer ticks until neighbouring labels stop touching
-    for (let count = Math.max(1, xAxis.ticks ?? 6); count >= 1; count--) {
+    for (let count = ticksFor(width, xAxis.ticks ?? 6); count >= 1; count--) {
       if (this.timeFormat) {
         ticks = timeTicks(min, max, count, locale);
       } else {
-        const values = ticksWithin(min, max, count);
+        const values = this.ticksOf('xAxis', min, max, count);
         const labels = tickLabels(values, width / Math.max(1, values.length) - 10, locale);
         ticks = values.map((value, i) => ({ value, text: labels[i] }));
       }
@@ -348,7 +389,7 @@ export class ScatterChart extends BaseChart<
       const clear = apart(
         ticks,
         (a, b) =>
-          scale(b.value) - scale(a.value) >=
+          scale(this.unitOf('xAxis', b.value)) - scale(this.unitOf('xAxis', a.value)) >=
           (textWidth(a.text, TICK_FONT_SIZE) + textWidth(b.text, TICK_FONT_SIZE)) / 2 + 6
       );
       if (clear.length === ticks.length) {
@@ -358,15 +399,20 @@ export class ScatterChart extends BaseChart<
     return { min, max, scale, ticks };
   }
 
-  private createYAxis(height: number, margin: number): Axis {
+  private createYAxis(points: Plotted[], height: number, margin: number): Axis {
     const { yAxis } = this.options;
     const [min, max] = this.domain(
-      this.points.map((point) => point.datum.y),
-      yAxis,
+      points.map((point) => point.datum.y),
+      'yAxis',
       height,
       margin
     );
-    const values = ticksWithin(min, max, Math.max(1, yAxis.ticks ?? 5));
+    const count = ticksFor(height, yAxis.ticks, this.isLog('yAxis'));
+    // The step for few ticks can be too large to have a multiple on the axis
+    const values =
+      [count, count + 2, count + 4]
+        .map((n) => this.ticksOf('yAxis', min, max, n))
+        .find((ticks) => ticks.length > 0) ?? [];
     const labels = leftLabels(values, yAxis, this.options);
     this.nameRoom = leftPadding(labels, this.options);
     return {
@@ -414,14 +460,16 @@ export class ScatterChart extends BaseChart<
 
     // The names on the y axis decide where the plot starts
     let left = padding.left + legend.inset.left;
-    const yAxis = this.createYAxis(height, this.assignRadii(widthFrom(left), height) + EDGE_GAP);
+    const points = this.placedPoints();
+    const marginFor = (width: number) => this.assignRadii(points, width, height) + EDGE_GAP;
+    const yAxis = this.createYAxis(points, height, marginFor(widthFrom(left)));
     left = this.nameRoom + legend.inset.left;
     const width = widthFrom(left);
-    const xAxis = this.createXAxis(width, this.assignRadii(width, height) + EDGE_GAP);
+    const xAxis = this.createXAxis(points, width, marginFor(width));
     // Configured bounds zoom in: what lies outside is not drawn over the axes
-    const visible = this.points.filter((point) => {
-      point.x = round(xAxis.scale(point.xValue), 2);
-      point.y = round(yAxis.scale(point.datum.y), 2);
+    const visible = points.filter((point) => {
+      point.x = round(xAxis.scale(this.unitOf('xAxis', point.xValue)), 2);
+      point.y = round(yAxis.scale(this.unitOf('yAxis', point.datum.y)), 2);
       return point.x >= 0 && point.x <= width && point.y >= 0 && point.y <= height;
     });
 
@@ -463,12 +511,12 @@ export class ScatterChart extends BaseChart<
     if (yConfig.show) {
       const group = createGroup(`${prefix}__y-axis`);
       for (const { value, text } of yAxis.ticks) {
-        const y = round(yAxis.scale(value), 2);
+        const y = round(yAxis.scale(this.unitOf('yAxis', value)), 2);
         if (yConfig.showGrid) {
           group.appendChild(grid(0, y, width, y, value));
         }
         if (yConfig.showLabels) {
-          group.appendChild(label(-10, y, text, this.nameRoom - NAME_GAP, 'end'));
+          group.appendChild(label(-10, y, text, leftRoom(this.nameRoom, this.options), 'end'));
         }
       }
       axes.appendChild(group);
@@ -478,14 +526,15 @@ export class ScatterChart extends BaseChart<
       const { nameRoom: left } = this;
       const { right = 0 } = this.options.padding;
       for (const { value, text } of xAxis.ticks) {
-        const x = round(xAxis.scale(value), 2);
+        const x = round(xAxis.scale(this.unitOf('xAxis', value)), 2);
         if (xConfig.showGrid) {
           group.appendChild(grid(x, 0, x, height, this.timeFormat ? NaN : value));
         }
         if (xConfig.showLabels) {
           // A label at the end of the axis moves in rather than leave the chart
           const shown = fitLabel(text, width + left + right, TICK_FONT_SIZE);
-          const half = textWidth(shown, TICK_FONT_SIZE) / 2 + 2;
+          const wide = textWidth(shown, TICK_FONT_SIZE);
+          const half = Math.max(wide / 2 + 2, (wide * ROUNDED) / 2);
           const inside = clamp(x, half - left, Math.max(half - left, width + right - half));
           group.appendChild(label(inside, height + 16, text, width + left + right, 'middle'));
         }
@@ -626,6 +675,9 @@ export class ScatterChart extends BaseChart<
 
     this.addItem({
       element,
+      get key() {
+        return `${series.id}, ${point.label ?? xKey(point.x)}`;
+      },
       label: name ? `${name}: ${values}` : values,
       enter: (event) => {
         this.moveCursor(plotted, color);
@@ -687,8 +739,7 @@ export class ScatterChart extends BaseChart<
       if (!trend) {
         return;
       }
-      const own = this.points.filter((point) => point.series === index);
-      const span = extent(own.map((point) => point.xValue));
+      const span = extent(this.unitsOf(index).map(([x]) => x));
       let from = Math.max(span[0], xAxis.min);
       let to = Math.min(span[1], xAxis.max);
       const { slope, meanX, meanY } = trend;
@@ -890,7 +941,7 @@ export class ScatterChart extends BaseChart<
    * Update chart options. Data, axes, theme, size and effects may all change.
    */
   setOptions(options: Partial<ScatterChartOptions>): void {
-    const { locale } = this.options;
+    const { locale, xAxis, yAxis } = this.options;
     this.options = mergeOptions(DEFAULT_OPTIONS, { ...this.options, ...options });
     if (!this.svg) {
       return;
@@ -899,7 +950,12 @@ export class ScatterChart extends BaseChart<
     if (options.data) {
       this.requestEntryAnimation();
     }
-    if (options.data || this.options.locale !== locale) {
+    if (
+      options.data ||
+      this.options.locale !== locale ||
+      this.options.xAxis.scale !== xAxis.scale ||
+      this.options.yAxis.scale !== yAxis.scale
+    ) {
       this.setData(this.options.data);
     }
     this.refresh();

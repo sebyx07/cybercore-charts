@@ -1,7 +1,7 @@
 // ESLint flat config: TypeScript (type-aware) everywhere; React, hooks and accessibility for the
 // React adapter and the demo; Node globals for tests, scripts and root configs.
-// Formatting belongs to Prettier (`bun run format:check`); eslint-config-prettier switches
-// off every rule that would fight it.
+// `bun lint` reads this file (`bun run lint`); it runs most rules natively, the rest from the plugins.
+// Formatting belongs to `bun fmt`; eslint-config-prettier switches off every rule that would fight it.
 import js from '@eslint/js';
 import eslintReact from '@eslint-react/eslint-plugin';
 import prettier from 'eslint-config-prettier';
@@ -75,6 +75,8 @@ export default defineConfig([
     ],
     languageOptions: { globals: globals.browser },
     rules: {
+      // ESLint runs this one: eslint.leaks.config.js says why.
+      '@eslint-react/no-leaked-conditional-rendering': 'off',
       // react-hooks/set-state-in-effect reports the same thing.
       '@eslint-react/set-state-in-effect': 'off',
       // onClick={async () => …} handlers are fine.

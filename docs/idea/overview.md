@@ -3,9 +3,9 @@
 cybercore-charts is a zero-dependency SVG chart library with a cyberpunk look,
 written in TypeScript and published to npm as `cybercore-charts`. It draws line
 and area, bar, donut and pie, gauge, sparkline, radar, scatter and bubble,
-heatmap and calendar, candlestick and treemap charts. Line and bar charts take
-annotations and can be linked; line charts and sparklines take streamed data;
-every chart exports to SVG and PNG.
+heatmap and calendar, candlestick, treemap, sankey and timeline charts. Line and
+bar charts take annotations and can be linked; line charts and sparklines take
+streamed data; every chart exports to SVG and PNG.
 
 It is used as ES modules, CommonJS, a `<script>` tag from jsDelivr or unpkg (the
 `CyberCharts` global), a custom element (`cybercore-charts/element`), React

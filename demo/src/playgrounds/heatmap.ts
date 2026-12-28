@@ -122,7 +122,7 @@ export const heatmap: PlaygroundDef = {
   fixed: { responsive: true },
   accessibility: [
     'Each cell is announced with its row, its column and its value; a day with its date.',
-    'One tab stop per chart. The arrow keys move through the grid in two directions, Home and End jump to the ends, Escape dismisses the tooltip.',
+    'One tab stop per chart. The arrow keys move through the grid in two directions, Page Up and Page Down move ten cells, Home and End jump to the ends, Escape dismisses the tooltip.',
     TABLE,
     MOTION,
     'Neighbouring colours differ in lightness, not only in hue, so the pattern survives colour-blind viewing and a black-and-white print.',

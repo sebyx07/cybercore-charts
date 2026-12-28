@@ -19,7 +19,14 @@ import { mount, numbers, press, resetDocument, texts } from './helpers/dom';
 
 import type { BaseChart } from '../src/charts/BaseChart';
 import type { ChartOptionsMap, ChartType } from '../src/index';
-import type { CandlestickPoint, DataPoint, DataSeries, HeatmapCell } from '../src/types';
+import type {
+  CandlestickPoint,
+  DataPoint,
+  DataSeries,
+  HeatmapCell,
+  SankeyLink,
+  TimelineLane,
+} from '../src/types';
 
 const quiet = { animate: false } as const;
 const points: DataPoint[] = [
@@ -43,6 +50,21 @@ const segments = [
   { label: 'B', value: 5 },
 ];
 
+const links: SankeyLink[] = [
+  { source: 'a', target: 'b', value: 3 },
+  { source: 'b', target: 'c', value: 2 },
+];
+
+const lanes: TimelineLane[] = [
+  {
+    label: 'a',
+    items: [
+      { label: 'x', start: 0, end: 5, status: 's' },
+      { start: 3, end: 9 },
+    ],
+  },
+];
+
 const OPTIONS: { [K in ChartType]: ChartOptionsMap[K] } = {
   line: { data: points },
   bar: { data: points },
@@ -52,6 +74,8 @@ const OPTIONS: { [K in ChartType]: ChartOptionsMap[K] } = {
   heatmap: { data: cells },
   candlestick: { data: sessions },
   treemap: { data: segments },
+  timeline: { data: lanes },
+  sankey: { data: links },
   radar: { data: points },
   scatter: {
     data: [
@@ -508,6 +532,8 @@ describe('colours from outside', () => {
     heatmap: (color) => ({ data: cells, theme: color, scale: 'diverging', negativeTheme: color }),
     candlestick: (color) => ({ data: sessions, upTheme: color, downTheme: color, theme: color }),
     treemap: (color) => ({ data: [{ label: 'g', color, children: [{ label: 'a', value: 1, color }] }] }), // prettier-ignore
+    timeline: (color) => ({ data: [{ label: 'a', color, items: [{ start: 0, end: 5, color }, { start: 6, status: 's' }] }], statuses: { s: { color } }, annotations: [{ type: 'line', x: 2, color }] }), // prettier-ignore
+    sankey: (color) => ({ data: { nodes: [{ id: 'a', color }], links: [{ source: 'a', target: 'b', value: 1, color }, { source: 'b', target: 'c', value: 1 }] } }), // prettier-ignore
     radar: (color) => ({ data: series(color) }),
     scatter: (color) => ({ data: [{ id: 's', name: 'S', color, data: [{ x: 1, y: 2, color }] }] }),
   };
@@ -1025,6 +1051,8 @@ describe('the container', () => {
     );
     let now = 0;
     vi.spyOn(performance, 'now').mockImplementation(() => (now += 1000));
+    const frames: Array<() => void> = [];
+    vi.stubGlobal('requestAnimationFrame', (run: () => void) => frames.push(run));
     const gauge = (heightOf: (svg: SVGSVGElement) => number) => {
       const el = mount();
       const chart = draw('gauge', el, { responsive: true });
@@ -1035,6 +1063,7 @@ describe('the container', () => {
       Object.defineProperty(el, 'clientHeight', { get: () => heightOf(svg) });
       return (width: number, height: number) => {
         resize(width, height);
+        frames.splice(0).forEach((run) => run());
         return Number(svg.getAttribute('width'));
       };
     };
@@ -1203,6 +1232,42 @@ describe('options set to undefined', () => {
       }
     }
     expect(warn).not.toHaveBeenCalled();
+  });
+});
+
+describe('options set to NaN', () => {
+  const NUMBERS: Record<ChartType, [on: object, names: string[]]> = {
+    line: [{ showArea: true }, ['areaOpacity', 'pointRadius', 'lineWidth', 'maxPoints', 'width']],
+    bar: [{}, ['borderRadius', 'barGap', 'groupGap']],
+    donut: [{}, ['innerRadius', 'segmentGap', 'startAngle']],
+    gauge: [{}, ['min', 'max', 'startAngle', 'endAngle', 'thickness', 'tickCount']],
+    sparkline: [{ showArea: true }, ['areaOpacity', 'lineWidth']],
+    heatmap: [{}, ['cellGap', 'cellRadius']],
+    candlestick: [{}, []],
+    treemap: [{}, ['tileGap']],
+    sankey: [{}, ['nodeWidth', 'nodePadding', 'iterations']],
+    timeline: [{}, ['barHeight', 'borderRadius']],
+    radar: [{ showArea: true }, ['levels', 'areaOpacity', 'pointRadius', 'lineWidth']],
+    scatter: [{}, ['pointRadius', 'maxRadius', 'maxPoints']],
+  };
+  const rows = TYPES.flatMap((type) => NUMBERS[type][1].map((name) => [type, name] as const));
+
+  it.each(rows)('%s: %s has its default, and a warning says so', (type, name) => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const [on] = NUMBERS[type];
+    const markup = (options: object, change?: object) => {
+      const el = mount();
+      const chart = draw(type, el, { ...on, ...options });
+      if (change) {
+        chart.setOptions(change);
+      }
+      return el.innerHTML.replace(/[\w-]+-\d+-(?=\w)/g, 'id-');
+    };
+    const standard = markup({});
+    expect(warn).not.toHaveBeenCalled();
+    expect(markup({ [name]: NaN })).toBe(standard);
+    expect(warn).toHaveBeenCalledExactlyOnceWith(expect.stringContaining(name));
+    expect(markup({ [name]: 1 }, { [name]: NaN })).toBe(standard);
   });
 });
 

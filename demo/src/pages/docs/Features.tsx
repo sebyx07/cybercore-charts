@@ -16,6 +16,7 @@ import {
   FEATURE_EVENTS,
   FEATURE_EXPORT,
   FEATURE_SYNC,
+  FEATURE_ZOOM,
 } from '../../data/snippets';
 import { useLiveToggle, useTicker } from '../../lib/useLive';
 
@@ -37,6 +38,10 @@ const ANNOTATIONS: ChartAnnotation[] = [
   { type: 'line', x: '14:30', label: 'Deploy 4.2' },
   { type: 'band', x: ['20:00', '22:00'], label: 'Maintenance', theme: 'cyan' },
 ];
+
+const VISITS: DataPoint[] = walk(seeded(101), 180, { start: 60, step: 14, min: 12 }).map(
+  (y, day) => ({ x: new Date(2026, 0, 1 + day), y })
+);
 
 const REQUESTS: DataPoint[] = walk(seeded(83), 24, { start: 52, step: 12, min: 20 }).map(
   (y, hour) => ({ x: String(hour), y })
@@ -126,7 +131,7 @@ function Features() {
         <h1 className="site-page__title">Live data and annotations</h1>
         <p className="site-page__lead">
           What turns a chart into an instrument: data that keeps coming, marks that say what it
-          means, and several charts that read as one.
+          means, a closer look, and several charts that read as one.
         </p>
       </header>
 
@@ -163,6 +168,26 @@ function Features() {
           />
         </div>
         <CodeBlock code={FEATURE_ANNOTATIONS} language="js" title="annotations" />
+      </DocSection>
+
+      <DocSection id="zoom" title="Zoom">
+        <p>
+          With <code>zoom</code>, drag over a range of a line chart to see it in full. Ctrl or Cmd
+          with the wheel zooms at the pointer, and a plain wheel still scrolls the page. On a
+          focused point, + and - do the same and Shift with an arrow key moves along. Double click,
+          Escape or the button beside the plot shows everything again.
+        </p>
+        <div className="site-sample" style={{ height: 260 }}>
+          <CyberLineChart
+            data={VISITS}
+            zoom
+            showArea
+            pointRadius={1.5}
+            responsive
+            ariaLabel="Visits per day over half a year, in thousands"
+          />
+        </div>
+        <CodeBlock code={FEATURE_ZOOM} language="js" title="zoom" />
       </DocSection>
 
       <DocSection id="linked" title="Linked charts">

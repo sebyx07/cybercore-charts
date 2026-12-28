@@ -87,6 +87,13 @@ export interface AxisConfig<T = number | string> {
   /** Number of ticks, or of category names. A heatmap writes every name that fits */
   ticks?: number;
   /**
+   * 'log' gives every power of ten the same room (default: 'linear'). Zero and negative values
+   * have no place on it: they are left out like missing ones, and so is such a `min` or `max`.
+   * Applies to the values of line and bar charts that are not stacked, and to both axes of a
+   * scatter chart, but not to its dates
+   */
+  scale?: 'linear' | 'log';
+  /**
    * Text of a tick. It gets the number or the name on the axis, and the `Date` on an axis of
    * dates. A bar chart names its categories first: there it gets the text of a date or a number.
    * On the x axis of a line chart, write the type for dates: `(value: number | string | Date)`
@@ -332,6 +339,27 @@ export interface LineChartOptions extends BaseChartOptions {
   /** Connect null/missing values */
   connectNulls?: boolean;
   /**
+   * Stack the filled areas of the series (default: false). `true` adds the values up, negative
+   * ones downwards from zero; 'percent' shows each as a share of all the values at its `x`, and
+   * the y axis, annotations included, is in percent. The tooltip and the data table add the total.
+   * A series counts with its line where only others have a point, and with nothing where its value
+   * is missing or its line has ended. One whose sign changes passes to the other side of the stack
+   * between two points. Needs one value per `x` in each series: the last one counts
+   */
+  stacked?: boolean | 'percent';
+  /**
+   * Zoom into the x axis (default: false). Drag over a range to see it in full; Ctrl or Cmd and the
+   * wheel, or a pinch on a trackpad, zoom at the pointer; Shift and drag, or Shift and the wheel,
+   * move along. Double click, the button beside the plot or Escape show everything again. On a
+   * focused point: + and - zoom, Shift and the arrow keys move. Without a modifier key the page
+   * scrolls as always. With `drag: 'pan'` a drag moves without Shift once the chart is zoomed, and
+   * selects until then; `wheel: false` leaves the wheel to the page. A zoomed chart stays on its
+   * data: a view that ends with the newest point follows `append()`, a view of categories stays on
+   * its names, and one whose data is gone shows everything. So does switching `zoom` off. Charts of
+   * a `syncGroup` with `zoom` show the same range; new data moves the view of each by itself
+   */
+  zoom?: boolean | { drag?: 'select' | 'pan'; wheel?: boolean };
+  /**
    * Maximum number of points to render per series (default: 1000).
    * If data exceeds this limit, points will be reduced using
    * Douglas-Peucker algorithm to preserve the visual shape.
@@ -437,7 +465,7 @@ export interface GaugeChartOptions extends BaseChartOptions {
   thresholds?: GaugeThreshold[];
   /** Show ticks around gauge */
   showTicks?: boolean;
-  /** Number of tick marks */
+  /** Number of tick marks, 1000 at most (default: 10) */
   tickCount?: number;
 }
 
@@ -872,6 +900,251 @@ export interface TreemapChartOptions extends BaseChartOptions {
 }
 
 // ============================================================================
+// Sankey Chart Types
+// ============================================================================
+
+/**
+ * Node of a sankey chart
+ */
+export interface SankeyNode {
+  /** What links name as their `source` and `target` */
+  id: string;
+  /** Display name (default: the id) */
+  label?: string;
+  /** Optional custom color */
+  color?: string;
+  /** Optional theme (default: the series palette, by position in the data) */
+  theme?: ChartTheme;
+  /** Optional metadata */
+  meta?: Record<string, unknown>;
+}
+
+/**
+ * Flow from one node of a sankey chart to another. Its thickness is proportional to `value`; zero,
+ * negative and non-finite values are not drawn. A link that closes a cycle runs back below the
+ * chart, and so does one from a node to itself
+ */
+export interface SankeyLink {
+  /** Id of the node it leaves. A node that `nodes` does not list is added */
+  source: string;
+  /** Id of the node it enters */
+  target: string;
+  /** Size of the flow */
+  value: number;
+  /** Optional custom color */
+  color?: string;
+  /** Optional theme (default: see `linkColor`) */
+  theme?: ChartTheme;
+  /** Optional metadata */
+  meta?: Record<string, unknown>;
+}
+
+/**
+ * Nodes and links of a sankey chart
+ */
+export interface SankeyData {
+  /** Names and colors, for the nodes that need them. The order decides colors (default: taken from `links`) */
+  nodes?: SankeyNode[];
+  /** The flows */
+  links: SankeyLink[];
+}
+
+/**
+ * Column of the nodes whose links leave a choice: 'justify' puts the ends of the flow in the last
+ * one, 'left' puts nodes as early as their sources allow, 'right' as late as their targets do, and
+ * 'center' moves the starts next to their targets
+ */
+export type SankeyAlign = 'justify' | 'left' | 'right' | 'center';
+
+/**
+ * Sankey chart specific options
+ */
+export interface SankeyChartOptions extends BaseChartOptions {
+  /** Links between nodes, or `{ nodes, links }` to name and color the nodes */
+  data: SankeyLink[] | SankeyData;
+  /** Direction of the flow: left to right, or top to bottom (default: 'horizontal') */
+  orientation?: 'horizontal' | 'vertical';
+  /** Column of the nodes whose links leave a choice (default: 'justify') */
+  align?: SankeyAlign;
+  /** Thickness of a node's bar in pixels (default: 12) */
+  nodeWidth?: number;
+  /** Gap between the nodes of a column in pixels; crowded columns get less (default: 16) */
+  nodePadding?: number;
+  /**
+   * Passes that look for fewer crossings (default: 24). 0 keeps the order of the data; a graph of
+   * many hundred links gets fewer
+   */
+  iterations?: number;
+  /** Color of a link: from its source's to its target's, or one of them (default: 'gradient') */
+  linkColor?: 'gradient' | 'source' | 'target';
+  /** Name the nodes, where names do not overlap (default: true) */
+  showLabels?: boolean;
+  /** Write the value under a node's name when it fits (default: true) */
+  showValues?: boolean;
+  /**
+   * Where the first and last column have their names: beside the flow, or over it. 'auto' puts them
+   * beside it while that takes no more than a quarter of the length (default: 'auto')
+   */
+  labelPosition?: 'auto' | 'inside' | 'outside';
+  /**
+   * Run lights along the links, from source to target, without end (default: false). They wait while
+   * the pointer is over the chart or the focus is in it, and there are none under reduced motion. A
+   * page that turns this on should also offer a way to turn it off (WCAG 2.2.2)
+   */
+  animateFlow?: boolean;
+  /** Value formatter for labels, tooltip, mark labels and the data table */
+  formatValue?: (value: number) => string;
+}
+
+/**
+ * What `pointHover` and `pointClick` of a sankey chart carry: a node
+ */
+export interface SankeyNodeEvent {
+  /** The node of the data, or `{ id }` for one that only links name */
+  node: SankeyNode;
+  /** Sum of the links that enter it */
+  incoming: number;
+  /** Sum of the links that leave it */
+  outgoing: number;
+}
+
+/**
+ * What `segmentHover` and `segmentClick` of a sankey chart carry: a link
+ */
+export interface SankeyLinkEvent {
+  /** The link of the data */
+  link: SankeyLink;
+  /** The node it leaves */
+  source: SankeyNode;
+  /** The node it enters */
+  target: SankeyNode;
+}
+
+// ============================================================================
+// Timeline Chart Types
+// ============================================================================
+
+/**
+ * A moment on a timeline: a `Date`, an ISO 8601 text or a number. Text without a time zone is local
+ * time, also a day such as '2026-03-02'. Numbers are epoch milliseconds, or quantities such as the
+ * milliseconds of a trace when the axis is linear
+ */
+export type TimelineTime = Date | number | string;
+
+/**
+ * Something that lasts on a timeline, or happens at one moment. An item without a valid start, or
+ * with an end that is no moment, is left out; an end before the start is read the other way round
+ */
+export interface TimelineItem {
+  /** When it starts */
+  start: TimelineTime;
+  /**
+   * When it ends. Without one the item is still running: striped, and drawn up to `now` or to the
+   * end of the axis. When it starts after `now` it has not started: a dashed outline. The same
+   * moment as `start` is a milestone, drawn as a diamond
+   */
+  end?: TimelineTime | null;
+  /** Name, written in the bar, or beside it when the bar is too short and there is room */
+  label?: string;
+  /** What the item counts as, e.g. 'degraded'. The legend names each status and its colour */
+  status?: string;
+  /** Share that is done, 0 to 1: that part of the bar is filled. Needs an `end` */
+  progress?: number;
+  /** Optional theme; wins over the one of the status */
+  theme?: ChartTheme;
+  /** Optional custom color; wins over `theme` */
+  color?: string;
+  /** Optional metadata */
+  meta?: Record<string, unknown>;
+}
+
+/**
+ * Row of a timeline. Items that overlap in time are stacked inside it
+ */
+export interface TimelineLane {
+  /** Lane name */
+  label: string;
+  /** Items of the lane, in any order */
+  items: TimelineItem[];
+  /** Optional theme for items without a status */
+  theme?: ChartTheme;
+  /** Optional custom color for items without a status */
+  color?: string;
+}
+
+/**
+ * Look of the items with one status
+ */
+export interface TimelineStatus {
+  /** Name in the legend, tooltip and data table (default: the status itself) */
+  label?: string;
+  /** Theme of its items */
+  theme?: ChartTheme;
+  /** Custom color; wins over `theme` */
+  color?: string;
+}
+
+/**
+ * Axis of a timeline
+ */
+export interface TimelineAxisConfig extends Omit<
+  AxisConfig<number | string | Date>,
+  'min' | 'max' | 'scale'
+> {
+  /** Start of the axis (default: the first start). Items are cut off there, or left out before it */
+  min?: TimelineTime;
+  /** End of the axis (default: the last end). Items are cut off there, or left out after it */
+  max?: TimelineTime;
+  /**
+   * What numbers are: moments ('time') or quantities ('linear'). By default an axis is linear when
+   * every start and end is a number too small for a present-day timestamp
+   */
+  scale?: 'time' | 'linear';
+}
+
+/**
+ * What `barHover` and `barClick` of a timeline carry
+ */
+export interface TimelineEventData {
+  /** The item of the data */
+  item: TimelineItem;
+  /** The lane it is in */
+  lane: TimelineLane;
+}
+
+/**
+ * Timeline chart specific options
+ */
+export interface TimelineChartOptions extends BaseChartOptions {
+  /** Lanes, from top to bottom */
+  data: TimelineLane[];
+  /**
+   * The current moment: a line across the lanes, where items without an end stop. The chart never
+   * reads the clock itself; pass `new Date()`, and again with `setOptions()` to move the line
+   */
+  now?: TimelineTime;
+  /** Name and colour per status, in the order of the legend; others get the series colours */
+  statuses?: Record<string, TimelineStatus>;
+  /** Height of a bar at most, in pixels; bars are lower when the lanes need it (default: 24) */
+  barHeight?: number;
+  /** Radius of rounded corners. 0 cuts one corner off instead (default: 0) */
+  borderRadius?: number;
+  /** Write item names in their bars or beside them, where they fit (default: true) */
+  showLabels?: boolean;
+  /**
+   * Lines and bands at an `x`, such as a deadline or a freeze window. The axis grows to show them
+   * unless it has a `min` or `max`. A `y` has no meaning here
+   */
+  annotations?: Array<LineAnnotation | BandAnnotation>;
+  /** Formatter for the numbers of a linear axis: ticks, starts, ends and durations */
+  formatValue?: (value: number) => string;
+  /** Time axis: its range, ticks, grid and labels */
+  xAxis?: TimelineAxisConfig;
+  /** Legend of the statuses (default: shown, top right) */
+  legend?: LegendConfig;
+}
+
+// ============================================================================
 // Event Types
 // ============================================================================
 
@@ -885,6 +1158,8 @@ export type ChartEventType =
   | 'segmentClick'
   | 'barHover'
   | 'barClick'
+  /** A line chart shows another range of its x axis: `data` is a `ZoomEventData` */
+  | 'zoom'
   /** @deprecated Never emitted. */
   | 'legendClick'
   | 'resize';
@@ -897,6 +1172,24 @@ export interface ChartEvent<T = unknown> {
   target: SVGElement | null;
   data: T;
   originalEvent?: MouseEvent;
+}
+
+/**
+ * Data of the `zoom` event: what a line chart shows of its x axis. It comes with every step of a
+ * gesture, and when new data moves or ends a zoom
+ */
+export interface ZoomEventData {
+  /**
+   * First x value shown. Between two points on an axis of numbers or dates, else a category; NaN
+   * without data
+   */
+  from: DataPoint['x'];
+  /** Last x value shown */
+  to: DataPoint['x'];
+  /** False when all of the axis is shown */
+  zoomed: boolean;
+  /** Whether the gesture goes on: wait for false before loading data for the range */
+  active: boolean;
 }
 
 /**

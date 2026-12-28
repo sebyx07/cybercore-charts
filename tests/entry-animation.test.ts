@@ -16,8 +16,10 @@ import { GaugeChart } from '../src/charts/GaugeChart';
 import { HeatmapChart } from '../src/charts/HeatmapChart';
 import { LineChart } from '../src/charts/LineChart';
 import { RadarChart } from '../src/charts/RadarChart';
+import { SankeyChart } from '../src/charts/SankeyChart';
 import { ScatterChart } from '../src/charts/ScatterChart';
 import { Sparkline } from '../src/charts/Sparkline';
+import { TimelineChart } from '../src/charts/TimelineChart';
 import { TreemapChart } from '../src/charts/TreemapChart';
 
 import { mount, resetDocument } from './helpers/dom';
@@ -177,6 +179,8 @@ describe('a responsive chart', () => {
     { x: 'a', open: 1, close: 2, high: 3, low: 0 },
     { x: 'b', open: 2, close: 1, high: 3, low: 0 },
   ];
+  const links = [{ source: 'a', target: 'b', value: 4 }];
+  const lanes = [{ label: 'a', items: [{ start: 0, end: 5 }] }];
   const three = [...data, { x: 'Mar', y: 5 }];
 
   it.each<[string, (el: HTMLElement) => BaseChart]>([
@@ -187,6 +191,8 @@ describe('a responsive chart', () => {
     ['heatmap', (el) => new HeatmapChart(el, { data: cells, responsive: true })],
     ['candlestick', (el) => new CandlestickChart(el, { data: sessions, responsive: true })],
     ['treemap', (el) => new TreemapChart(el, { data: parts, responsive: true })],
+    ['sankey', (el) => new SankeyChart(el, { data: links, responsive: true })],
+    ['timeline', (el) => new TimelineChart(el, { data: lanes, responsive: true })],
   ])('plays it at the first real size of a %s chart too', (_name, create) => {
     const el = mount();
     const moving = () => el.querySelectorAll('svg [style*="transition"]').length;

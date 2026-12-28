@@ -8,8 +8,6 @@ import cdn from './data/cdn.json' with { type: 'json' };
 export const SITE_NAME = 'Cybercore Charts';
 export const SITE_URL = 'https://sebyx07.github.io/cybercore-charts';
 export const SITE_TAGLINE = 'Cyberpunk SVG charts, zero dependencies';
-export const SITE_DESCRIPTION =
-  'Zero-dependency SVG charts with a neon look: ten chart types, live data, annotations and keyboard access, for plain pages, React, Ember or as a custom element.';
 
 export const REPO_URL = 'https://github.com/sebyx07/cybercore-charts';
 export const NPM_URL = 'https://www.npmjs.com/package/cybercore-charts';

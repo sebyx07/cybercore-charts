@@ -158,6 +158,30 @@ async function measureTimes() {
               '30 tiles',
               { data: labels(30).map((label, index) => ({ label, value: 5 + index * 3 })) },
             ],
+            [
+              'SankeyChart',
+              '4 columns of 6 nodes',
+              {
+                data: Array.from({ length: 54 }, (_, index) => ({
+                  source: `n${Math.floor(index / 18)}-${index % 6}`,
+                  target: `n${Math.floor(index / 18) + 1}-${(index * 5 + Math.floor(index / 6)) % 6}`,
+                  value: 5 + (index % 7),
+                })),
+              },
+            ],
+            [
+              'TimelineChart',
+              '6 lanes of 10 items',
+              {
+                data: labels(6).map((label, lane) => ({
+                  label,
+                  items: Array.from({ length: 10 }, (_, index) => ({
+                    start: day(index * 5 + lane),
+                    end: day(index * 5 + lane + 3),
+                  })),
+                })),
+              },
+            ],
           ];
           const first = charts.map(([name, data, options]) => {
             render(name, options, 10);

@@ -29,15 +29,20 @@ GitHub Codespaces) all of this is done for you and the demo opens by itself.
 bin/check          # the same gate CI runs: lint, types, tests, build, docs, screenshots
 ```
 
-`bin/check fast` is the quick version while you iterate, and `bin/check --help`
-lists what each mode runs. The full gate needs Docker for the workflow lint and
-the screenshots; without it, `bin/check --shard test build` covers most of it.
-If something fails, the last lines name the failing command and how to rerun
-only that step. `bun run lint:fix` and `bun run format` fix most style
-complaints for you. Exit code 75 means your environment is missing something
-(`bin/doctor` names it), not that your change is wrong.
+While you iterate, `bin/check changed` checks only the files your branch changed
+and the tests that use them, in seconds; `bin/check fast` runs every unit test.
+`bin/check --help` lists what each mode runs. The full gate needs Docker for the
+workflow lint and the screenshots; without it, `bin/check --shard test build`
+covers most of it. If something fails, the last lines name the failing command
+and how to rerun only that step. `bun run lint:fix` and `bun run format` fix
+most style complaints for you. Exit code 75 means your environment is missing
+something (`bin/doctor` names it), not that your change is wrong.
 
-The tests run in Vitest: `bun run test`, not `bun test`.
+bun is the test runner, linter, formatter and type checker too, so there is
+nothing else to install. One test file: `bun run test tests/ticks.test.ts`. The
+tests are written with Vitest's API (`import { expect, it } from 'vitest'`),
+which bun provides. If you want formatting and lint checked on every commit, and
+the whole gate before a push: `git config core.hooksPath .githooks`.
 
 Stuck on a failing check you cannot make sense of? Open the pull request anyway
 as a draft and say where you are stuck. The maintainer can help finish it.
@@ -61,9 +66,9 @@ short version:
 4. **Unique ids.** Every `id` a chart writes into its SVG (gradients, filters,
    clip paths) is unique to that chart instance, so two charts on a page never
    share one. Try your change on a page with several charts.
-5. **Accessible by default.** A chart keeps its `role="img"` and accessible
-   name, never relies on colour alone, and draws its final state at once under
-   `prefers-reduced-motion: reduce`.
+5. **Accessible by default.** A chart keeps its accessible name, keyboard access
+   and data table, never relies on colour alone, and draws its final state at
+   once under `prefers-reduced-motion: reduce`.
 6. **Themed through tokens.** Colours come from the theme and from
    `var(--token, fallback)`, so charts follow a
    [cybercore-css](https://github.com/sebyx07/cybercore-css) theme when it is
@@ -90,7 +95,8 @@ by `bin/docs-check`, so write them as real code (`data: sales`, not
 ## Adding a chart type
 
 `bin/new chart <name>` writes a working chart with every registration, a React
-component, a test and a demo playground. Then make it yours:
+component, a test, a demo playground and a first line in the docs, and tells you
+what is left. Then make it yours:
 
 A chart is a class that extends the exported `BaseChart`. The base class owns
 the container, the SVG root, per-instance ids, events, keyboard access, the
@@ -106,9 +112,8 @@ draws. In short:
    `updateAccessibility(name, summary)`.
 3. Build every id with `this.ref(name)` and reference it with `this.url(name)`.
 4. Return the data as rows from `getTableData()` for the screen-reader table.
-5. Register the chart: export it from `src/index.ts`, add it to `createChart`
-   and its type maps, to `src/cdn.ts`, to the Ember modifier's maps, and give it
-   a React wrapper.
+5. Replace every `TODO:` the script wrote, and give the chart its rows in
+   `tests/helpers/options.ts` and `tests/robustness.test.ts`.
 
 The full description, with the reasons, is in [`src/CLAUDE.md`](src/CLAUDE.md);
 `src/charts/GaugeChart.ts` is a compact example. Charts written against 0.2.0's

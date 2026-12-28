@@ -465,7 +465,9 @@
 .site-fallback {
   display: grid;
   gap: var(--space-sm);
+  align-content: start;
   max-width: 40rem;
+  min-height: 100dvh; // the footer waits below the window: the page would push it away
   padding-block: var(--space-lg);
 }
 
@@ -846,10 +848,10 @@
   list-style: none;
 }
 
-// Five to a row once there is room: ten chart types fill two.
+// Four to a row once there is room: a tile stays wide enough for its chart.
 @media (width >= 72rem) {
   .site-gallery {
-    grid-template-columns: repeat(5, minmax(0, 1fr));
+    grid-template-columns: repeat(4, minmax(0, 1fr));
   }
 }
 
@@ -886,6 +888,29 @@
 .site-tile__body {
   padding: var(--space-sm);
   border-top: 1px solid var(--site-line);
+}
+
+// A phone has room for the picture beside the words: a list, not a screen per chart.
+@media (width < 36rem) {
+  .site-tile {
+    flex-direction: row;
+  }
+
+  .site-tile__preview {
+    flex: 0 0 42%;
+    height: 8rem;
+
+    // The sparkline has a size of its own
+    svg {
+      max-width: 100%;
+    }
+  }
+
+  .site-tile__body {
+    flex: 1;
+    align-self: center;
+    border-top: 0;
+  }
 }
 
 .site-tile__title {

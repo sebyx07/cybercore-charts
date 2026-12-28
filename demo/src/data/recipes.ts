@@ -71,6 +71,29 @@ const p50 = walk(seeded(3), 24, { start: 42, step: 7, min: 30, max: 60 });
 const p95 = walk(seeded(8), 24, { start: 110, step: 18, min: 80, max: 170 });
 const p99 = p95.map((value, index) => value + 60 + ((index * 37) % 50) + (index === 15 ? 120 : 0));
 
+const megawatts = code('(value) => `${value} MW`', (value: number) => `${value} MW`);
+const dollars = code('(value) => `$${value}k`', (value: number) => `$${value}k`);
+const flows = (rows: Array<[source: string, target: string, value: number]>) =>
+  rows.map(([source, target, value]) => ({ source, target, value }));
+
+/** A time in nanoseconds, in the unit that reads best. */
+const duration = code(
+  // An axis hands over numbers and names, so TypeScript wants to know which
+  '(ns) => (Number(ns) < 1e3 ? `${ns} ns` : Number(ns) < 1e6 ? `${Number(ns) / 1e3} µs` : `${Number(ns) / 1e6} ms`)',
+  (ns: number) => (ns < 1e3 ? `${ns} ns` : ns < 1e6 ? `${ns / 1e3} µs` : `${ns / 1e6} ms`)
+);
+
+/** Requests per second every three hours of three weeks: nights and weekends dip, a launch does not. */
+const THREE_WEEKS = walk(seeded(29), 168, { start: 50, step: 8, min: 40, max: 60 }).map(
+  (noise, index) => {
+    const x = new Date(2026, 5, 1, index * 3);
+    const day = 1 + Math.sin(((x.getHours() - 9) / 24) * 2 * Math.PI) * 0.45;
+    const weekend = x.getDay() % 6 === 0 ? 0.55 : 1;
+    const launch = [2.1, 3.4, 2.9, 1.9, 1.4][index - 83] ?? 1;
+    return { x, y: Math.round(noise * 8 * day * weekend * launch) };
+  }
+);
+
 export const RECIPES: Recipe[] = [
   {
     id: 'latency-percentiles',
@@ -107,11 +130,12 @@ export const RECIPES: Recipe[] = [
       label: 'Core 1',
       formatValue: celsius,
       thresholds: [
-        { value: 550, theme: 'green', label: 'Nominal' },
-        { value: 750, theme: 'yellow', label: 'Elevated' },
-        { value: 900, theme: 'magenta', label: 'Critical' },
+        { value: 550, theme: 'green', label: 'Safe' },
+        { value: 750, theme: 'yellow', label: 'Warm' },
+        { value: 900, theme: 'magenta', label: 'Hot' },
       ],
       thickness: 16,
+      showTicks: false,
       showMinMax: false,
       responsive: true,
       ariaLabel: 'Core 1 temperature',
@@ -139,6 +163,182 @@ export const RECIPES: Recipe[] = [
       ariaLabel: 'Storage by class, in terabytes',
     },
     height: 260,
+  },
+  {
+    id: 'incident-review',
+    title: 'Incident review',
+    text: 'What broke, who noticed, and how long until it was over, on one axis.',
+    type: 'timeline',
+    data: [
+      {
+        label: 'Impact',
+        items: [
+          {
+            label: 'Checkout errors',
+            status: 'impact',
+            start: '2026-05-06T14:08',
+            end: '2026-05-06T15:26',
+          },
+          {
+            label: 'Slow search',
+            status: 'partial',
+            start: '2026-05-06T14:40',
+            end: '2026-05-06T15:50',
+          },
+        ],
+      },
+      {
+        label: 'Signals',
+        items: [
+          { label: 'Alert', status: 'signal', start: '2026-05-06T14:12', end: '2026-05-06T14:12' },
+          {
+            label: 'First ticket',
+            status: 'signal',
+            start: '2026-05-06T14:31',
+            end: '2026-05-06T14:31',
+          },
+        ],
+      },
+      {
+        label: 'Response',
+        items: [
+          { label: 'Triage', status: 'work', start: '2026-05-06T14:15', end: '2026-05-06T14:42' },
+          { label: 'Rollback', status: 'work', start: '2026-05-06T14:46', end: '2026-05-06T15:22' },
+          { label: 'Backfill', status: 'work', start: '2026-05-06T15:30' },
+        ],
+      },
+      {
+        label: 'Status page',
+        items: [
+          {
+            label: 'Investigating',
+            status: 'comms',
+            start: '2026-05-06T14:25',
+            end: '2026-05-06T14:58',
+          },
+          {
+            label: 'Fix in progress',
+            status: 'comms',
+            start: '2026-05-06T14:58',
+            end: '2026-05-06T15:40',
+          },
+        ],
+      },
+    ],
+    options: {
+      now: '2026-05-06T16:10',
+      statuses: {
+        impact: { label: 'Outage', theme: 'magenta' },
+        partial: { label: 'Degraded', color: 'var(--cyber-amber-500, #ffb000)' },
+        signal: { label: 'Signal', theme: 'yellow' },
+        work: { label: 'Work', theme: 'cyan' },
+        comms: { label: 'Updates', color: 'var(--cyber-violet-500, #a35cff)' },
+      },
+      annotations: [{ type: 'line', x: '2026-05-06T14:06', label: 'Deploy 7f3a', theme: 'green' }],
+      responsive: true,
+      ariaLabel: 'Checkout incident on 6 May 2026: impact, signals, response and updates',
+    },
+    height: 340,
+    wide: true,
+  },
+  {
+    id: 'power-flow',
+    title: 'Where the power goes',
+    text: 'From the plants through the grid to the people who use it, losses included.',
+    type: 'sankey',
+    data: {
+      nodes: [
+        { id: 'Solar', theme: 'yellow' },
+        { id: 'Wind', theme: 'cyan' },
+        { id: 'Gas', color: 'var(--cyber-amber-500, #ffb000)' },
+        { id: 'Grid', theme: 'magenta' },
+        { id: 'Battery', theme: 'green' },
+      ],
+      links: flows([
+        ['Solar', 'Grid', 310],
+        ['Solar', 'Battery', 90],
+        ['Wind', 'Grid', 260],
+        ['Gas', 'Grid', 140],
+        ['Battery', 'Homes', 80],
+        ['Battery', 'Losses', 10],
+        ['Grid', 'Homes', 330],
+        ['Grid', 'Industry', 290],
+        ['Grid', 'Transport', 52],
+        ['Grid', 'Losses', 38],
+      ]),
+    },
+    options: {
+      formatValue: megawatts,
+      responsive: true,
+      ariaLabel: 'Power from source to use, in megawatts',
+    },
+    height: 300,
+    wide: true,
+  },
+  {
+    id: 'protocol-rollout',
+    title: 'Protocol rollout',
+    text: 'How fast does the new version replace the old one, whatever the traffic does?',
+    type: 'line',
+    data: [
+      { id: 'h1', name: 'HTTP/1.1', values: [61, 55, 48, 44, 37, 30, 27, 22, 19, 15, 12, 10] },
+      { id: 'h2', name: 'HTTP/2', values: [34, 41, 46, 52, 58, 57, 60, 58, 55, 57, 52, 49] },
+      { id: 'h3', name: 'HTTP/3', values: [0, 2, 5, 8, 14, 23, 29, 41, 52, 64, 79, 93] },
+    ].map(({ id, name, values }) => ({
+      id,
+      name,
+      data: values.map((y, index) => ({ x: MONTHS[index], y })),
+    })),
+    options: {
+      stacked: 'percent',
+      showPoints: false,
+      areaOpacity: 0.3,
+      responsive: true,
+      ariaLabel: 'Requests by HTTP version over a year, in billions and as shares',
+    },
+    height: 280,
+  },
+  {
+    id: 'latency-ladder',
+    title: 'Latency ladder',
+    text: 'From a cache hit to a round trip across the ocean: eight powers of ten on one axis.',
+    type: 'bar',
+    data: [
+      { x: 'L1 cache', y: 1 },
+      { x: 'RAM', y: 100 },
+      { x: 'NVMe read', y: 16_000 },
+      { x: 'LAN trip', y: 500_000 },
+      { x: 'Disk seek', y: 2_000_000 },
+      { x: 'Atlantic', y: 150_000_000 },
+    ],
+    options: {
+      orientation: 'horizontal',
+      showValues: true,
+      xAxis: { scale: 'log', ticks: 3, formatLabel: duration },
+      responsive: true,
+      ariaLabel:
+        'Typical latencies from a cache hit to a transatlantic round trip, on a logarithmic scale',
+    },
+    height: 280,
+  },
+  {
+    id: 'three-weeks-of-traffic',
+    title: 'Three weeks of traffic',
+    text: 'What happened on launch day? Drag across the peak to look closer, double-click to go back.',
+    type: 'line',
+    data: THREE_WEEKS,
+    options: {
+      zoom: true,
+      pointRadius: 1.5,
+      xAxis: { ticks: 6 },
+      annotations: [
+        { type: 'line', x: new Date(2026, 5, 11, 9), label: 'Launch', theme: 'magenta' },
+      ],
+      responsive: true,
+      ariaLabel: 'Requests per second over the first three weeks of June 2026',
+    },
+    height: 280,
+    wide: true,
   },
   {
     id: 'deploy-calendar',
@@ -237,6 +437,40 @@ export const RECIPES: Recipe[] = [
       ariaLabel: 'Services by traffic, availability and team size',
     },
     height: 280,
+  },
+  {
+    id: 'request-waterfall',
+    title: 'Request waterfall',
+    text: 'Where do the 412 milliseconds of a page load go, and what waits for what?',
+    type: 'timeline',
+    data: (
+      [
+        ['GET /orders', 'app', 0, 412],
+        ['authorize', 'app', 4, 31],
+        ['session', 'cache', 8, 19],
+        ['load orders', 'app', 34, 228],
+        ['SELECT orders', 'database', 38, 121],
+        ['SELECT items', 'database', 124, 219],
+        ['exchange rate', 'remote', 60, 302],
+        ['render', 'app', 306, 398],
+      ] as const
+    ).map(([label, status, start, end]) => ({
+      label,
+      items: [{ label: `${end - start} ms`, status, start, end }],
+    })),
+    options: {
+      formatValue: ms,
+      statuses: {
+        app: { label: 'App', theme: 'cyan' },
+        cache: { label: 'Cache', theme: 'green' },
+        database: { label: 'Database', color: 'var(--cyber-violet-500, #a35cff)' },
+        remote: { label: 'Remote call', theme: 'magenta' },
+      },
+      responsive: true,
+      ariaLabel: 'Spans of one request to the orders page, in milliseconds',
+    },
+    height: 320,
+    wide: true,
   },
   {
     id: 'price-history',
@@ -367,6 +601,90 @@ export const RECIPES: Recipe[] = [
     },
     height: 280,
     wide: true,
+  },
+  {
+    id: 'sign-up-paths',
+    title: 'Where people drop out',
+    text: 'Every step of a sign-up, with the ones who have to go back.',
+    type: 'sankey',
+    data: flows([
+      ['Ad', 'Landing', 520],
+      ['Search', 'Landing', 380],
+      ['Landing', 'Sign up', 430],
+      ['Landing', 'Leave', 470],
+      ['Sign up', 'Verify', 400],
+      ['Sign up', 'Leave', 75],
+      ['Verify', 'Sign up', 45],
+      ['Verify', 'Active', 325],
+      ['Verify', 'Leave', 30],
+    ]),
+    options: {
+      linkColor: 'target',
+      responsive: true,
+      ariaLabel: 'Steps of a sign-up, from first visit to active account',
+    },
+    height: 300,
+    wide: true,
+  },
+  {
+    id: 'cloud-bill',
+    title: 'Who spends the cloud bill',
+    text: 'Teams at the top, what they pay for at the bottom.',
+    type: 'sankey',
+    data: flows([
+      ['Web', 'Compute', 18],
+      ['Web', 'Storage', 6],
+      ['Data', 'Compute', 24],
+      ['Data', 'Storage', 19],
+      ['Data', 'AI', 12],
+      ['Mobile', 'Compute', 7],
+      ['Mobile', 'AI', 9],
+      ['Compute', 'Spot', 21],
+      ['Compute', 'Reserved', 28],
+      ['Storage', 'Hot', 14],
+      ['Storage', 'Cold', 11],
+    ]),
+    options: {
+      orientation: 'vertical',
+      formatValue: dollars,
+      responsive: true,
+      ariaLabel: 'Monthly cloud bill by team and service, in thousands of dollars',
+    },
+    height: 360,
+  },
+  {
+    id: 'on-call-rota',
+    title: 'On-call rota',
+    text: 'Who holds the pager this week, who is next, and where nobody does.',
+    type: 'timeline',
+    data: [
+      {
+        label: 'Primary',
+        items: [
+          { label: 'Mara', status: 'Mara', start: '2026-06-01', end: '2026-06-04' },
+          { label: 'Idris', status: 'Idris', start: '2026-06-04', end: '2026-06-08' },
+          { label: 'Yuki', status: 'Yuki', start: '2026-06-08', end: '2026-06-11' },
+          { label: 'Mara', status: 'Mara', start: '2026-06-11', end: '2026-06-15' },
+        ],
+      },
+      {
+        label: 'Backup',
+        items: [
+          { label: 'Yuki', status: 'Yuki', start: '2026-06-01', end: '2026-06-04' },
+          { label: 'Mara', status: 'Mara', start: '2026-06-04', end: '2026-06-08' },
+          { label: 'Idris', status: 'Idris', start: '2026-06-09', end: '2026-06-15' },
+        ],
+      },
+    ],
+    options: {
+      now: '2026-06-05',
+      borderRadius: 6,
+      barHeight: 32,
+      annotations: [{ type: 'band', x: ['2026-06-08', '2026-06-09'], label: 'No backup' }],
+      responsive: true,
+      ariaLabel: 'On-call shifts, 1 to 14 June 2026',
+    },
+    height: 220,
   },
   {
     id: 'quarterly-net',

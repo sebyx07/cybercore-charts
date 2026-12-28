@@ -1,5 +1,6 @@
 {
-  // Root configs and scripts/ (scripts run under Node's type stripping: erasableSyntaxOnly).
+  // Root configs and scripts/ (scripts run under Node's type stripping: erasableSyntaxOnly; what
+  // `bun test` loads runs in bun).
   // Tests have tsconfig.test.json.
   "compilerOptions": {
     "target": "ES2024",
@@ -19,7 +20,7 @@
     "noFallthroughCasesInSwitch": true,
     "forceConsistentCasingInFileNames": true,
     "skipLibCheck": true,
-    "types": ["node"]
+    "types": ["node", "bun"]
   },
   "include": ["*.config.ts", "scripts/**/*.ts"]
 }

@@ -4,13 +4,16 @@
  */
 
 import { annotationValues } from '../features/annotations';
+import { stackSeries } from '../features/stack';
 import { appendWindow } from '../features/stream';
+import { extentIn, nearView } from '../features/zoom';
 import { fitLabel, formatNumber, textWidth } from '../utils/format';
 import {
   clamp,
-  createBandScale,
   createLinearScale,
+  lerp,
   niceExtent,
+  round,
   simplifyIndices,
   smoothPath,
   stepPath,
@@ -27,17 +30,30 @@ import {
   createText,
   pointsToPath,
 } from '../utils/svg';
-import { uiColors } from '../utils/theme';
+import { themeColor, uiColors } from '../utils/theme';
 
 import { axisTitles } from './axes';
-import { CartesianChart } from './CartesianChart';
 import { GROWN, playEntry, SHRUNK } from './motion';
 import { mergeOptions } from './options';
-import { clockOf, hasPlace, hasValue, isPresent, normalizeSeries, xKey } from './series';
-import { apart, leftLabels, leftPadding, NAME_GAP, TICK_FONT_SIZE, ticksOn } from './ticks';
+import { clockOf, hasValue, normalizeSeries, xKey } from './series';
+import {
+  apart,
+  leftLabels,
+  leftPadding,
+  logExtent,
+  logScale,
+  logTicks,
+  ticksFor,
+  leftRoom,
+  ROUNDED,
+  TICK_FONT_SIZE,
+  ticksOn,
+} from './ticks';
+import { ZoomChart } from './ZoomChart';
 
 import type { ChartItem } from './BaseChart';
 import type { UndefaultedOptionKeys } from './series';
+import type { Line, Spot, Stack } from '../features/stack';
 import type {
   AppendOptions,
   DataPoint,
@@ -57,8 +73,8 @@ type LineDefaults = Required<
 >;
 type ResolvedLineOptions = LineDefaults & LineChartOptions;
 
-/** A data point placed on screen */
-interface Plotted extends Point {
+/** A spot on screen that has a data point */
+interface Plotted extends Spot {
   datum: DataPoint;
 }
 
@@ -88,13 +104,14 @@ interface XTick {
 interface LineScales {
   width: number;
   height: number;
-  /** Screen position of an x value; NaN when it cannot be placed */
-  xPos: (x: DataPoint['x']) => number;
+  /** The lines of the series in the units of the axes, and what puts them on screen */
+  lines: Line[];
+  xScale: (place: number) => number;
   yScale: (value: number) => number;
   yTicks: number[];
   yNames: string[];
-  yMin: number;
-  yMax: number;
+  /** Vertical position of zero, or of the end of the axis next to it */
+  baseline: number;
   xTicks: XTick[];
 }
 
@@ -145,6 +162,8 @@ const DEFAULT_OPTIONS: LineDefaults = {
     align: 'end',
   },
   connectNulls: false,
+  stacked: false,
+  zoom: false,
   maxPoints: 1000,
   simplifyTolerance: 1,
 };
@@ -195,12 +214,14 @@ function linePath(points: Point[], interpolation: LineInterpolation): string {
 // LineChart Class
 // ============================================================================
 
-export class LineChart extends CartesianChart<ResolvedLineOptions> {
+export class LineChart extends ZoomChart<ResolvedLineOptions> {
   /** Drawn series by index; streaming updates them in place */
   private plots: SeriesPlot[] = [];
   private entryAnimated = false;
-  /** Marks that still have the styles of an entry animation are built again */
-  private readonly drawLive = (): void => this.draw(!this.entryAnimated);
+  /** @internal Marks that still have the styles of an entry animation are built again */
+  protected override readonly drawLive = (): void => this.draw(!this.entryAnimated);
+
+  private stack: Stack | undefined;
 
   constructor(container: HTMLElement | string, options: LineChartOptions) {
     super(container, mergeOptions(DEFAULT_OPTIONS, options), { width: 400, height: 300 });
@@ -235,7 +256,7 @@ export class LineChart extends CartesianChart<ResolvedLineOptions> {
       this.defs?.appendChild(
         createLinearGradient(this.ref(`area-${index}`), [
           { offset: '0%', color, opacity: this.options.areaOpacity },
-          { offset: '100%', color, opacity: 0 },
+          { offset: '100%', color, opacity: this.options.stacked ? this.options.areaOpacity : 0 },
         ])
       );
     });
@@ -260,7 +281,8 @@ export class LineChart extends CartesianChart<ResolvedLineOptions> {
     if (!this.svg) {
       return;
     }
-    const animate = this.takeEntryAnimation();
+    // A zoomed chart does not blink when a page loads data for the range
+    const animate = this.takeEntryAnimation() && !this.zoomView;
     if (live && this.chartArea) {
       for (const layer of [...this.chartArea.children]) {
         if (!layer.hasAttribute('data-series-id')) {
@@ -272,7 +294,7 @@ export class LineChart extends CartesianChart<ResolvedLineOptions> {
       this.plots = [];
       this.chartArea?.remove();
       this.chartArea = createGroup(`${this.options.classPrefix}__area`);
-      this.svg.appendChild(this.chartArea);
+      this.svg.insertBefore(this.chartArea, this.zoomButton);
     }
 
     const scales = this.calculateScales();
@@ -302,7 +324,7 @@ export class LineChart extends CartesianChart<ResolvedLineOptions> {
     }
 
     this.syncLink();
-    const describe = () => this.describe('Line chart');
+    const describe = () => this.describe(this.kind(), this.scaleSummary());
     if (live) {
       this.describeLive(describe);
       // The mark under the pointer or the focus shows another point now, or went
@@ -316,123 +338,157 @@ export class LineChart extends CartesianChart<ResolvedLineOptions> {
     } else {
       describe();
     }
+    this.renderZoom(this.svg);
+    this.tellZoom();
+  }
+
+  private kind(): string {
+    return this.options.stacked ? 'Stacked area chart' : 'Line chart';
+  }
+
+  /** What the description says about the axes */
+  private scaleSummary(): string {
+    const [from, to] = this.axisX.rangeOf(this.shownSpan()).map((x) => this.nameOf({ x, y: 0 }));
+    const shown = this.zoomView ? ` Showing ${from} to ${to}.` : '';
+    return (this.isLog() ? ' Logarithmic scale.' : '') + shown;
+  }
+
+  /** The parts of a stack are compared by their height, which a logarithmic scale does not allow */
+  private isLog(): boolean {
+    return this.options.yAxis.scale === 'log' && !this.options.stacked;
   }
 
   private calculateScales(): LineScales {
-    const { yAxis, xAxis, annotations } = this.options;
-    const marked = annotationValues(annotations);
+    const { yAxis, xAxis, annotations, stacked, connectNulls, interpolation } = this.options;
+    this.readAxis();
+    const { axisX, zoomView: view } = this;
+    const { values: xValues, places, half } = axisX;
+    const percent = stacked === 'percent';
+    const log = this.isLog();
+    const fits = (value: number) => !log || value > 0;
+
+    /** Value of a line between two points, as it is drawn */
+    const between = (a: number, b: number, share: number) => {
+      const steps = { step: Math.round(share), stepBefore: 1, stepAfter: 0 };
+      const at = steps[interpolation as keyof typeof steps] ?? share;
+      return log ? 10 ** lerp(Math.log10(a), Math.log10(b), at) : lerp(a, b, at);
+    };
+
+    this.stack = stacked
+      ? stackSeries(this.series, xValues, places, between, percent, connectNulls)
+      : undefined;
+    const lines =
+      this.stack?.lines ??
+      this.series.map(({ data, visible }) => {
+        const line: Line = [];
+        // Like the bars, a hidden series keeps its categories but not its values
+        for (const datum of visible === false ? [] : data) {
+          if (hasValue(datum) && fits(datum.y)) {
+            line.push({ x: axisX.placeOf(datum.x), y: datum.y, datum });
+          } else if (!connectNulls) {
+            line.push(null);
+          }
+        }
+        return line;
+      });
+    const marked = annotationValues(annotations).filter(fits);
     let dataMin = Math.min(...marked);
     let dataMax = Math.max(...marked);
-    const xs = new Map<string | number, DataPoint['x']>();
-
-    for (const series of this.series) {
-      for (const point of series.data) {
-        if (!isPresent(point) || !hasPlace(point.x)) {
-          continue;
-        }
-        // Like the bars, a hidden series keeps its categories but not its values
-        if (hasValue(point) && series.visible !== false) {
-          dataMin = Math.min(dataMin, point.y);
-          dataMax = Math.max(dataMax, point.y);
-        }
-        const key = xKey(point.x);
-        if (!xs.has(key)) {
-          xs.set(key, point.x);
-        }
-      }
+    for (const line of lines) {
+      const [lowest, highest] = extentIn(view ?? [-Infinity, Infinity], line, between);
+      dataMin = Math.min(dataMin, lowest);
+      dataMax = Math.max(dataMax, highest);
     }
 
-    const [niceMin, niceMax] = niceExtent(
-      yAxis.min ?? Math.min(0, dataMin),
-      // Without any value the axis runs to 100
-      yAxis.max ?? (dataMin <= dataMax ? Math.max(0, dataMax) : 100),
-      yAxis.ticks
+    const low = yAxis.min ?? Math.min(0, dataMin);
+    // Without any value the axis runs to 100
+    const high = yAxis.max ?? (dataMin <= dataMax ? Math.max(0, dataMax) : 100);
+    const [yMin, yMax] = log
+      ? logExtent(dataMin, dataMax, yAxis)
+      : niceExtent(low, high, yAxis.ticks).map((end, i) => [yAxis.min, yAxis.max][i] ?? end);
+    const { top, bottom } = this.getPadding();
+    const height = Math.max(0, this.options.height - top - bottom);
+    const yCount = ticksFor(height, yAxis.ticks, log);
+    const yTicks = log
+      ? logTicks(yMin, yMax, yCount)
+      : ticksOn(yMin, yMax, yCount, Math.abs(high - low) || undefined);
+    const yNames = leftLabels(
+      yTicks,
+      yAxis,
+      this.options,
+      undefined,
+      (tick) => yAxis.formatLabel?.(tick) ?? (percent ? this.percentText(tick) : undefined)
     );
-    const yMin = yAxis.min ?? niceMin;
-    const yMax = yAxis.max ?? niceMax;
-    const yTicks = ticksOn(yMin, yMax, yAxis.ticks);
-    const yNames = leftLabels(yTicks, yAxis, this.options);
     this.nameRoom = leftPadding(yNames, this.options);
 
     const padding = this.getPadding();
     const width = Math.max(0, this.options.width - padding.left - padding.right);
-    const height = Math.max(0, this.options.height - padding.top - padding.bottom);
-    const yScale = createLinearScale(yMin, yMax, height, 0);
+    const yScale = (log ? logScale : createLinearScale)(yMin, yMax, height, 0);
 
-    let xValues = [...xs.values()];
-    const first = xValues[0];
-    const isNumeric = typeof first === 'number' || first instanceof Date;
-    let xPos: (x: DataPoint['x']) => number;
-    // Half the room a category has on the axis; none on a continuous one
-    let reach = 0;
-
-    if (isNumeric) {
-      const toNumber = (x: DataPoint['x']): number => (typeof x === 'string' ? NaN : Number(x));
-      // In order, whatever series they come from
-      xValues = xValues
-        .filter((x) => Number.isFinite(toNumber(x)))
-        .sort((a, b) => toNumber(a) - toNumber(b));
-      let lo = xAxis.min ?? toNumber(xValues[0]);
-      let hi = xAxis.max ?? toNumber(xValues[xValues.length - 1]);
-      if (lo === hi) {
-        // A single x value sits in the middle of the axis
-        lo -= 1;
-        hi += 1;
-      }
-      const scale = createLinearScale(lo, hi, 0, width);
-      xPos = (x) => scale(toNumber(x));
-    } else {
-      const band = createBandScale(
-        xValues.map((x) => xKey(x)),
-        0,
-        width,
-        0.1
-      );
-      reach = width / xValues.length / 2;
-      xPos = (x) => (xs.has(xKey(x)) ? band.scale(xKey(x)) + band.bandwidth / 2 : NaN);
-    }
-    this.xValues = xValues;
-    this.dates = clockOf(xValues);
+    const xScale = axisX.scale(this.shownSpan(), width);
+    const reach = xScale(half) - xScale(0);
     this.frame = {
       width,
       height,
       flipped: false,
       value: yScale,
       slot: (x) => {
-        const centre = xPos(x);
+        const centre = xScale(axisX.placeOf(x));
         return Number.isFinite(centre) ? [centre - reach, centre, centre + reach] : null;
       },
     };
 
     // Only what the axis shows gets a tick: every n-th value when they are evenly spread, else the
     // ones that are as far apart
-    const shown = xValues
-      .map((value) => ({ value, x: xPos(value) }))
-      .filter(({ x }) => x > -EDGE && x < width + EDGE);
-    const count = xAxis.ticks || 5;
-    const span = Math.abs(shown[shown.length - 1]?.x - shown[0]?.x);
-    const gap = shown.length > count ? span / count + EDGE : 0;
-    const spread = apart(shown, (a, b) => Math.abs(b.x - a.x) > gap);
+    const at = (i: number) => xScale(places[i]);
+    const isShown = (i: number) => at(i) > -EDGE && at(i) < width + EDGE;
+    let [start, end] = [0, places.length];
+    while (start < end && !isShown(start)) {
+      start++;
+    }
+    while (start < end && !isShown(end - 1)) {
+      end--;
+    }
+    const count = end - start;
+    this.dates = clockOf(xValues);
+    if (count < places.length) {
+      this.dates.oneDay = clockOf(xValues.slice(start, end)).oneDay;
+    }
+    const most = xAxis.ticks || 5;
+    const gap = count > most ? Math.abs(at(end - 1) - at(start)) / most + EDGE : 0;
+    // Names of a zoomed axis stay on their values while it moves
+    const every = view ? 2 ** Math.round(Math.log2(Math.max(1, count / most))) : 0;
+    const spread: Array<{ value: DataPoint['x']; x: number }> = [];
+    let last = NaN;
+    for (let i = start; i < end; i++) {
+      const x = at(i);
+      if (every ? (i + this.zoomGone) % every === 0 : !(Math.abs(x - last) <= gap)) {
+        spread.push({ value: xValues[i], x });
+        last = x;
+      }
+    }
     const named = xAxis.show && xAxis.showLabels;
     // Dates and numbers are only told apart when they are written in full
-    const room = isNumeric && !xAxis.formatLabel ? Infinity : width / spread.length - 4;
+    const nameRoom = !half && !xAxis.formatLabel ? Infinity : width / spread.length - 4;
     // How far names reach to the right and to the left of their place
     let [right, left] = [0, 0];
     const names = spread.map(({ value, x }) => {
       // The type is that of 0.3, which left out the dates
       const text =
         (named ? xAxis.formatLabel?.(value as number | string) : undefined) ?? this.tickText(value);
-      const half = Math.min(textWidth(text, TICK_FONT_SIZE), room) / 2;
+      const reach = Math.min(textWidth(text, TICK_FONT_SIZE), nameRoom) / 2;
       // A name at the end of the axis moves in rather than leave the chart
-      const at = clamp(x, half - padding.left, width + padding.right - half);
-      right = Math.max(right, at + half - x);
-      left = Math.max(left, x + half - at);
-      return { x, at, room, text };
+      const drawn = reach * ROUNDED;
+      const at = clamp(x, drawn - padding.left, width + padding.right - drawn);
+      right = Math.max(right, at + reach - x);
+      left = Math.max(left, x + reach - at);
+      return { x, at, room: nameRoom, text };
     });
     // The same distance for all
     const xTicks = apart(names, (a, b) => Math.abs(b.x - a.x) > right + left + 4 - EDGE);
 
-    return { width, height, xPos, yScale, yTicks, yNames, yMin, yMax, xTicks };
+    const baseline = yScale(clamp(0, yMin, yMax));
+    return { width, height, lines, xScale, yScale, yTicks, yNames, baseline, xTicks };
   }
 
   private renderAxes(scales: LineScales): SVGGElement[] {
@@ -479,7 +535,7 @@ export class LineChart extends CartesianChart<ResolvedLineOptions> {
           line('grid', 0, y, width, y);
         }
         if (yAxis.showLabels) {
-          label(-10, y, scales.yNames[i], this.nameRoom - NAME_GAP, 'end');
+          label(-10, y, scales.yNames[i], leftRoom(this.nameRoom, this.options), 'end');
         }
       });
     }
@@ -487,6 +543,14 @@ export class LineChart extends CartesianChart<ResolvedLineOptions> {
     if (xAxis.show) {
       axis = axes.appendChild(createGroup(`${prefix}__x-axis`));
       line('axis', 0, height, width, height);
+      const { axisX, zoomView: view } = this;
+      if (view) {
+        // The part that is shown, of the whole axis
+        const at = axisX.scale(axisX.ends, width);
+        const track = line('axis', at(view[0]), height, at(view[1]), height);
+        track.classList.add(`${prefix}__zoom-track`);
+        track.style.cssText = `stroke: ${themeColor(this.options.theme)}; stroke-width: 3`;
+      }
       for (const { x, at, room, text } of scales.xTicks) {
         if (xAxis.showGrid) {
           line('grid', x, 0, x, height);
@@ -501,36 +565,45 @@ export class LineChart extends CartesianChart<ResolvedLineOptions> {
     return [axes];
   }
 
-  /**
-   * Splits a series into runs of plottable points. Missing values break the
-   * line unless connectNulls is set.
-   */
-  private plotRuns(series: DataSeries, scales: LineScales): Plotted[][] {
-    const runs: Plotted[][] = [];
-    let run: Plotted[] = [];
-    for (const datum of series.data) {
-      const x = hasValue(datum) ? scales.xPos(datum.x) : NaN;
-      if (!Number.isFinite(x)) {
-        if (!this.options.connectNulls && run.length > 0) {
-          runs.push(run);
-          run = [];
-        }
-        continue;
+  /** Puts the part of a line that is shown on screen, in runs without a gap */
+  private plotRuns(line: Line, { xScale, yScale, baseline }: LineScales): Spot[][] {
+    const runs: Spot[][] = [[]];
+    for (const spot of this.zoomView ? nearView(this.zoomView, line) : line) {
+      const x = spot ? xScale(spot.x) : NaN;
+      const y = spot ? yScale(spot.y) : NaN;
+      const base = this.stack ? yScale(spot?.base ?? NaN) : baseline;
+      if (!spot || !Number.isFinite(x + y + base)) {
+        runs.push([]);
+      } else if (this.stack) {
+        runs[runs.length - 1].push({ ...spot, x, y, base });
+      } else {
+        // Moved, not copied: only a stack is asked for its heights later
+        spot.x = x;
+        spot.y = y;
+        runs[runs.length - 1].push(spot);
       }
-      run.push({ x, y: scales.yScale(datum.y), datum });
     }
-    if (run.length > 0) {
-      runs.push(run);
+    return runs.filter((run) => run.length > 0);
+  }
+
+  /** The runs to draw of every series. In a stack all are thinned alike, so their edges meet */
+  private visibleRuns(scales: LineScales): Spot[][][] {
+    const { maxPoints } = this.options;
+    const all = scales.lines.map((line) => this.plotRuns(line, scales));
+    if (!this.stack || !all.some((runs) => runs.flat().length > maxPoints)) {
+      return all.map((runs) => this.reduceRuns(runs, maxPoints));
     }
-    return runs;
+    const reduced = all.flatMap((runs) => this.reduceRuns(runs, maxPoints / all.length).flat());
+    const kept = new Set(reduced.map(({ x }) => x));
+    return all.map((runs) => runs.map((run) => run.filter(({ x }) => kept.has(x))));
   }
 
   /**
    * Thins runs to at most maxPoints in total. The simplification keeps the ends and the points
    * that stand out, and gets coarser until few enough are left.
    */
-  private reduceRuns(runs: Plotted[][]): Plotted[][] {
-    const { maxPoints, simplifyTolerance } = this.options;
+  private reduceRuns(runs: Spot[][], maxPoints: number): Spot[][] {
+    const { simplifyTolerance } = this.options;
     if (!(maxPoints > 0) || sum(runs.map((run) => run.length)) <= maxPoints) {
       return runs;
     }
@@ -549,10 +622,10 @@ export class LineChart extends CartesianChart<ResolvedLineOptions> {
    * render passes on its tab stop and focus
    */
   private renderSeries(scales: LineScales, animate: boolean): boolean {
-    const { classPrefix: prefix, showArea, showPoints } = this.options;
+    const { classPrefix: prefix, interpolation, showPoints, stacked } = this.options;
     const { left, top } = this.getPadding();
-    const baseline = scales.yScale(clamp(0, scales.yMin, scales.yMax));
-    const { width, height } = scales;
+    const { width, height, baseline } = scales;
+    const allRuns = this.visibleRuns(scales);
     const inside = ({ x, y }: Point) =>
       x >= -EDGE && x <= width + EDGE && y >= -EDGE && y <= height + EDGE;
     let clip: SVGClipPathElement | undefined;
@@ -570,8 +643,8 @@ export class LineChart extends CartesianChart<ResolvedLineOptions> {
       group.setAttribute('data-series-id', series.id);
       group.setAttribute('transform', `translate(${left}, ${top})`);
       const color = this.colorOf(series, seriesIndex);
-      const runs = this.reduceRuns(this.plotRuns(series, scales));
-      const paths = runs.map((run) => linePath(run, this.options.interpolation));
+      const runs = allRuns[seriesIndex];
+      const paths = runs.map((run) => linePath(run, interpolation));
 
       /** Draws a path under what is there, or moves the one drawn before */
       const drawPath = (
@@ -592,7 +665,7 @@ export class LineChart extends CartesianChart<ResolvedLineOptions> {
 
       if (showPoints) {
         const points = (plot.points ??= group.appendChild(createGroup(`${prefix}__points`)));
-        const plotted = runs.flat().filter(inside);
+        const plotted = runs.flat().filter((spot): spot is Plotted => !!spot.datum && inside(spot));
         plotted.forEach((point, i) => {
           if (marks[i]) {
             this.moveMark(marks[i], point, color);
@@ -624,28 +697,48 @@ export class LineChart extends CartesianChart<ResolvedLineOptions> {
         }
       }
 
-      if (showArea) {
+      if (this.options.showArea || stacked) {
         const area = runs
-          .map((run, i) =>
-            run.length < 2
-              ? ''
-              : `${paths[i]} L ${run[run.length - 1].x} ${baseline} L ${run[0].x} ${baseline} Z`
-          )
+          .map((run, i) => {
+            if (run.length < 2) {
+              return '';
+            }
+            const down = (path: string, y: number) =>
+              `${path} L ${run[run.length - 1].x} ${y} L ${run[0].x} ${y} Z`;
+            // Down to the floor on both edges: what lies under only one of them is between them
+            const under = () =>
+              linePath(
+                run.map(({ x, base = baseline }) => ({ x, y: base })),
+                interpolation
+              );
+            return stacked
+              ? `${down(paths[i], height)} ${down(under(), height)}`
+              : down(paths[i], baseline);
+          })
           .join('');
-        drawPath('area', area, {
+        const path = drawPath('area', area, {
           fill: this.url(`area-${seriesIndex}`),
           stroke: 'none',
           className: `${prefix}__area-fill`,
         });
+        if (stacked) {
+          path?.setAttribute('fill-rule', 'evenodd');
+        }
       }
 
       // A fixed axis can cut the data: the line ends at the edge of the plot
-      const cut = !runs.flat().every(inside);
-      if (cut && !clip) {
+      const spots = runs.flat();
+      const lineCut = !spots.every(inside);
+      // The lower side of a stacked fill can be beyond it when the line is not
+      const fillCut = lineCut || !spots.every(({ x, y, base = y }) => inside({ x, y: base }));
+      if (fillCut && !clip) {
         clip = createClipPath(this.ref('clip'), createRect(0, 0, width, height));
         this.chartArea?.prepend(clip);
       }
-      for (const path of [plot.line, plot.area]) {
+      for (const [path, cut] of [
+        [plot.line, lineCut],
+        [plot.area, fillCut],
+      ] as const) {
         if (cut) {
           path?.setAttribute('clip-path', this.url('clip'));
         } else {
@@ -670,13 +763,14 @@ export class LineChart extends CartesianChart<ResolvedLineOptions> {
     color: string,
     points: SVGGElement
   ): PointMark {
-    const { locale } = this.options;
     const nameOf = () => this.nameOf(mark.datum);
+    const valueOf = () => this.valueText(mark.datum);
     const element = createCircle(x, y, this.options.pointRadius, {
       fill: this.markColor(datum, color),
       className: `${this.options.classPrefix}__point`,
     });
     const single = this.series.length === 1;
+    const { id } = this.series[seriesIndex];
     // Read when they are used: streaming changes the datum and the series
     const seriesOf = () => this.series[seriesIndex];
     const emit = (type: 'pointHover' | 'pointClick', originalEvent?: MouseEvent) =>
@@ -689,16 +783,23 @@ export class LineChart extends CartesianChart<ResolvedLineOptions> {
     const mark: PointMark = {
       element,
       datum,
+      get key() {
+        return `${id}, ${xKey(mark.datum.x)}`;
+      },
       get x() {
         return mark.datum.x;
       },
       get label() {
-        const text = `${nameOf()}: ${formatNumber(mark.datum.y, locale)}`;
+        const text = `${nameOf()}: ${valueOf()}`;
         return single ? text : `${seriesOf().name}, ${text}`;
       },
       showTooltip: () => {
         const swatch = this.markColor(mark.datum, color);
-        this.showTooltip(this.tooltipContent(mark.datum, seriesOf(), swatch), element);
+        const content = this.tooltipContent(mark.datum, seriesOf(), swatch);
+        if (typeof content !== 'string') {
+          content.append(...this.tooltipFooter(mark.datum.x));
+        }
+        this.showTooltip(content, element);
       },
       enter: (event) => {
         emit('pointHover', event);
@@ -751,7 +852,40 @@ export class LineChart extends CartesianChart<ResolvedLineOptions> {
   }
 
   protected override getTableData(): ChartDataTable {
-    return this.dataTableOf('Line chart', this.options.xAxis.label);
+    return this.dataTableOf(this.kind(), this.options.xAxis.label, this.stack?.totals);
+  }
+
+  // ==========================================================================
+  // Stacking
+  // ==========================================================================
+
+  private percentText(value: number): string {
+    return `${formatNumber(round(value, 1), this.options.locale)}%`;
+  }
+
+  /** @internal The value, and in a stack of shares also its share */
+  protected override valueText(point: DataPoint): string {
+    const text = super.valueText(point);
+    const size = this.options.stacked === 'percent' && this.stack?.totals.get(xKey(point.x))?.size;
+    return size ? `${text} (${this.percentText((point.y / size) * 100)})` : text;
+  }
+
+  /** @internal */
+  protected override heightOf(point: DataPoint, index: number): number {
+    return this.stack?.lines[index].find((spot) => spot?.datum === point)?.y ?? point.y;
+  }
+
+  /** @internal The total of a stack */
+  protected override tooltipFooter(x: DataPoint['x']): Node[] {
+    const sums = this.stack?.totals.get(xKey(x));
+    if (!sums || this.options.tooltip.formatter) {
+      return [];
+    }
+    const row = document.createElement('div');
+    const value = document.createElement('strong');
+    value.textContent = formatNumber(sums.total, this.options.locale);
+    row.append('Total: ', value);
+    return [row];
   }
 
   // ==========================================================================
@@ -795,14 +929,21 @@ export class LineChart extends CartesianChart<ResolvedLineOptions> {
    * Update chart options. Data, theme, size and effects may all change.
    */
   setOptions(options: Partial<LineChartOptions>): void {
+    const { zoom } = this.options;
     this.options = mergeOptions(DEFAULT_OPTIONS, { ...this.options, ...options });
+    if (zoom && !this.options.zoom) {
+      // Nothing would be left to end it with
+      this.zoomView = null;
+    } else if (!zoom && this.options.zoom) {
+      // Joins its group again, and takes the range
+      this.syncLink('');
+    }
     if (!this.svg) {
       return;
     }
     this.applyDimensions();
     if (options.data) {
-      this.series = normalizeSeries(options.data);
-      this.requestEntryAnimation();
+      this.takeData(options.data);
     }
     this.refresh();
   }
@@ -812,6 +953,7 @@ export class LineChart extends CartesianChart<ResolvedLineOptions> {
    */
   override destroy(): void {
     this.plots = [];
+    this.stack = undefined;
     super.destroy();
   }
 }

@@ -5,7 +5,12 @@
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { ChartBinding, definedOptions, shallowEqual } from '../../src/adapters/chart-binding';
+import {
+  CHART_EVENTS,
+  ChartBinding,
+  definedOptions,
+  shallowEqual,
+} from '../../src/adapters/chart-binding';
 import { LineChart } from '../../src/charts/LineChart';
 import { mount, resetDocument } from '../helpers/dom';
 
@@ -118,6 +123,22 @@ describe('ChartBinding', () => {
     expect(binding.chart?.options).toEqual({ data: [1] });
   });
 
+  it('rebuilds with the next update when the page threw before the rebuild', () => {
+    const initial: FakeOptions = { data: [1], theme: 'magenta' };
+    const binding = new ChartBinding(FakeChart, mount(), initial);
+    const first = binding.chart;
+    const fail = () => {
+      throw new Error('from the page');
+    };
+
+    expect(() => binding.update({ data: [1] }, {}, fail)).toThrow('from the page');
+    expect(binding.chart).toBe(first);
+    binding.update({ data: [1] });
+
+    expect(first?.destroy).toHaveBeenCalledOnce();
+    expect(binding.chart?.options).toEqual({ data: [1] });
+  });
+
   it('calls the handler of the latest update, without re-subscribing', () => {
     const first = vi.fn();
     const second = vi.fn();
@@ -128,6 +149,19 @@ describe('ChartBinding', () => {
 
     expect(first).not.toHaveBeenCalled();
     expect(second).toHaveBeenCalledOnce();
+  });
+
+  it('passes on every event of a chart', () => {
+    const heard: ChartEventType[] = [];
+    const handlers = Object.fromEntries(
+      CHART_EVENTS.map((name) => [name, ({ type }: ChartEvent) => heard.push(type)])
+    );
+    const binding = new ChartBinding(FakeChart, mount(), { data: [1] }, handlers);
+
+    CHART_EVENTS.forEach((name) => binding.chart?.emit(name));
+
+    expect(heard).toEqual(CHART_EVENTS);
+    expect(heard).toContain('zoom');
   });
 
   it('destroys the chart once and ignores later calls', () => {

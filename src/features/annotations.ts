@@ -169,6 +169,7 @@ export function drawAnnotations(
     setAttributes(element, {
       stroke: uiColors.background,
       'stroke-width': 4,
+      'stroke-linejoin': 'round',
       'paint-order': 'stroke',
     });
     texts.push(element);

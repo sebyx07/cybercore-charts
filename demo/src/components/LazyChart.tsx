@@ -4,7 +4,8 @@ import Deferred from './Deferred';
 
 import type { ChartSlug } from '../routes';
 
-const AnyChart = lazy(() => import('./AnyChart'));
+const load = () => import('./AnyChart');
+const AnyChart = lazy(load);
 
 interface LazyChartProps {
   type: ChartSlug;
@@ -17,7 +18,7 @@ interface LazyChartProps {
  */
 function LazyChart(props: LazyChartProps) {
   return (
-    <Deferred>
+    <Deferred load={load}>
       <Suspense fallback={<div className="site-deferred" aria-hidden="true" />}>
         <AnyChart {...props} />
       </Suspense>

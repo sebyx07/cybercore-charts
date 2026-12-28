@@ -1,6 +1,6 @@
 ---
 name: verify-change
-description: Use when proving a change in cybercore-charts before a commit or pull request, when bin/check, eslint, prettier, tsc, vitest, the build, the size budget or a visual test fails, when a script exits 75, or when asked how to run the tests, the linters, the demo site, or how to check that the public API or the docs did not break.
+description: Use when proving a change in cybercore-charts before a commit or pull request, when bin/check, lint, formatting, a type error, a unit test, the build, the size budget or a visual test fails, when a script exits 75, or when asked how to run the tests, the linters, the demo site, or how to check that the public API or the docs did not break.
 ---
 
 # Verify a change
@@ -10,13 +10,14 @@ description: Use when proving a change in cybercore-charts before a commit or pu
 | Tier | Command | When |
 |---|---|---|
 | tightest | `bin/check files <paths>` | after each edit; the only tier allowed when agents share the checkout |
+| branch | `bin/check changed` | the same for all that differs from origin/main; when the checkout is yours alone |
 | fast | `bin/check fast` | after a slice works |
 | full | `bin/check` | once, before the pull request |
 | one shard | `bin/check --shard static\|test\|build\|visual\|behaviour` | to reproduce a red CI job; `test` and `build` need no Docker |
 
-`bin/check --help` lists exactly what each tier runs and what `fast` and `files` do not see.
+`bin/check --help` says what each tier does not see; `bin/check <tier> --list` prints its commands.
 
-Other commands: `bin/docs-check [files]` (every snippet in README and `llms.txt` type-checks against `src/`, every option they name exists; part of the full tier) · `bin/api-diff [version]` (exports, options and members removed, changed or added against the published package) · `bin/setup` (install, idempotent) · `bin/doctor` (what this machine lacks) · `bin/new chart <name>` (scaffold a chart) · `bin/dev [--detach]` (the demo, http://127.0.0.1:5173/cybercore-charts/) · `bin/stop`.
+Other commands: `bin/docs-check [files]` (every snippet in README and `llms.txt` type-checks against `src/`, every option they name exists; part of the full tier) · `bin/api-diff [version]` (exports, options and members removed, changed or added against the published package) · `bin/setup` (install, idempotent) · `bin/doctor` (what this machine lacks) · `bin/live` (is production the last release) · `bin/new chart <name>` (scaffold a chart) · `bin/dev [--detach]` (the demo, http://127.0.0.1:5173/cybercore-charts/) · `bin/stop`.
 
 ## Exit codes
 
@@ -30,7 +31,7 @@ Other commands: `bin/docs-check [files]` (every snippet in README and `llms.txt`
 
 1. Run from anywhere; the scripts `cd` to the repo root and pick the Node from `.nvmrc`.
 2. Changed dependencies in `package.json` → `bun install`, and `bun.lock` goes in the same commit (otherwise exit 75). After a pull nothing is needed: every script brings `node_modules` in line with `bun.lock`.
-3. Fail one, fix one: rerun only the failing step (`bunx eslint <file>`, `bunx vitest run <file>`, `bunx vitest run <file> -t "<name>"`, `bunx prettier --check <file>`), then the tier. `bun run lint:fix` and `bun run format` apply the autofixes. The suite is Vitest's: never `bun test`.
+3. Fail one, fix one: rerun only the failing step (its command is in the last lines; one test: `bun run test <file> -t "<name>"`), then the tier. `bun run lint:fix` and `bun run format` apply the autofixes. The tests import `vitest`, which `bun test` provides. A test that spawns `process.execPath` starts bun: say `node` when Node is what is tested.
 4. A new option, export or chart gets a test of what it does. Write it first and see it fail: a green run that never went red proves nothing.
 5. Changed `src/types.ts`, an export in an entry point, or a public or protected member of a chart class → `bin/api-diff`. Exit 1 means something callers rely on was removed or changed type: that is a breaking change, stop and say so, unless the two printed lines show a pure widening.
 6. Changed an option, a method, an export or an import path → `bin/docs-check`, after updating `README.md` and `llms.txt`. Snippets there are real code: they are type-checked, so no `[...]` placeholders.

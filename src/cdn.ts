@@ -18,6 +18,8 @@ import { LineChart } from './charts/LineChart';
 import { RadarChart } from './charts/RadarChart';
 import { ScatterChart } from './charts/ScatterChart';
 import { Sparkline } from './charts/Sparkline';
+import { TimelineChart } from './charts/TimelineChart';
+import { SankeyChart } from './charts/SankeyChart';
 import { TreemapChart } from './charts/TreemapChart';
 import {
   chartColors,
@@ -65,6 +67,8 @@ const CyberCharts = {
   GaugeChart,
   DonutChart,
   Sparkline,
+  TimelineChart,
+  SankeyChart,
   HeatmapChart,
   CandlestickChart,
   TreemapChart,

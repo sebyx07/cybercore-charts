@@ -97,6 +97,11 @@ export class Sparkline extends BaseChart<ResolvedSparklineOptions, number[]> {
     Object.assign(this.options, this.validateDimensions(width, height, 'Sparkline'));
   }
 
+  /** The values, none as long as the page has none */
+  private values(): number[] {
+    return this.options.data ?? [];
+  }
+
   private color(): string {
     const { color, theme } = this.options;
     return color ? safeColor(color, themeColor(theme)) : themeColor(theme);
@@ -147,7 +152,8 @@ export class Sparkline extends BaseChart<ResolvedSparklineOptions, number[]> {
     this.svg.appendChild(this.chartArea);
     describe();
 
-    const stats = statsOf(this.options.data);
+    const data = this.values();
+    const stats = statsOf(data);
     if (!stats) {
       return;
     }
@@ -156,12 +162,12 @@ export class Sparkline extends BaseChart<ResolvedSparklineOptions, number[]> {
     const chartHeight = Math.max(0, this.options.height - PADDING * 2);
     // A tenth of the range stays free above and below; equal values run through the middle
     const edge = chartHeight * (stats.max > stats.min ? 1 / 12 : 0.5);
-    const xScale = createLinearScale(0, Math.max(1, this.options.data.length - 1), 0, chartWidth);
+    const xScale = createLinearScale(0, Math.max(1, data.length - 1), 0, chartWidth);
     const yScale = createInvertedScale(stats.min, stats.max, edge, chartHeight - edge);
 
     // Non-finite values break the line into runs
     const runs: Point[][] = [[]];
-    const points: Array<Point | null> = this.options.data.map((value, index) => {
+    const points: Array<Point | null> = data.map((value, index) => {
       const run = runs[runs.length - 1];
       if (!Number.isFinite(value)) {
         if (run.length > 0) {
@@ -219,7 +225,7 @@ export class Sparkline extends BaseChart<ResolvedSparklineOptions, number[]> {
         ['min', 'magenta'],
         ['max', 'green'],
       ] as const) {
-        const { x, y } = points[this.options.data.indexOf(stats[name])] as Point;
+        const { x, y } = points[data.indexOf(stats[name])] as Point;
         lit.appendChild(
           createCircle(x, y, 3, {
             fill: themeColor(theme),
@@ -266,7 +272,7 @@ export class Sparkline extends BaseChart<ResolvedSparklineOptions, number[]> {
   }
 
   private summary(): string {
-    const stats = statsOf(this.options.data);
+    const stats = statsOf(this.values());
     if (!stats) {
       return 'No data.';
     }
@@ -295,7 +301,7 @@ export class Sparkline extends BaseChart<ResolvedSparklineOptions, number[]> {
     if (!this.svg) {
       return;
     }
-    this.options.data = appendWindow(this.options.data, values, window);
+    this.options.data = appendWindow(this.values(), values, window);
     this.queueRedraw(this.drawLive);
   }
 
@@ -318,14 +324,14 @@ export class Sparkline extends BaseChart<ResolvedSparklineOptions, number[]> {
    * Get current data
    */
   getData(): number[] {
-    return [...this.options.data];
+    return [...this.values()];
   }
 
   /**
    * Get statistics of the finite values
    */
   getStats(): SparklineStats {
-    return statsOf(this.options.data) ?? { min: 0, max: 0, first: 0, last: 0, trend: 'flat' };
+    return statsOf(this.values()) ?? { min: 0, max: 0, first: 0, last: 0, trend: 'flat' };
   }
 }
 

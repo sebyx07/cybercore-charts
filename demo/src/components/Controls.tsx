@@ -1,6 +1,7 @@
 import { useId } from 'react';
 
 import type { Control, ControlValue } from '../playgrounds/types';
+import type { CSSProperties } from 'react';
 
 interface ControlFieldProps {
   control: Control;
@@ -50,6 +51,8 @@ function ControlField({ control, value, onChange }: ControlFieldProps) {
   }
 
   if (control.kind === 'range') {
+    // cybercore-css fills the track up to here; the browser only moves the thumb.
+    const share = (Number(value) - control.min) / (control.max - control.min);
     return (
       <div className="cyber-field site-control">
         <div className="site-control__range-head">
@@ -68,6 +71,7 @@ function ControlField({ control, value, onChange }: ControlFieldProps) {
           max={control.max}
           step={control.step}
           value={Number(value)}
+          style={{ '--range-value': `${share * 100}%` } as CSSProperties}
           onChange={(event) => onChange(Number(event.target.value))}
         />
       </div>

@@ -7,8 +7,8 @@
 [![License: MIT](https://img.shields.io/npm/l/cybercore-charts)](LICENSE)
 
 Neon charts in plain SVG: line, bar, donut, gauge, sparkline, radar, scatter,
-heatmap, candlestick and treemap in one TypeScript library. No dependencies.
-Keyboard and screen-reader access are built in.
+heatmap, candlestick, treemap, sankey and timeline in one TypeScript library. No
+dependencies. Keyboard and screen-reader access are built in.
 
 [![A mission-control dashboard drawn with Cybercore Charts: live line charts with linked markers and limits, gauges, a radar chart and sparklines, in neon on a dark background](assets/hero.png)](https://sebyx07.github.io/cybercore-charts/dashboard/)
 
@@ -19,7 +19,7 @@ Save this as an `.html` file and open it:
 <body style="background: #06061a">
   <div id="traffic" style="height: 300px"></div>
 
-  <script src="https://cdn.jsdelivr.net/npm/cybercore-charts@1.0.1/dist/cybercore-charts.umd.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/cybercore-charts@1.1.0/dist/cybercore-charts.umd.min.js"></script>
   <script>
     CyberCharts.createChart('line', '#traffic', {
       data: [
@@ -99,7 +99,7 @@ with the chart type as a string, and bundles all of them.
 
 The page at the top is complete. Pin the version, so a new release never changes
 your page under you. The same file is on unpkg:
-`https://unpkg.com/cybercore-charts@1.0.1/dist/cybercore-charts.umd.min.js`. The
+`https://unpkg.com/cybercore-charts@1.1.0/dist/cybercore-charts.umd.min.js`. The
 [docs page](https://sebyx07.github.io/cybercore-charts/docs/) prints the tag
 with a Subresource Integrity hash.
 
@@ -110,7 +110,7 @@ with a Subresource Integrity hash.
 ```html
 <script
   type="module"
-  src="https://cdn.jsdelivr.net/npm/cybercore-charts@1.0.1/dist/element/auto.js"
+  src="https://cdn.jsdelivr.net/npm/cybercore-charts@1.1.0/dist/element/auto.js"
 ></script>
 
 <cyber-chart
@@ -280,18 +280,20 @@ export { default } from 'cybercore-charts/ember';
 Each name links to a playground where you change options and data and copy the
 code for vanilla JS, React, Ember or the custom element.
 
-| Chart                                                                         | Class              | What it draws                                                            |
-| ----------------------------------------------------------------------------- | ------------------ | ------------------------------------------------------------------------ |
-| [Line](https://sebyx07.github.io/cybercore-charts/charts/line/)               | `LineChart`        | One or several series; straight, smooth or stepped; optional area fill   |
-| [Bar](https://sebyx07.github.io/cybercore-charts/charts/bar/)                 | `BarChart`         | Vertical or horizontal; grouped or stacked series; value labels          |
-| [Donut](https://sebyx07.github.io/cybercore-charts/charts/donut/)             | `DonutChart`       | Parts of a whole with a centre readout; a full pie with `innerRadius: 0` |
-| [Gauge](https://sebyx07.github.io/cybercore-charts/charts/gauge/)             | `GaugeChart`       | One value against a range, with threshold zones and ticks                |
-| [Sparkline](https://sebyx07.github.io/cybercore-charts/charts/sparkline/)     | `Sparkline`        | A word-sized trend line for table cells and stat tiles                   |
-| [Radar](https://sebyx07.github.io/cybercore-charts/charts/radar/)             | `RadarChart`       | A profile over named axes, on one shared scale or one scale per axis     |
-| [Scatter](https://sebyx07.github.io/cybercore-charts/charts/scatter/)         | `ScatterChart`     | Two quantities per point, a third as bubble size; trend lines            |
-| [Heatmap](https://sebyx07.github.io/cybercore-charts/charts/heatmap/)         | `HeatmapChart`     | A matrix of cells or a calendar of days; sequential or diverging colours |
-| [Candlestick](https://sebyx07.github.io/cybercore-charts/charts/candlestick/) | `CandlestickChart` | Open, high, low, close and volume; missing sessions leave a gap          |
-| [Treemap](https://sebyx07.github.io/cybercore-charts/charts/treemap/)         | `TreemapChart`     | Many parts of a whole as areas, with one level of groups                 |
+| Chart                                                                         | Class              | What it draws                                                                          |
+| ----------------------------------------------------------------------------- | ------------------ | -------------------------------------------------------------------------------------- |
+| [Line](https://sebyx07.github.io/cybercore-charts/charts/line/)               | `LineChart`        | One or several series; straight, smooth or stepped; filled or stacked areas; zoom      |
+| [Bar](https://sebyx07.github.io/cybercore-charts/charts/bar/)                 | `BarChart`         | Vertical or horizontal; grouped or stacked series; value labels; linear or logarithmic |
+| [Donut](https://sebyx07.github.io/cybercore-charts/charts/donut/)             | `DonutChart`       | Parts of a whole with a centre readout; a full pie with `innerRadius: 0`               |
+| [Gauge](https://sebyx07.github.io/cybercore-charts/charts/gauge/)             | `GaugeChart`       | One value against a range, with threshold zones and ticks                              |
+| [Sparkline](https://sebyx07.github.io/cybercore-charts/charts/sparkline/)     | `Sparkline`        | A word-sized trend line for table cells and stat tiles                                 |
+| [Radar](https://sebyx07.github.io/cybercore-charts/charts/radar/)             | `RadarChart`       | A profile over named axes, on one shared scale or one scale per axis                   |
+| [Scatter](https://sebyx07.github.io/cybercore-charts/charts/scatter/)         | `ScatterChart`     | Two quantities per point, a third as bubble size; trend lines; linear or logarithmic   |
+| [Heatmap](https://sebyx07.github.io/cybercore-charts/charts/heatmap/)         | `HeatmapChart`     | A matrix of cells or a calendar of days; sequential or diverging colours               |
+| [Candlestick](https://sebyx07.github.io/cybercore-charts/charts/candlestick/) | `CandlestickChart` | Open, high, low, close and volume; missing sessions leave a gap                        |
+| [Treemap](https://sebyx07.github.io/cybercore-charts/charts/treemap/)         | `TreemapChart`     | Many parts of a whole as areas, with one level of groups                               |
+| [Sankey](https://sebyx07.github.io/cybercore-charts/charts/sankey/)           | `SankeyChart`      | Flows between steps as ribbons, with ways back; left to right or top down              |
+| [Timeline](https://sebyx07.github.io/cybercore-charts/charts/timeline/)       | `TimelineChart`    | What happened when and for how long: incidents, plans, shifts, traces                  |
 
 Every option, type and default is in [`llms.txt`](llms.txt) and in the types
 your editor shows.
@@ -323,6 +325,8 @@ await downloadChart(chart, 'load.png');
 
 - **Streaming.** `append()` on line charts and sparklines. Calls between two
   frames are drawn once.
+- **Zoom.** `zoom: true` on line charts: drag, Ctrl or Cmd with the wheel, touch
+  and keyboard; `chart.zoomTo(from, to)` and the `zoom` event for code.
 - **Annotations.** Thresholds, ranges and event markers on line and bar charts,
   included in the accessible description.
 - **Linked charts.** Line and bar charts with the same `syncGroup` show the same
@@ -374,8 +378,9 @@ Sass.
   `<desc>` from `description`, or a generated summary of the data.
 - **Data table.** A visually hidden table of the data follows each chart
   (`dataTable`, up to 500 rows).
-- **Keyboard.** One tab stop per chart. Arrow keys, Home and End move between
-  data marks, Enter or Space activates one, Escape closes the tooltip.
+- **Keyboard.** One tab stop per chart with data marks. Arrow keys, Page Up,
+  Page Down, Home and End move between them, Enter or Space activates one,
+  Escape closes the tooltip.
 - **Gauges are meters.** A gauge exposes its value, minimum and maximum to
   assistive technology.
 - **Preferences.** No animation under reduced motion, stronger text and lines

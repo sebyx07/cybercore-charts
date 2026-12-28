@@ -8,6 +8,8 @@ import {
   CyberRadarChart,
   CyberScatterChart,
   CyberSparkline,
+  CyberTimelineChart,
+  CyberSankeyChart,
   CyberTreemapChart,
 } from '@cybercore-charts/react';
 
@@ -29,6 +31,8 @@ const COMPONENTS: Record<ChartSlug, ChartComponent> = {
   donut: CyberDonutChart as unknown as ChartComponent,
   gauge: CyberGaugeChart as unknown as ChartComponent,
   sparkline: CyberSparkline as unknown as ChartComponent,
+  timeline: CyberTimelineChart as unknown as ChartComponent,
+  sankey: CyberSankeyChart as unknown as ChartComponent,
   radar: CyberRadarChart as unknown as ChartComponent,
   scatter: CyberScatterChart as unknown as ChartComponent,
   heatmap: CyberHeatmapChart as unknown as ChartComponent,

@@ -9,10 +9,9 @@
 //
 // All or nothing: every file is computed and formatted before the first one is written, and a write
 // that fails undoes the ones before it.
+import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-
-import { format, resolveConfig } from 'prettier';
 
 const ROOT = resolve(import.meta.dirname, '..');
 const name = process.argv[2] ?? '';
@@ -52,7 +51,7 @@ const DEMO_REGISTRIES = {
   'demo/src/playgrounds/index.ts': 2,
   'demo/src/components/AnyChart.tsx': 2,
   'demo/src/components/ChartThumb.tsx': 1,
-  'demo/src/routes.ts': 2,
+  'demo/src/routes.ts': 1,
 };
 
 /** The line for the new chart, from the one for Sparkline. */
@@ -101,18 +100,15 @@ function register(text) {
         line
       );
     }
-    if (/^ +slug: 'sparkline',$/.test(line)) {
-      return added(line);
-    }
     return [line];
   });
   return { text: lines.join('\n'), count };
 }
 
-/** Adds the demo's route entry after Sparkline's. */
+/** Adds the demo's route, after the last chart. */
 function addRoute(text) {
-  const start = text.indexOf("    slug: 'sparkline',");
-  const end = text.indexOf('\n  },\n', start) + '\n  },\n'.length;
+  const start = text.indexOf('export const CHART_ROUTES');
+  const end = text.indexOf('\n];\n', start) + 1;
   const fields = {
     slug: `'${name}'`,
     name: `'${title}'`,
@@ -123,13 +119,65 @@ function addRoute(text) {
     summary: `'TODO: what the ${name} chart is for, in one line.'`,
     description: `'TODO: what this playground lets people edit, for search results.'`,
   };
-  const known = text.slice(start, end);
   const entry = Object.entries(fields)
-    .filter(([field]) => known.includes(`    ${field}:`))
     .map(([field, value]) => `    ${field}: ${value},\n`)
     .join('');
   return `${text.slice(0, end)}  {\n${entry}  },\n${text.slice(end)}`;
 }
+
+/** Adds text after the last match of a pattern. */
+function insertAfter(file, pattern, addition) {
+  const text = read(file);
+  const last = [...text.matchAll(pattern)].at(-1);
+  if (!last) {
+    fail(`${file} has nothing like ${pattern} to add the chart after: update bin/_new-chart.mjs.`);
+  }
+  const end = last.index + last[0].length;
+  return text.slice(0, end) + addition + text.slice(end);
+}
+
+const DOCS = {
+  'README.md': () =>
+    insertAfter(
+      'README.md',
+      /^\| \[.+\/charts\/[a-z]+\/\).*\n/gm,
+      `| [${title}](https://sebyx07.github.io/cybercore-charts/charts/${name}/) | \`${cls}\` | TODO: what it shows |\n`
+    ),
+  'llms.txt': () =>
+    insertAfter(
+      'llms.txt',
+      /^\| `'[a-z]+'` \| `.*\n/gm,
+      `| \`'${name}'\` | \`${cls}\` | \`Cyber${cls}\` | \`DataPoint[]\` | 400 x 300 |\n`
+    ).replace(
+      /^## Annotations/m,
+      `## ${title} chart
+
+TODO: when to use it, and what its data is.
+
+\`\`\`ts
+import { ${cls} } from 'cybercore-charts';
+
+new ${cls}('#chart', { data: [{ x: 'A', y: 2 }, { x: 'B', y: 4 }], ariaLabel: '${title}' });
+\`\`\`
+
+| Option | Values | Default |
+|---|---|---|
+| \`data\` | \`DataPoint[]\` | required |
+
+$&`
+    ),
+  'CHANGELOG.md': () => {
+    const text = read('CHANGELOG.md');
+    const entry = `- **${title} chart.** TODO: what it shows, and what people can do with it.\n`;
+    const [unreleased] =
+      /## \[Unreleased\]\n[\s\S]*?(?=\n## \[|$)/.exec(text) ??
+      fail('CHANGELOG.md has no Unreleased section.');
+    const added = unreleased.includes('### Added\n\n')
+      ? unreleased.replace('### Added\n\n', `$&${entry}`)
+      : unreleased.replace('\n', `\n\n### Added\n\n${entry}`);
+    return text.replace(unreleased, () => added);
+  },
+};
 
 const baseKeys = [
   .../export interface BaseChartOptions \{([\s\S]*?)\n\}/
@@ -537,6 +585,10 @@ for (const [file, least] of Object.entries({
   output.set(file, file === 'demo/src/routes.ts' ? addRoute(text) : text);
 }
 
+for (const [file, text] of Object.entries(DOCS)) {
+  output.set(file, text());
+}
+
 const originals = new Map();
 for (const file of output.keys()) {
   if (existsSync(at(file))) {
@@ -557,17 +609,28 @@ for (const [file, text] of originals) {
 }
 
 for (const [file, text] of output) {
-  const config = await resolveConfig(at(file), { editorconfig: true });
-  output.set(file, await format(text, { ...config, filepath: at(file) }));
+  if (file === 'llms.txt') {
+    continue;
+  }
+  const format = ['fmt', '--no-script', '--stdin-filepath', at(file)];
+  output.set(file, execFileSync('bun', format, { input: text, encoding: 'utf8' }));
 }
 
 const written = [];
 try {
   for (const [file, text] of output) {
+    const original = originals.get(file);
+    if (original !== undefined && read(file) !== original) {
+      throw new Error(`${file} has just changed`);
+    }
     written.push(file);
-    writeFileSync(at(file), text);
+    // wx: fails on a file that has appeared since
+    writeFileSync(at(file), text, { flag: original === undefined ? 'wx' : 'w' });
   }
 } catch (error) {
+  if (error.code === 'EEXIST') {
+    written.pop();
+  }
   for (const file of written) {
     const original = originals.get(file);
     if (original === undefined) {
@@ -587,6 +650,9 @@ ${[...output.keys()].map((file) => `  ${file}`).join('\n')}
 Next (the skill add-chart has the whole list):
   1. Draw it: render() in src/charts/${cls}.ts; its options in src/types.ts, OPTION_KEYS in the React
      wrapper follows (a missing key is a type error).
-  2. bunx vitest run tests/${name}.test.ts, and bin/dev${hasPlaygrounds ? ` → /charts/${name}` : ''}.
-  3. bun run build && bun run check:size prints the import budget line to add.
-  4. ${hasPlaygrounds ? '' : 'The demo playground (demo/CLAUDE.md), '}README.md, llms.txt, CHANGELOG.md, screenshots.`);
+  2. bun run test tests/${name}.test.ts, and bin/dev${hasPlaygrounds ? ` → /charts/${name}` : ''}.
+  3. tests/helpers/options.ts and tests/robustness.test.ts do not compile until they have its rows:
+     every option with a value that changes the picture, and data that is wrong.
+  4. bun run build && bun run check:size --add writes its import budget.
+  5. Every "TODO:" above is text people will read: bin/repo-guards fails while one is left.
+     ${hasPlaygrounds ? '' : 'The demo playground (demo/CLAUDE.md), '}Screenshots: bun run test:visual:update.`);
