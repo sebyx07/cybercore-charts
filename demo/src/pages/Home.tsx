@@ -14,7 +14,7 @@ import { chartCodeTabs } from '../lib/chart-code';
 import { THEMES } from '../lib/theme';
 import { useLiveToggle } from '../lib/useLive';
 import { CHART_ROUTES } from '../routes';
-import { cdnSnippet, CSS_URL, NPM_INSTALL } from '../site';
+import { cdnSnippet, CSS_URL, NPM_INSTALL, OWNER_URL } from '../site';
 
 import type { DataPoint } from '@cybercore-charts/types';
 
@@ -322,6 +322,11 @@ function Home() {
               Browse the gallery
             </Link>
           </div>
+          <p className="cyber-mt-md">
+            <a href={OWNER_URL} className="site-more">
+              More open source on sebyx07.com
+            </a>
+          </p>
         </div>
       </section>
     </>
