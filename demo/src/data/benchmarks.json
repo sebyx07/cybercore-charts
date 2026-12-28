@@ -7,12 +7,12 @@
     {
       "name": "LineChart",
       "data": "2 series, 50 points each",
-      "ms": 4.6
+      "ms": 4.9
     },
     {
       "name": "BarChart",
       "data": "24 bars",
-      "ms": 2.2
+      "ms": 2.5
     },
     {
       "name": "DonutChart",
@@ -22,69 +22,69 @@
     {
       "name": "GaugeChart",
       "data": "one value",
-      "ms": 0.4
+      "ms": 0.5
     },
     {
       "name": "Sparkline",
       "data": "32 values",
-      "ms": 0.1
+      "ms": 0.2
     },
     {
       "name": "RadarChart",
       "data": "2 series, 8 axes",
-      "ms": 1.3
+      "ms": 1.7
     },
     {
       "name": "ScatterChart",
       "data": "200 points",
-      "ms": 8.4
+      "ms": 10.8
     },
     {
       "name": "HeatmapChart",
       "data": "a year of days",
-      "ms": 12.7
+      "ms": 14.6
     },
     {
       "name": "CandlestickChart",
       "data": "60 sessions",
-      "ms": 7.1
+      "ms": 7.6
     },
     {
       "name": "TreemapChart",
       "data": "30 tiles",
-      "ms": 2.7
+      "ms": 2.9
     },
     {
       "name": "SankeyChart",
       "data": "4 columns of 6 nodes",
-      "ms": 10.1
+      "ms": 10.3
     },
     {
       "name": "TimelineChart",
       "data": "6 lanes of 10 items",
-      "ms": 8.9
+      "ms": 9.4
     }
   ],
   "points": [
     {
       "points": 100,
-      "ms": 3.1
+      "ms": 3.5
     },
     {
       "points": 1000,
-      "ms": 13.2
+      "ms": 10.6
     },
     {
       "points": 10000,
-      "ms": 12.9
+      "ms": 15
     },
     {
       "points": 100000,
-      "ms": 47.8
+      "ms": 60.7
     }
   ],
-  "append": 2.2,
-  "update": 10.2,
+  "append": 2.5,
+  "update": 11.6,
   "sizes": [
     {
       "name": "LineChart",
@@ -120,7 +120,7 @@
     },
     {
       "name": "ScatterChart",
-      "kb": 16.4
+      "kb": 16.5
     },
     {
       "name": "TreemapChart",
@@ -128,7 +128,7 @@
     },
     {
       "name": "SankeyChart",
-      "kb": 17.9
+      "kb": 18
     },
     {
       "name": "TimelineChart",
@@ -136,5 +136,5 @@
     }
   ],
   "react": 22.9,
-  "cdn": 68.5
+  "cdn": 68.8
 }

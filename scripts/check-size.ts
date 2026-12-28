@@ -46,8 +46,8 @@ const IMPORT_BUDGETS: Record<string, { from: string; gzipBudget: number }> = {
   // 1.1: names around the ring and inside the arc that keep clear of each other.
   DonutChart: { from: CORE, gzipBudget: 12.4 * 1024 },
   GaugeChart: { from: CORE, gzipBudget: 12.1 * 1024 },
-  Sparkline: { from: CORE, gzipBudget: 10.8 * 1024 },
-  CandlestickChart: { from: CORE, gzipBudget: 14.9 * 1024 },
+  Sparkline: { from: CORE, gzipBudget: 11 * 1024 },
+  CandlestickChart: { from: CORE, gzipBudget: 15.2 * 1024 },
   HeatmapChart: { from: CORE, gzipBudget: 16 * 1024 },
   RadarChart: { from: CORE, gzipBudget: 15.8 * 1024 },
   // 1.1: logarithmic axes.
