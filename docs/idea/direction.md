@@ -1,21 +1,23 @@
 # Direction
 
-> **Draft for the owner to correct.** Written on 2026-11-23, facts updated on
-> 2026-12-22 for the work towards 1.0, from `README.md`, `CHANGELOG.md` and the
-> pull-request history. Except where it says so, nothing here was stated by the
-> owner: every line is a reading of what the project already does, not a new
-> goal. Edit it in place, then remove this note. Until then, agents treat it as
-> maintenance guidance only, and `scout.survey` stays at its default
-> (`broken_only`) in `.dz/maintainer/maintainer.yml`.
+> **Draft for the owner to correct.** Written on 2026-11-23, updated on
+> 2026-12-28 for 1.1, from `README.md`, `CHANGELOG.md` and the pull-request
+> history. Two lines come from the owner: 1.0.0 was to be complete and without
+> known bugs; and on 2026-12-28 the owner asked for an ambitious 1.1 here and in
+> cybercore-css, and left the decisions to the agent. The rest is a reading of
+> what the project already does. Edit it in place, then remove this note.
+> `scout.survey` stays at its default (`broken_only`) in
+> `.dz/maintainer/maintainer.yml` until then.
 
 ## What the product is for
 
 Neon charts for a web page with nothing else to install, drawn as SVG by one
 TypeScript package: line, bar, donut, gauge, sparkline, radar, scatter, heatmap,
-candlestick and treemap. They are usable from ES modules, CommonJS, a `<script>`
-tag, a custom element, React or Ember, and match a page styled with
-cybercore-css. Readers: people who install the npm package or copy a CDN URL,
-people who wrap it in a framework, and AI coding tools that read `llms.txt`.
+candlestick, treemap, sankey and timeline. They are usable from ES modules,
+CommonJS, a `<script>` tag, a custom element, React or Ember, and match a page
+styled with cybercore-css. Readers: people who install the npm package or copy a
+CDN URL, people who wrap it in a framework, and AI coding tools that read
+`llms.txt`.
 
 ## What "better" means here
 
@@ -55,24 +57,46 @@ The policy's `triage.non_goals` in `.dz/maintainer/maintainer.yml` is the list
 away from the cyberpunk default, no renamed public names outside a major
 release, among others). It is linked here, not copied.
 
-## 1.0
+## Next
 
-The owner asked for a 1.0.0 (December 2026): complete, and with no known bugs.
-From that release a break waits for the next major version.
+Found while 1.1 was made, and not done. Ranked: the monthly `improve` run takes
+the first line that can be done now, and takes it out of this list. A line
+marked _owner_ changes existing charts, and waits for the owner.
+
+1. **Tooltips and keyboard access without points.** A line or radar chart with
+   `showPoints: false` has no mark to focus or to hover, and long series are
+   drawn that way.
+2. **Bars with a line, and a second value axis.** Designed, not built: `lines`
+   and `yAxis2` on `BarChart`, `axis: 'right'` on a line or an annotation. The
+   second axis takes its names at the grid lines of the first, in the colour of
+   its series, and needs a title. Estimated at 1 KB. Until then two charts in
+   one `syncGroup` do most of it.
+3. **Behaviour tests in Firefox.** They run in Chromium and WebKit. In
+   cybercore-css, 1.0 shipped a progress ring that was always full in Firefox.
+4. **Moving through very long series.** A step takes 34 to 45 ms with 100,000
+   points in view: too slow to look smooth.
+5. **Reading order of a sankey.** In browse mode a screen reader meets all links
+   before the nodes; the arrow keys have the better order already.
+6. **Dependency arrows in a timeline.** Items need ids and arrows a way around
+   stacked rows; without that they are clutter.
+7. _owner_ **Room for values above a full stack.** The label of a bar that
+   reaches the top of the axis is written over the legend; the fix moves the
+   plot of existing charts.
 
 ## For 2.0
 
-Changes that break somebody's code wait here for the next major version:
+From 1.0 on, changes that break somebody's code wait here for the next major
+version:
 
 - `formatLabel` on the x axis of a line chart gets a `Date` for dates, but its
   type says `number | string`, so that formatters written for 0.3 compile. The
   type should name the `Date`.
+- The public `generateTicks(-25, 75, 5)` returns -40, 10 and 60, not multiples
+  of a round step as its description says. The charts no longer depend on it for
+  that.
 
 ## Open questions for the owner
 
-- Is the order above right, in particular accessibility ahead of new chart
-  types?
-- Are more chart types wanted after 1.0, or does the set of ten stay?
-- Does cybercore-charts follow cybercore-css releases (same themes, same
-  cadence), or move on its own?
+- Is the order under "better" right, in particular accessibility ahead of new
+  chart types?
 - Are adapters beyond React, Ember and the custom element wanted?

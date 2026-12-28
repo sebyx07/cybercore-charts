@@ -14,6 +14,99 @@ Each section below becomes that version's GitHub Release notes.
 
 ## [Unreleased]
 
+### Added
+
+- `SankeyChart`: flows between nodes as ribbons, left to right or top to bottom.
+  It keeps crossings few, leads long links between the nodes, draws cycles as
+  ways back, highlights the path through a node or a link, and can run light
+  along the links (`animateFlow`), which waits while the pointer is over the
+  chart or the focus is in it. In React `CyberSankeyChart`, elsewhere the type
+  `'sankey'`.
+- `TimelineChart`: lanes of items with a start and an end, for incidents,
+  deploys, shifts, project plans, traces and uptime. Items that overlap are
+  stacked. Items without an end are drawn as still running, or as not started
+  when they begin after `now`, and items without a length as milestones.
+  Statuses with a legend, progress, a line for the current moment, annotations,
+  and arrow keys that follow the lanes. In React `CyberTimelineChart`, elsewhere
+  the type `'timeline'`.
+- Stacked areas on line charts: `stacked: true` puts the series on top of each
+  other, `'percent'` shows their shares. The tooltip and the data table name the
+  total. Series may have missing or negative values and different `x` values.
+- Zoom on line charts: with `zoom: true`, drag over a range to look closer, or
+  use Ctrl or Cmd with the wheel, a finger, or + and - on a focused point.
+  Double click, Escape or the button beside the plot shows everything again, and
+  the page still scrolls. `zoomTo(from, to)`, `resetZoom()` and the `zoom` event
+  (`onZoom`, `cyber-zoom`) do the same from code. The event says with `active`
+  whether the gesture goes on, so a page can wait for its end before it loads
+  data. Charts of one `syncGroup` zoom together.
+- Logarithmic axes on line, bar and scatter charts: `yAxis: { scale: 'log' }`,
+  on scatter charts and horizontal bars `xAxis` too.
+- Page Up and Page Down move ten marks at a time.
+- The description of a gauge names its zones and where each one ends.
+- Custom charts: a mark can have a `key`, by which the focus finds it after an
+  update.
+
+### Changed
+
+- Heatmaps, candlestick charts and treemaps with a lot of data draw in up to 40%
+  less time.
+- The names of gauge zones are outside the arc where there is room, and are
+  written whole or not at all.
+- The price axis of a candlestick chart has a tick at both of its ends, unless
+  you set them.
+- Escape first hides the tooltip of a chart in a dialog, and closes the dialog
+  when pressed again.
+- TypeScript: `ChartType` has the new members `'sankey'` and `'timeline'`, and
+  `ChartEventType` has `'zoom'`, so a `Record<ChartType, …>` of your own now
+  needs an entry for each new name too.
+
+### Fixed
+
+- Names in Chinese, Japanese and Korean, and emoji, no longer overlap or run out
+  of the chart.
+- The tooltip is next to its mark on pages that use CSS `zoom`.
+- The names of thin donut segments are moved apart. Those without a place are
+  left out.
+- A donut segment grows as soon as the pointer is on it.
+- The label of a gauge no longer runs over the arc, and its texts are not
+  written over each other.
+- An infinite or huge number of ticks, `ticks` on an axis or `tickCount` on a
+  gauge, no longer freezes the page: 1,000 are drawn at most.
+- An option that is `NaN` has its default instead of breaking the drawing, and
+  so has a `padding` or an axis bound that is infinite.
+- After an update, the focus and the tooltip stay on the same mark, not on the
+  one that took its place.
+- A click on an empty part of a chart no longer draws the browser's focus frame
+  around it.
+- Treemaps play their entry animation.
+- Line and bar charts no longer play their entry animation again when
+  `setOptions()` gets the same points, as from a React parent that builds `data`
+  with every render.
+- A responsive gauge no longer causes "ResizeObserver loop" errors.
+- The value axes of line and bar charts always name their ends and zero when the
+  values have mixed signs, name round numbers on a fixed range, and have names
+  when `min` is above `max`.
+- Long names left of a plot, wide dates at the ends of its bottom axis and the
+  first name under a bar chart are no longer cut off, nor are the names around a
+  donut.
+- Names no longer run into each other under horizontal bars with long numbers
+  and on very low charts, and values on thin segments of stacked bars no longer
+  cover each other.
+- Scatter charts: long numbers on an axis keep all their digits, and an axis
+  with few ticks always has a name.
+- A time axis no longer names the same hour twice on the day the clocks go
+  forward.
+- Linked charts with a fixed `x` range keep their tooltip at the edge of the
+  plot.
+- The labels of annotations have a smooth outline, without spikes.
+- A sparkline without data yet draws empty instead of throwing an error.
+- `resize()` ignores an infinite size.
+- With the optional stylesheet, the area of a sparkline is as strong as
+  `areaOpacity` says, and the dot of a gauge stays at the end of its arc while
+  the value moves.
+- Ember: `onWillDestroy` is also called when removing an argument replaces the
+  chart.
+
 ## [1.0.1] - 2026-12-28
 
 ### Changed
