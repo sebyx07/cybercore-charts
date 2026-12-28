@@ -6,6 +6,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { timeTicks } from '../src/charts/ticks';
+import { XAxis } from '../src/charts/xAxis';
 import { createChart, LineChart } from '../src/index';
 import { textWidth } from '../src/utils/format';
 
@@ -353,6 +354,31 @@ describe('the same data again, as a React parent passes it with every render', (
     chart.setOptions({ data: data('new') });
     el.querySelector('.cyber-chart__point')!.dispatchEvent(new MouseEvent('click', { bubbles: true })); // prettier-ignore
     expect(heard).toHaveBeenCalledWith({ from: 'new' });
+  });
+});
+
+describe('the x axis of a line chart', () => {
+  const axis = (...lists: Array<Array<DataPoint['x']>>) => {
+    const series = lists.map((xs, i) => ({ id: `${i}`, name: `${i}`, data: xs.map((x) => ({ x, y: 1 })) })); // prettier-ignore
+    const { values, places, half, ends } = new XAxis(series);
+    return { values, places, half, ends };
+  };
+
+  it('is the same for data in order, out of order, repeated or without a place', () => {
+    const inOrder = axis([-2, 0, 1.5, 9]);
+    expect(inOrder).toEqual({ values: [-2, 0, 1.5, 9], places: [-2, 0, 1.5, 9], half: 0, ends: [-2, 9] }); // prettier-ignore
+    expect(axis([9, 0, -2, 1.5])).toEqual(inOrder);
+    expect(axis([-2, 0, 0, 1.5, 9], [-2, 1.5])).toEqual(inOrder);
+    expect(axis([0, 9], [-2, 1.5])).toEqual(inOrder);
+    expect(axis([-Infinity, -2, 0, NaN, 1.5, 9, Infinity])).toEqual(inOrder);
+    expect(axis([-2, 0, 'nine', 1.5, 9])).toEqual(inOrder);
+  });
+
+  it('keeps names in their order, and has room for one without data', () => {
+    const names = { values: ['b', 'a', 7], places: [0.5, 1.5, 2.5], half: 0.5, ends: [0, 3] };
+    expect(axis(['b', 'a'], ['a', 7, 'b'])).toEqual(names);
+    expect(axis()).toEqual({ values: [], places: [], half: 0.5, ends: [0, 1] });
+    expect(axis([NaN])).toEqual(axis());
   });
 });
 

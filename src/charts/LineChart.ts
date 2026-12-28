@@ -6,7 +6,7 @@
 import { annotationValues } from '../features/annotations';
 import { stackSeries } from '../features/stack';
 import { appendWindow } from '../features/stream';
-import { nearView, valuesIn } from '../features/zoom';
+import { extentIn, nearView } from '../features/zoom';
 import { fitLabel, formatNumber, textWidth } from '../utils/format';
 import {
   clamp,
@@ -53,7 +53,7 @@ import { ZoomChart } from './ZoomChart';
 
 import type { ChartItem } from './BaseChart';
 import type { UndefaultedOptionKeys } from './series';
-import type { Line, Spot, Totals } from '../features/stack';
+import type { Line, Spot, Stack } from '../features/stack';
 import type {
   AppendOptions,
   DataPoint,
@@ -221,8 +221,7 @@ export class LineChart extends ZoomChart<ResolvedLineOptions> {
   /** @internal Marks that still have the styles of an entry animation are built again */
   protected override readonly drawLive = (): void => this.draw(!this.entryAnimated);
 
-  private lines: Line[] = [];
-  private totals: Totals | undefined;
+  private stack: Stack | undefined;
 
   constructor(container: HTMLElement | string, options: LineChartOptions) {
     super(container, mergeOptions(DEFAULT_OPTIONS, options), { width: 400, height: 300 });
@@ -368,21 +367,23 @@ export class LineChart extends ZoomChart<ResolvedLineOptions> {
     const log = this.isLog();
     const fits = (value: number) => !log || value > 0;
 
-    this.totals = undefined;
-    if (stacked) {
-      [this.lines, this.totals] = stackSeries(this.series, xValues, places, percent, connectNulls);
-    } else {
-      this.lines = this.series.map(({ data, visible }) =>
+    this.stack = stacked
+      ? stackSeries(this.series, xValues, places, percent, connectNulls)
+      : undefined;
+    const lines =
+      this.stack?.lines ??
+      this.series.map(({ data, visible }) => {
+        const line: Line = [];
         // Like the bars, a hidden series keeps its categories but not its values
-        (visible === false ? [] : data)
-          .map((datum) =>
-            hasValue(datum) && fits(datum.y)
-              ? { x: axisX.placeOf(datum.x), y: datum.y, base: 0, datum }
-              : null
-          )
-          .filter((spot) => spot || !connectNulls)
-      );
-    }
+        for (const datum of visible === false ? [] : data) {
+          if (hasValue(datum) && fits(datum.y)) {
+            line.push({ x: axisX.placeOf(datum.x), y: datum.y, datum });
+          } else if (!connectNulls) {
+            line.push(null);
+          }
+        }
+        return line;
+      });
     /** Value of a line between two points, as it is drawn */
     const between = (a: number, b: number, share: number) => {
       const steps = { step: Math.round(share), stepBefore: 1, stepAfter: 0 };
@@ -392,11 +393,10 @@ export class LineChart extends ZoomChart<ResolvedLineOptions> {
     const marked = annotationValues(annotations).filter(fits);
     let dataMin = Math.min(...marked);
     let dataMax = Math.max(...marked);
-    for (const line of this.lines) {
-      for (const value of valuesIn(view ?? [-Infinity, Infinity], line, between)) {
-        dataMin = Math.min(dataMin, value);
-        dataMax = Math.max(dataMax, value);
-      }
+    for (const line of lines) {
+      const [lowest, highest] = extentIn(view ?? [-Infinity, Infinity], line, between);
+      dataMin = Math.min(dataMin, lowest);
+      dataMax = Math.max(dataMax, highest);
     }
 
     const low = yAxis.min ?? Math.min(0, dataMin);
@@ -407,10 +407,10 @@ export class LineChart extends ZoomChart<ResolvedLineOptions> {
       : niceExtent(low, high, yAxis.ticks).map((end, i) => [yAxis.min, yAxis.max][i] ?? end);
     const { top, bottom } = this.getPadding();
     const height = Math.max(0, this.options.height - top - bottom);
-    const count = ticksFor(height, yAxis.ticks, log);
+    const yCount = ticksFor(height, yAxis.ticks, log);
     const yTicks = log
-      ? logTicks(yMin, yMax, count)
-      : ticksOn(yMin, yMax, count, Math.abs(high - low) || undefined);
+      ? logTicks(yMin, yMax, yCount)
+      : ticksOn(yMin, yMax, yCount, Math.abs(high - low) || undefined);
     const yNames = leftLabels(
       yTicks,
       yAxis,
@@ -439,19 +439,33 @@ export class LineChart extends ZoomChart<ResolvedLineOptions> {
 
     // Only what the axis shows gets a tick: every n-th value when they are evenly spread, else the
     // ones that are as far apart
-    const shown = xValues
-      .map((value, i) => ({ value, i, x: xScale(places[i]) }))
-      .filter(({ x }) => x > -EDGE && x < width + EDGE);
+    const at = (i: number) => xScale(places[i]);
+    const isShown = (i: number) => at(i) > -EDGE && at(i) < width + EDGE;
+    let [start, end] = [0, places.length];
+    while (start < end && !isShown(start)) {
+      start++;
+    }
+    while (start < end && !isShown(end - 1)) {
+      end--;
+    }
+    const count = end - start;
     this.dates = clockOf(xValues);
-    this.dates.oneDay = clockOf(shown.map(({ value }) => value)).oneDay;
+    if (count < places.length) {
+      this.dates.oneDay = clockOf(xValues.slice(start, end)).oneDay;
+    }
     const most = xAxis.ticks || 5;
-    const span = Math.abs(shown[shown.length - 1]?.x - shown[0]?.x);
-    const gap = shown.length > most ? span / most + EDGE : 0;
+    const gap = count > most ? Math.abs(at(end - 1) - at(start)) / most + EDGE : 0;
     // Names of a zoomed axis stay on their values while it moves
-    const every = view ? 2 ** Math.round(Math.log2(Math.max(1, shown.length / most))) : 0;
-    const spread = every
-      ? shown.filter(({ i }) => (i + this.zoomGone) % every === 0)
-      : apart(shown, (a, b) => Math.abs(b.x - a.x) > gap);
+    const every = view ? 2 ** Math.round(Math.log2(Math.max(1, count / most))) : 0;
+    const spread: Array<{ value: DataPoint['x']; x: number }> = [];
+    let last = NaN;
+    for (let i = start; i < end; i++) {
+      const x = at(i);
+      if (every ? (i + this.zoomGone) % every === 0 : !(Math.abs(x - last) <= gap)) {
+        spread.push({ value: xValues[i], x });
+        last = x;
+      }
+    }
     const named = xAxis.show && xAxis.showLabels;
     // Dates and numbers are only told apart when they are written in full
     const nameRoom = !half && !xAxis.formatLabel ? Infinity : width / spread.length - 4;
@@ -473,7 +487,7 @@ export class LineChart extends ZoomChart<ResolvedLineOptions> {
     const xTicks = apart(names, (a, b) => Math.abs(b.x - a.x) > right + left + 4 - EDGE);
 
     const baseline = yScale(clamp(0, yMin, yMax));
-    return { width, height, lines: this.lines, xScale, yScale, yTicks, yNames, baseline, xTicks };
+    return { width, height, lines, xScale, yScale, yTicks, yNames, baseline, xTicks };
   }
 
   private renderAxes(scales: LineScales): SVGGElement[] {
@@ -554,13 +568,18 @@ export class LineChart extends ZoomChart<ResolvedLineOptions> {
   private plotRuns(line: Line, { xScale, yScale, baseline }: LineScales): Spot[][] {
     const runs: Spot[][] = [[]];
     for (const spot of this.zoomView ? nearView(this.zoomView, line) : line) {
-      const x = xScale(spot?.x ?? NaN);
-      const y = yScale(spot?.y ?? NaN);
-      const base = this.totals ? yScale(spot?.base ?? NaN) : baseline;
-      if (Number.isFinite(x + y + base)) {
+      const x = spot ? xScale(spot.x) : NaN;
+      const y = spot ? yScale(spot.y) : NaN;
+      const base = this.stack ? yScale(spot?.base ?? NaN) : baseline;
+      if (!spot || !Number.isFinite(x + y + base)) {
+        runs.push([]);
+      } else if (this.stack) {
         runs[runs.length - 1].push({ ...spot, x, y, base });
       } else {
-        runs.push([]);
+        // Moved, not copied: only a stack is asked for its heights later
+        spot.x = x;
+        spot.y = y;
+        runs[runs.length - 1].push(spot);
       }
     }
     return runs.filter((run) => run.length > 0);
@@ -570,7 +589,7 @@ export class LineChart extends ZoomChart<ResolvedLineOptions> {
   private visibleRuns(scales: LineScales): Spot[][][] {
     const { maxPoints } = this.options;
     const all = scales.lines.map((line) => this.plotRuns(line, scales));
-    if (!this.totals || !all.some((runs) => runs.flat().length > maxPoints)) {
+    if (!this.stack || !all.some((runs) => runs.flat().length > maxPoints)) {
       return all.map((runs) => this.reduceRuns(runs, maxPoints));
     }
     const reduced = all.flatMap((runs) => this.reduceRuns(runs, maxPoints / all.length).flat());
@@ -688,7 +707,7 @@ export class LineChart extends ZoomChart<ResolvedLineOptions> {
             // Down to the floor on both edges: what lies under only one of them is between them
             const under = () =>
               linePath(
-                run.map(({ x, base }) => ({ x, y: base })),
+                run.map(({ x, base = baseline }) => ({ x, y: base })),
                 interpolation
               );
             return stacked
@@ -826,7 +845,7 @@ export class LineChart extends ZoomChart<ResolvedLineOptions> {
   }
 
   protected override getTableData(): ChartDataTable {
-    return this.dataTableOf(this.kind(), this.options.xAxis.label, this.totals);
+    return this.dataTableOf(this.kind(), this.options.xAxis.label, this.stack?.totals);
   }
 
   // ==========================================================================
@@ -840,18 +859,18 @@ export class LineChart extends ZoomChart<ResolvedLineOptions> {
   /** @internal The value, and in a stack of shares also its share */
   protected override valueText(point: DataPoint): string {
     const text = super.valueText(point);
-    const size = this.options.stacked === 'percent' && this.totals?.get(xKey(point.x))?.size;
+    const size = this.options.stacked === 'percent' && this.stack?.totals.get(xKey(point.x))?.size;
     return size ? `${text} (${this.percentText((point.y / size) * 100)})` : text;
   }
 
   /** @internal */
   protected override heightOf(point: DataPoint, index: number): number {
-    return this.lines[index].find((spot) => spot?.datum === point)?.y ?? point.y;
+    return this.stack?.lines[index].find((spot) => spot?.datum === point)?.y ?? point.y;
   }
 
   /** @internal The total of a stack */
   protected override tooltipFooter(x: DataPoint['x']): Node[] {
-    const sums = this.totals?.get(xKey(x));
+    const sums = this.stack?.totals.get(xKey(x));
     if (!sums || this.options.tooltip.formatter) {
       return [];
     }
@@ -924,8 +943,7 @@ export class LineChart extends ZoomChart<ResolvedLineOptions> {
    */
   override destroy(): void {
     this.plots = [];
-    this.lines = [];
-    this.totals = undefined;
+    this.stack = undefined;
     super.destroy();
   }
 }

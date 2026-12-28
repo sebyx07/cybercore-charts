@@ -7,28 +7,32 @@ import type { Line, Spot } from './stack';
 import type { Span, XAxis } from '../charts/xAxis';
 
 /**
- * Values of a line in a view: of its points there, and where it crosses the edges
+ * Lowest and highest value of a line in a view: of its points there, and where it crosses the edges
  * @param between - Value of the line at a share of the way between two points
  */
-export function valuesIn(
-  [low, high]: Span,
+export function extentIn(
+  edges: Span,
   line: Line,
   between: (a: number, b: number, share: number) => number
-): number[] {
-  const values: number[] = [];
+): [number, number] {
+  let [min, max] = [Infinity, -Infinity];
+  const add = (value: number) => {
+    min = Math.min(min, value);
+    max = Math.max(max, value);
+  };
   let before: Spot | null = null;
   for (const spot of line) {
-    if (spot && spot.x >= low && spot.x <= high) {
-      values.push(spot.y);
+    if (spot && spot.x >= edges[0] && spot.x <= edges[1]) {
+      add(spot.y);
     }
-    for (const edge of [low, high]) {
+    for (const edge of edges) {
       if (spot && before && before.x < edge && spot.x > edge) {
-        values.push(between(before.y, spot.y, (edge - before.x) / (spot.x - before.x)));
+        add(between(before.y, spot.y, (edge - before.x) / (spot.x - before.x)));
       }
     }
     before = spot;
   }
-  return values;
+  return [min, max];
 }
 
 /** The part of a line in a view, with two more points on either side: a curve bends to them */

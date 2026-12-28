@@ -172,7 +172,7 @@
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.3.1",
-    "cybercore-css": "^1.0.0",
+    "cybercore-css": "^1.1.0",
     "ember-modifier": "^4.3.0",
     "ember-source": "^7.5.0",
     "eslint": "^10.17.0",

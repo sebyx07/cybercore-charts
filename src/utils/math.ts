@@ -489,30 +489,6 @@ export function normalize(values: number[]): number[] {
 // ============================================================================
 
 /**
- * Calculate the perpendicular distance from a point to a line segment
- * @param point - The point to measure distance from
- * @param lineStart - Start point of the line segment
- * @param lineEnd - End point of the line segment
- * @returns The perpendicular distance
- */
-function perpendicularDistance(point: Point, lineStart: Point, lineEnd: Point): number {
-  const dx = lineEnd.x - lineStart.x;
-  const dy = lineEnd.y - lineStart.y;
-
-  // Handle case where lineStart and lineEnd are the same point
-  const length = distance(lineStart, lineEnd);
-  if (length === 0) {
-    return distance(point, lineStart);
-  }
-
-  // Calculate perpendicular distance using cross product formula
-  return (
-    Math.abs(dy * point.x - dx * point.y + lineEnd.x * lineStart.y - lineEnd.y * lineStart.x) /
-    length
-  );
-}
-
-/**
  * Indices of the points kept by Ramer-Douglas-Peucker simplification, in
  * ascending order. Iterative, so long inputs cannot overflow the call stack.
  *
@@ -533,10 +509,18 @@ export function simplifyIndices(points: Point[], tolerance: number): number[] {
 
   for (let range = stack.pop(); range; range = stack.pop()) {
     const [first, last] = range;
+    const [start, end] = [points[first], points[last]];
+    const [dx, dy, length] = [end.x - start.x, end.y - start.y, distance(start, end)];
+    const [forth, back] = [end.x * start.y, end.y * start.x];
     let maxDistance = 0;
     let maxIndex = -1;
     for (let i = first + 1; i < last; i++) {
-      const dist = perpendicularDistance(points[i], points[first], points[last]);
+      const point = points[i];
+      // How far the point is from the line, or from its two ends in one place
+      const dist =
+        length === 0
+          ? distance(point, start)
+          : Math.abs(dy * point.x - dx * point.y + forth - back) / length;
       if (dist > maxDistance) {
         maxDistance = dist;
         maxIndex = i;

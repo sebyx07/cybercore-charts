@@ -102,6 +102,9 @@ export function clockOf(xs: Array<DataPoint['x']>): { clock: Clock; oneDay: bool
   };
 }
 
+/** A row past the limit of the table */
+const UNSHOWN: string[] = [];
+
 /**
  * One row per distinct x value, one column per series. The row-header column is
  * named after the x axis, or "Label": an empty header cell is unnamed for screen readers.
@@ -126,7 +129,7 @@ export function seriesTable(
       let row = rows.get(key);
       if (!row) {
         // Rows past the limit are only counted
-        row = rows.size < MAX_TABLE_ROWS ? [nameOf(point), ...series.map(() => '')] : [];
+        row = rows.size < MAX_TABLE_ROWS ? [nameOf(point), ...series.map(() => '')] : UNSHOWN;
         if (totals && row.length > 0) {
           const between = (part?: number) =>
             part === undefined ? '' : `≈ ${formatNumber(part, locale)}`;

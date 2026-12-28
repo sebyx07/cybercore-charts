@@ -12,8 +12,8 @@ import type { DataPoint, DataSeries } from '../types';
 export interface Spot {
   x: number;
   y: number;
-  /** What the area is filled down to */
-  base: number;
+  /** What the area of a stack is filled down to */
+  base?: number;
   /** The data point there; none where a stacked line only passes */
   datum?: DataPoint;
 }
@@ -33,6 +33,12 @@ export interface Sums {
 /** Sums at each x value, by its key */
 export type Totals = Map<string | number, Sums>;
 
+export interface Stack {
+  /** One per series, in the units of the axes */
+  lines: Line[];
+  totals: Totals;
+}
+
 /**
  * Stacks series on the x values of all of them. Positive values add up from zero, negative ones
  * down from it.
@@ -46,7 +52,7 @@ export function stackSeries(
   places: number[],
   percent: boolean,
   connect: boolean
-): [Line[], Totals] {
+): Stack {
   const lines = series.map(({ data, visible }) => {
     const shown = visible === false ? [] : data.filter(isPresent);
     const points = new Map(shown.map((point) => [xKey(point.x), point]));
@@ -89,5 +95,5 @@ export function stackSeries(
     });
     totals.set(xKey(x), { total: sum(values), size, parts });
   });
-  return [lines, totals];
+  return { lines, totals };
 }

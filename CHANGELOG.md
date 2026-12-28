@@ -48,7 +48,7 @@ Each section below becomes that version's GitHub Release notes.
 
 ### Changed
 
-- Heatmaps, candlestick charts and treemaps with a lot of data draw in up to 40%
+- Heatmaps, candlestick charts and treemaps with a lot of data draw in 10 to 40%
   less time.
 - The names of gauge zones are outside the arc where there is room, and are
   written whole or not at all.

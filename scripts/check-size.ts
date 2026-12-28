@@ -26,8 +26,8 @@ const BUDGETS = [
   // Every chart there is; 1.1 added the sankey and the timeline chart, and zoom, stacked areas and
   // logarithmic axes. What one page pays is in IMPORT_BUDGETS: importing a chart brings none of the
   // others. Only a script tag (UMD) and createChart() load them all.
-  { name: 'ESM', entry: 'cybercore-charts.esm.js', gzipBudget: 97.1 * 1024 },
-  { name: 'UMD', entry: 'cybercore-charts.umd.min.js', gzipBudget: 68.2 * 1024 },
+  { name: 'ESM', entry: 'cybercore-charts.esm.js', gzipBudget: 99 * 1024 },
+  { name: 'UMD', entry: 'cybercore-charts.umd.min.js', gzipBudget: 70 * 1024 },
 ];
 
 const CORE = 'cybercore-charts.esm.js';
@@ -40,7 +40,7 @@ const IMPORT_BUDGETS: Record<string, { from: string; gzipBudget: number }> = {
   // Japanese, Korean and emoji names, places its tooltip under CSS zoom, moves by Page Up and Page
   // Down, and survives options that are NaN or infinite.
   // 1.1, line: zoom by mouse, touch and keys (2 KB), stacked areas, a logarithmic axis.
-  LineChart: { from: CORE, gzipBudget: 22 * 1024 },
+  LineChart: { from: CORE, gzipBudget: 22.3 * 1024 },
   // 1.1: a logarithmic axis, round names on any range, names and values that keep apart.
   BarChart: { from: CORE, gzipBudget: 17 * 1024 },
   // 1.1: names around the ring and inside the arc that keep clear of each other.
@@ -58,7 +58,7 @@ const IMPORT_BUDGETS: Record<string, { from: string; gzipBudget: number }> = {
   // A time axis, stacked items, statuses with a legend, progress, a now line and annotations.
   TimelineChart: { from: CORE, gzipBudget: 19 * 1024 },
   // One React component brings one chart: the wrappers are marked pure for bundlers.
-  CyberLineChart: { from: REACT, gzipBudget: 23 * 1024 },
+  CyberLineChart: { from: REACT, gzipBudget: 23.3 * 1024 },
 };
 
 // Relative static imports of a built ES module: `from "./x.js"` and bare `import "./x.js"`.

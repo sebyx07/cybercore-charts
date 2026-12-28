@@ -6,7 +6,7 @@
 
 import { createLinearScale } from '../utils/math';
 
-import { hasPlace, isPresent, xKey } from './series';
+import { hasPlace, xKey } from './series';
 
 import type { AxisConfig, DataPoint, DataSeries, ScaleFunction } from '../types';
 
@@ -28,34 +28,59 @@ export class XAxis {
   readonly ends: Span;
   /** Whether it runs from its high end to the low one */
   readonly flipped: boolean;
-  /** Position of each category */
+  /** Position of each x value as it came, by its key; empty while they come in order */
   private readonly indices = new Map<string | number, number>();
 
   constructor(
     readonly series: DataSeries[],
     { min, max }: AxisConfig = {}
   ) {
-    const { indices } = this;
+    const { indices, values } = this;
+    this.half = 0.5;
+    let places: number[] = [];
     for (const { data } of series) {
+      let next = 0;
       for (const point of data) {
-        if (isPresent(point) && hasPlace(point.x)) {
-          const key = xKey(point.x);
-          if (!indices.has(key)) {
-            indices.set(key, indices.size);
-            this.values.push(point.x);
+        const x = point?.x;
+        if (!hasPlace(x)) {
+          continue;
+        }
+        if (values.length === 0) {
+          this.half = typeof x === 'number' || x instanceof Date ? 0 : 0.5;
+        }
+        if (!this.half && indices.size === 0) {
+          // Most data is in order: a walk along what is there finds an x value without a lookup
+          const place = this.placeOf(x);
+          while (places[next] < place) {
+            next++;
           }
+          if (next === places.length) {
+            values.push(x);
+            places.push(place);
+            continue;
+          }
+          if (places[next] === place && typeof values[next] === typeof x) {
+            continue;
+          }
+          values.forEach((value, i) => indices.set(xKey(value), i));
+        }
+        const key = xKey(x);
+        if (!indices.has(key)) {
+          indices.set(key, indices.size);
+          values.push(x);
         }
       }
     }
-    const [first] = this.values;
-    this.half = typeof first === 'number' || first instanceof Date ? 0 : 0.5;
-    if (!this.half) {
+    if (this.half) {
+      places = values.map((x) => this.placeOf(x));
+    } else if (indices.size > 0 || !Number.isFinite(places[0] + places[places.length - 1])) {
       // In order, whatever series they come from
-      this.values = this.values
+      this.values = values
         .filter((x) => Number.isFinite(this.placeOf(x)))
         .sort((a, b) => this.placeOf(a) - this.placeOf(b));
+      places = this.values.map((x) => this.placeOf(x));
     }
-    const places = (this.places = this.values.map((x) => this.placeOf(x)));
+    this.places = places;
     let [low, high] = [0, places.length || 1];
     if (!this.half) {
       [low, high] = [min ?? places[0], max ?? places[high - 1]];
