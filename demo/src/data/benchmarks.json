@@ -7,17 +7,17 @@
     {
       "name": "LineChart",
       "data": "2 series, 50 points each",
-      "ms": 4.9
+      "ms": 4.7
     },
     {
       "name": "BarChart",
       "data": "24 bars",
-      "ms": 2.5
+      "ms": 2.8
     },
     {
       "name": "DonutChart",
       "data": "6 segments",
-      "ms": 0.9
+      "ms": 1
     },
     {
       "name": "GaugeChart",
@@ -37,22 +37,22 @@
     {
       "name": "ScatterChart",
       "data": "200 points",
-      "ms": 10.8
+      "ms": 9.9
     },
     {
       "name": "HeatmapChart",
       "data": "a year of days",
-      "ms": 14.6
+      "ms": 13.3
     },
     {
       "name": "CandlestickChart",
       "data": "60 sessions",
-      "ms": 7.6
+      "ms": 7.7
     },
     {
       "name": "TreemapChart",
       "data": "30 tiles",
-      "ms": 2.9
+      "ms": 2.7
     },
     {
       "name": "SankeyChart",
@@ -68,23 +68,23 @@
   "points": [
     {
       "points": 100,
-      "ms": 3.5
+      "ms": 3.6
     },
     {
       "points": 1000,
-      "ms": 10.6
+      "ms": 10.7
     },
     {
       "points": 10000,
-      "ms": 15
+      "ms": 14.3
     },
     {
       "points": 100000,
-      "ms": 60.7
+      "ms": 45.4
     }
   ],
-  "append": 2.5,
-  "update": 11.6,
+  "append": 2.4,
+  "update": 10.8,
   "sizes": [
     {
       "name": "LineChart",
