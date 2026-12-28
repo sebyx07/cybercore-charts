@@ -8,6 +8,7 @@ import { createLinearScale } from '../utils/math';
 
 import { hasPlace, xKey } from './series';
 
+import type { SharedRange } from '../features/sync';
 import type { AxisConfig, DataPoint, DataSeries, ScaleFunction } from '../types';
 
 export type X = DataPoint['x'];
@@ -114,6 +115,13 @@ export class XAxis {
       return [names[0], names[names.length - 1]];
     }
     return this.values[0] instanceof Date ? [new Date(from), new Date(to)] : [from, to];
+  }
+
+  /** The same for other charts, with how far the span is from the edges of the two categories */
+  sharedRange(view: Span): SharedRange {
+    const [from, to] = this.rangeOf(view);
+    const { half } = this;
+    return [from, to, view[0] - this.placeOf(from) + half, view[1] - this.placeOf(to) - half];
   }
 
   /** Places in pixels, when a span fills a width */

@@ -115,7 +115,7 @@ export class GaugeChart extends BaseChart<ResolvedGaugeOptions, number> {
   private targetValue: number = 0;
   /** Height that was asked for; 0 before the container had a say */
   private askedHeight = 0;
-  /** Side of the square that fits the container */
+  /** Side of the square that fits the container; 0 once the page has set another size */
   private fitting = 0;
   private readonly fit = (): void => this.resize(this.fitting, this.fitting);
 
@@ -564,7 +564,8 @@ export class GaugeChart extends BaseChart<ResolvedGaugeOptions, number> {
 
     const step = (now: number) => {
       // The frame may have started before the call, and there may be no duration to divide by
-      const progress = duration > 0 ? clamp((now - startTime) / duration, 0, 1) : 1;
+      const moves = duration > 0 && this.shouldAnimate();
+      const progress = moves ? clamp((now - startTime) / duration, 0, 1) : 1;
       this.currentValue = lerp(startValue, value, ease(progress));
       this.drawValue();
       this.animationFrame = progress < 1 ? requestAnimationFrame(step) : null;
@@ -607,10 +608,18 @@ export class GaugeChart extends BaseChart<ResolvedGaugeOptions, number> {
     if (options.height) {
       this.askedHeight = 0;
     }
+    if (options.width || options.height) {
+      this.fitting = 0;
+    }
     this.refresh();
     if (options.value !== undefined) {
       this.showValue(this.sanitizeValue(options.value));
     }
+  }
+
+  override resize(width?: number, height?: number): void {
+    this.fitting = 0;
+    super.resize(width, height);
   }
 
   /**

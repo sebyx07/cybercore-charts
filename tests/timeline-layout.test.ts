@@ -102,6 +102,16 @@ describe('assignRows', () => {
     expect(assignRows([])).toEqual([]);
   });
 
+  it('keeps the shortest spans apart too', () => {
+    expect(
+      assignRows([
+        [0, 5e-7],
+        [0, 1e-6],
+        [1e-6, 2e-6],
+      ])
+    ).toEqual([0, 1, 0]);
+  });
+
   it('never overlaps, with as few rows as possible', () => {
     let seed = 7;
     const random = () => (seed = (seed * 16807) % 2147483647) / 2147483647;

@@ -31,16 +31,19 @@ export function extentIn(edges: Span, line: Line, between: Between): [number, nu
   return [min, max];
 }
 
-/** The part of a line in a view, with two more points on either side: a curve bends to them */
+/**
+ * The part of a line in a view, with two more points on either side: a curve bends to them. Gaps
+ * stay, or a line that comes back would be joined to where it left
+ */
 export function nearView([low, high]: Span, line: Line): Line {
-  return line.filter((_, i) => {
+  return line.filter((spot, i) => {
     let [reaches, starts] = [false, false];
     for (let k = i - 2; k <= i + 2; k++) {
       const x = line[k]?.x ?? NaN;
       reaches ||= x >= low;
       starts ||= x <= high;
     }
-    return reaches && starts;
+    return !spot || (reaches && starts);
   });
 }
 
@@ -54,7 +57,9 @@ export function followView(view: Span, before: XAxis, after: XAxis): Span {
   let [start, end] = before.rangeOf(view).map(movedBy);
   const newest = before.values[before.values.length - 1];
   if (to === before.ends[1] && (after.half ? movedBy(newest) <= 0 : !before.half)) {
-    start = end = after.ends[1] - before.ends[1];
+    // The data counts, not an end of the axis that was set; beyond that the view cannot go
+    const grown = after.places[after.places.length - 1] - before.places[before.places.length - 1];
+    start = end = Math.min(grown, Math.max(0, after.ends[1] - to));
   } else if (Number.isNaN(start) && before.indexOf(after.values[0]) > 0) {
     // Its first name left at the start of the axis
     start = end;

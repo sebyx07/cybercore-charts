@@ -116,7 +116,7 @@ export function assignRows(spans: Array<[start: number, end: number]>): number[]
   const order = spans.map((_, i) => i).sort((a, b) => spans[a][0] - spans[b][0] || a - b);
   for (const i of order) {
     const [start, end] = spans[i];
-    while (busy.length > 0 && busy[0][0] <= start + 1e-6) {
+    while (busy.length > 0 && busy[0][0] <= start) {
       const [, row] = pop(busy);
       push(free, [row, row]);
     }

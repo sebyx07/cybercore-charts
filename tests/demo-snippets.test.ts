@@ -9,8 +9,10 @@ import ts from 'typescript';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { RECIPES } from '../demo/src/data/recipes';
-import { reactSnippet, toJs } from '../demo/src/lib/snippets';
+import { emberSnippet, reactSnippet, toJs } from '../demo/src/lib/snippets';
 import { CHART_ROUTES } from '../demo/src/routes';
+
+import type { SnippetInput } from '../demo/src/lib/snippets';
 
 afterEach(() => {
   vi.unstubAllEnvs();
@@ -48,8 +50,11 @@ function typeErrors(files: Map<string, string>): string[] {
     strict: true,
     noEmit: true,
     skipLibCheck: true,
-    types: [],
-    paths: { 'cybercore-charts/react': [resolve(root, 'src/react/index.ts')] },
+    types: ['ember-source/types'],
+    paths: {
+      'cybercore-charts/react': [resolve(root, 'src/react/index.ts')],
+      'cybercore-charts/ember': [resolve(root, 'src/ember/index.ts')],
+    },
   };
   const disk = ts.createCompilerHost(options);
   const host: ts.CompilerHost = {
@@ -73,17 +78,37 @@ function typeErrors(files: Map<string, string>): string[] {
   );
 }
 
-describe('the React code of the gallery', () => {
-  it('has no type error in a TypeScript project', () => {
-    const files = new Map(
-      RECIPES.map(({ id, type, options, dataKey = 'data', data, height }) => {
-        const className = CHART_ROUTES.find(({ slug }) => slug === type)?.className ?? '';
-        return [
-          resolve(import.meta.dirname, `${id}.tsx`),
-          reactSnippet({ type, className, options, dataKey, data, height }),
-        ];
-      })
-    );
+/** The code of every recipe, as `print` makes it, under the name of a file next to this one */
+function gallery(extension: string, print: (input: SnippetInput) => string): Map<string, string> {
+  return new Map(
+    RECIPES.map(({ id, type, options, dataKey = 'data', data, height }) => {
+      const className = CHART_ROUTES.find(({ slug }) => slug === type)?.className ?? '';
+      return [
+        resolve(import.meta.dirname, `${id}.${extension}`),
+        print({ type, className, options, dataKey, data, height }),
+      ];
+    })
+  );
+}
+
+/** A template that calls the modifier, as the check of its arguments that Glint makes of it */
+function checked(code: string): string {
+  const [script = '', template = ''] = code.split('<template>');
+  const type = /{{cyberChart "(\w+)"/.exec(template)?.[1];
+  const named = [...template.matchAll(/^ {6}(\w+)=(.+)$/gm)].map(
+    ([, name, value]) => `${name}: ${value},`
+  );
+  return `import type { CyberChartSignature } from 'cybercore-charts/ember';
+${script}
+void cyberChart;
+export const named: CyberChartSignature<'${type}'>['Args']['Named'] = { ${named.join(' ')} };`;
+}
+
+describe('the code of the gallery', () => {
+  it.each([
+    ['React', gallery('tsx', reactSnippet)],
+    ['Ember', gallery('ts', (input) => checked(emberSnippet(input)))],
+  ])('has no type error in a TypeScript project with %s', (_name, files) => {
     expect(files.size).toBe(RECIPES.length);
     expect(typeErrors(files)).toEqual([]);
   });

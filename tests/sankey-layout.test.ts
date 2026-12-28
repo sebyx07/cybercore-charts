@@ -117,6 +117,15 @@ describe('a graph no chart can show', () => {
     expect(columnOf).toEqual([...columnOf.keys()]);
   });
 
+  it('has a lane for each of its links back at once', () => {
+    const back = Array.from({ length: 50_000 }, (): [number, number, number] => [1, 0, 1]);
+    const start = performance.now();
+    const { lanes } = planFlow(2, flow([[0, 1, 2], ...back]), 'justify', 0);
+    // Below a second, and many seconds when each one looks at the lanes of all before it
+    expect(performance.now() - start).toBeLessThan(5000);
+    expect(lanes).toHaveLength(back.length);
+  });
+
   it('gets lanes for its shorter links only, and a straight way for the others', () => {
     const nodes = 301;
     const links = [...chain(nodes - 1), ...flow(Array.from({ length: nodes - 2 }, (_, i) => [0, i + 2, 1]))]; // prettier-ignore

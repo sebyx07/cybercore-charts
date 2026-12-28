@@ -227,16 +227,6 @@ ${optionLines(input, 1)}
 </script>`;
 }
 
-/** Top-level consts for the data and every option that is not a plain value. */
-function declarations(input: SnippetInput): string {
-  return [
-    [input.dataKey, input.data] as const,
-    ...Object.entries(input.options).filter(([, value]) => !isPrimitive(value)),
-  ]
-    .map(([name, value]) => `const ${name} = ${toJs(value)};`)
-    .join('\n');
-}
-
 function jsxProp(name: string, value: unknown): string {
   if (value === true) {
     return name;
@@ -284,10 +274,16 @@ export function emberSnippet(input: SnippetInput): string {
   ];
   const tag = input.height === null ? 'span' : 'div';
   const style = input.height === null ? '' : ` style="height: ${input.height}px"`;
+  // The types of React's constants, for the same reason: here every object is one
+  const types = input.className === 'Sparkline' ? 'SparklineOptions' : `${input.className}Options`;
+  const constants = [
+    [input.dataKey, input.data] as const,
+    ...Object.entries(input.options).filter(([, value]) => !isPrimitive(value)),
+  ].map(([name, value]) => `const ${name}: ${types}['${name}'] = ${toJs(value, 0, true)};`);
 
-  return `import { cyberChart } from 'cybercore-charts/ember';
+  return `import { cyberChart, type ${types} } from 'cybercore-charts/ember';
 
-${declarations(input)}
+${constants.join('\n')}
 
 <template>
   <${tag}${style}

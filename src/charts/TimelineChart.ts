@@ -394,7 +394,10 @@ export class TimelineChart extends BaseChart<ResolvedTimelineOptions, TimelineLa
     if (!Number.isNaN(max)) {
       to = max;
     }
-    return from < to ? [from, to] : [to, from === to ? to + 1 : from];
+    // Next to a large number, one more is the same number
+    return from < to
+      ? [from, to]
+      : [to, from === to ? to + Math.max(1, Math.abs(to) / 1e13) : from];
   }
 
   /** Places the lanes, and the items in rows of their lane so that none covers another */
@@ -412,6 +415,7 @@ export class TimelineChart extends BaseChart<ResolvedTimelineOptions, TimelineLa
     const width = Math.max(0, full - left - after);
     const [from, to] = this.range(width);
     const own: Mark[][] = names.map(() => []);
+    const spans: Array<Array<[number, number]>> = names.map(() => []);
     for (const entry of this.entries) {
       const { start, planned, lane } = entry;
       const end = !isPresent(entry.item.end) && !(entry.end < to) ? to : entry.end;
@@ -426,15 +430,14 @@ export class TimelineChart extends BaseChart<ResolvedTimelineOptions, TimelineLa
         const cutEnd = planned || entry.end > to;
         const done = share === undefined ? share : (doneTo - x) / (x2 - x || 1);
         own[lane].push({ ...entry, ...shape, cutStart: start < from, cutEnd, done });
+        // Not `x + width`, which can round to more than the start of the item that follows
+        const until = moment ? x + 1 : x2;
+        spans[lane].push(entry.milestone ? [x - MILESTONE_ROOM, x + MILESTONE_ROOM] : [x, until]);
       }
     }
-    const rows = own.map((marks) => {
+    const rows = own.map((marks, lane) => {
       const lines: Mark[][] = [];
-      assignRows(
-        marks.map(({ x, width: length, milestone }) =>
-          milestone ? [x - MILESTONE_ROOM, x + MILESTONE_ROOM] : [x, x + length]
-        )
-      ).forEach((row, i) => (lines[row] ??= []).push(marks[i]));
+      assignRows(spans[lane]).forEach((row, i) => (lines[row] ??= []).push(marks[i]));
       // An empty lane is as high as one with a single row
       return lines.length > 0 ? lines : [[]];
     });

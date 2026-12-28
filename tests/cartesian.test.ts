@@ -386,6 +386,20 @@ describe('the x axis of a line chart', () => {
   });
 });
 
+describe('a name among numbers on the x axis', () => {
+  const data = [0, 'missing', 2].map((x, i) => ({ x, y: i }));
+  const pieces = (connectNulls: boolean) => {
+    const el = mount();
+    new LineChart(el, { ...quiet, data, connectNulls });
+    return el.querySelector('.cyber-chart__line')?.getAttribute('d')?.split('M').length;
+  };
+
+  it('breaks the line like a missing value, unless connectNulls is set', () => {
+    expect(pieces(true)).toBe(2);
+    expect(pieces(false)).toBeUndefined();
+  });
+});
+
 describe('numbers at the limits', () => {
   it.each(['line', 'bar', 'scatter'] as const)('leave no NaN in a tiny %s chart', (type) => {
     for (const [width, height] of [

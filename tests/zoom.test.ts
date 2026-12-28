@@ -1031,3 +1031,104 @@ describe('small print of a zoom', () => {
     expect(low('stepBefore')).toBe(-10);
   });
 });
+
+describe('rare cases of a zoom', () => {
+  /** How far the points are from the left edge, in pixels */
+  const places = (el: Element) => numbers(el, '.cyber-chart__point', 'cx').map(Math.round);
+
+  it('ends the gesture when a handler switches zoom off in the middle of it', () => {
+    const { el, chart, svg, active } = draw();
+    chart.zoomTo(40, 60);
+    frame();
+    chart.on('zoom', ({ data }: ChartEvent<ZoomEventData>) => {
+      if (data.active) chart.setOptions({ zoom: false });
+    });
+    drag(svg, 500, 400, { shiftKey: true });
+    expect(ends(el)[2]).toBe(101);
+    active.length = 0;
+    chart.zoomTo(10, 20);
+    expect(active).toEqual([false]);
+    chart.setOptions({ zoom: true });
+    pointer(svg, 'move', 300);
+    frame();
+    expect(ends(el)[2]).toBe(11);
+  });
+
+  it('counts only the points between a fixed min and max', () => {
+    const data = [39, 40, 60, 70].map((x) => ({ x, y: 1 }));
+    for (const [from, to] of [
+      [39, 45],
+      [55, 70],
+      [30, 80],
+    ]) {
+      // prettier-ignore
+      const { el, chart } = draw({ data, xAxis: { min: 40, max: 60 } });
+      chart.zoomTo(from, to);
+      frame();
+      expect(places(el)).toEqual([0, 1000]);
+    }
+  });
+
+  it('moves linked names as far as those of the first chart', () => {
+    const [a, b] = [draw({ data: names, syncGroup: 'names' }), draw({ data: names, syncGroup: 'names' })]; // prettier-ignore
+    a.chart.zoomTo('c', 'g');
+    frame();
+    a.svg.focus();
+    key(a.svg, 'ArrowRight', { shiftKey: true });
+    expect(places(a.el)[0]).toBe(50);
+    expect(places(b.el)).toEqual(places(a.el));
+    key(a.svg, '+');
+    expect(places(b.el)).toEqual(places(a.el));
+    const late = draw({ data: names, syncGroup: 'names' });
+    frame();
+    expect(places(late.el)).toEqual(places(a.el));
+  });
+
+  it('keeps a gap outside the view when a line comes back from there', () => {
+    const xs = [40, 50, 60, 70, 80, null, null, null, null, null, 0, 10, 20, 30, 40, 50];
+    const data = xs.map((x, i) => (x === null ? { x: 80 + i, y: null as unknown as number } : { x, y: i })); // prettier-ignore
+    const { el, chart } = draw({ data });
+    chart.zoomTo(40, 60);
+    frame();
+    const path = el.querySelector('.cyber-chart__line')!.getAttribute('d')!;
+    expect(path.split('M').filter(Boolean)).toHaveLength(2);
+  });
+
+  it('stays where it is when the end of the axis is set, and goes when it is beyond that', () => {
+    const { el, chart } = draw();
+    const range = () => {
+      const [from, to] = [shown(el)[0], shown(el).at(-1)];
+      return [from, to].map(Number);
+    };
+    chart.zoomTo(80, 100);
+    chart.setOptions({ xAxis: { max: 200 } });
+    expect(range()).toEqual([80, 100]);
+    chart.setOptions({ xAxis: {} });
+    expect(range()).toEqual([80, 100]);
+    chart.append({ x: 110, y: 1 });
+    chart.toSVG();
+    expect(range()).toEqual([90, 110]);
+    chart.setOptions({ xAxis: { max: 110 } });
+    chart.append({ x: 120, y: 1 });
+    chart.toSVG();
+    expect(range()).toEqual([90, 110]);
+    chart.setOptions({ xAxis: { max: 50 } });
+    expect(ends(el)[2]).toBe(51);
+    // Shorter data takes the view along, as longer data does
+    const shorter = draw();
+    shorter.chart.zoomTo(80, 100);
+    shorter.chart.update(hundred.slice(0, 51));
+    expect(ends(shorter.el)[2]).toBe(21);
+  });
+
+  it('hands its range to a chart that joins, also past one that cannot show it', () => {
+    const far = draw({ syncGroup: 'far', data: hundred.map(({ x, y }) => ({ x: Number(x) + 200, y })) }); // prettier-ignore
+    const near = draw({ syncGroup: 'far' });
+    near.chart.zoomTo(20, 40);
+    frame();
+    expect([ends(far.el)[2], ends(near.el)[2]]).toEqual([101, 21]);
+    const late = draw({ syncGroup: 'far' });
+    frame();
+    expect(ends(late.el)[2]).toBe(21);
+  });
+});

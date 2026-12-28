@@ -14,6 +14,7 @@ import { CartesianChart } from './CartesianChart';
 import { span, XAxis } from './xAxis';
 
 import type { ChartItem } from './BaseChart';
+import type { SharedRange } from '../features/sync';
 import type { Span, X } from './xAxis';
 import type { ChartPadding, DataPoint, LineChartOptions, ZoomEventData } from '../types';
 
@@ -103,6 +104,12 @@ export abstract class ZoomChart<
     return this.zoomView ?? this.axisX.ends;
   }
 
+  /** @internal Shows everything, and ends a gesture that is going on: `zoom` was switched off */
+  protected endZoom(): void {
+    this.zoomView = this.zoomPress = null;
+    this.zoomActive = false;
+  }
+
   /** @param linked - Another chart of the group moved, and tells the page itself */
   private setZoomView(range: Span | null, linked = false): void {
     const view = range && this.axisX.cut(range);
@@ -114,7 +121,7 @@ export abstract class ZoomChart<
     this.queueRedraw(this.drawZoom);
     const { syncGroup } = this.options;
     if (syncGroup && !linked) {
-      shareRange(syncGroup, this, view && this.axisX.rangeOf(view));
+      shareRange(syncGroup, this, view && this.axisX.sharedRange(view));
     }
     // Last: a handler may correct the range
     this.tellZoom(linked);
@@ -137,7 +144,9 @@ export abstract class ZoomChart<
 
   /** Shows a span, or as much more as it takes to see two points */
   private showSpan([from, to]: Span, linked?: boolean): void {
-    const { places, half, ends } = this.axisX;
+    const { half, ends } = this.axisX;
+    // A fixed axis leaves some points out
+    const places = this.axisX.places.filter((place) => place >= ends[0] && place <= ends[1]);
     const before = places.filter((place) => place < from);
     const after = places.filter((place) => place > to);
     const missing = 2 - (places.length - before.length - after.length);
@@ -174,27 +183,28 @@ export abstract class ZoomChart<
   }
 
   /** @internal */
-  linkedRange(): [X, X] | null | undefined {
+  linkedRange(): SharedRange | null | undefined {
     const { axisX, zoomView } = this;
-    return this.options.zoom ? zoomView && axisX.rangeOf(zoomView) : undefined;
+    return this.options.zoom ? zoomView && axisX.sharedRange(zoomView) : undefined;
   }
 
   /** @internal */
-  showLinkedRange(range: [X, X] | null): void {
+  showLinkedRange(range: SharedRange | null): void {
     if (this.options.zoom) {
       this.zoomBetween(range, true);
     }
   }
 
-  private zoomBetween(range: [X, X] | null, linked?: boolean): void {
+  private zoomBetween(range: SharedRange | null, linked?: boolean): void {
     if (range) {
       if (this.axisX.series !== this.series) {
         // Data that is added but not drawn yet counts
         this.readAxis();
       }
       const { axisX } = this;
-      const [from, to] = span(axisX.placeOf(range[0]), axisX.placeOf(range[1]));
-      this.showSpan([from - axisX.half, to + axisX.half], linked);
+      const [x1, x2, start = 0, end = 0] = range;
+      const [from, to] = span(axisX.placeOf(x1), axisX.placeOf(x2));
+      this.showSpan([from - axisX.half + start, to + axisX.half + end], linked);
     } else {
       this.setZoomView(null, linked);
     }
