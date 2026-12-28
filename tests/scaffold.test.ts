@@ -28,7 +28,8 @@ function run(command: string, ...args: string[]): Promise<{ code: number; output
     });
   });
 }
-const scaffold = (name: string) => run('node', 'bin/_new-chart.mjs', name);
+const SCRIPT = 'bin/_new-chart.mjs';
+const scaffold = (name: string) => run('node', SCRIPT, name);
 /** Every file of the copy with its content, to show that a failed run left no trace. */
 function snapshot(): Record<string, string> {
   return Object.fromEntries(
@@ -74,6 +75,31 @@ afterAll(() => rmSync(dir, { recursive: true, force: true }));
 
 // In order, and before the checks below: they grade the two charts written here.
 describe('bin/new chart writes', () => {
+  it.each(['tests/funnel.test.ts', 'src/cdn.ts'])(
+    'does not overwrite what somebody saves meanwhile (%s)',
+    async (file) => {
+      // It formats between reading and writing: that is when they save.
+      const tools = mkdtempSync(join(tmpdir(), 'cybercore-charts-tools-'));
+      const { output: bun } = await run('bun', '-p', 'process.execPath');
+      const editor = `#!/bin/sh\necho '// mine' >> ${file}\nexec '${bun.trim()}' "$@"\n`;
+      writeFileSync(join(tools, 'bun'), editor, { mode: 0o755 });
+      const before = snapshot();
+      const path = `${tools}:${process.env['PATH']}`;
+      const { code, output } = await run('env', `PATH=${path}`, 'node', SCRIPT, 'funnel');
+      const mine = readFileSync(join(dir, file), 'utf8');
+      const original = before[file];
+      if (original === undefined) rmSync(join(dir, file));
+      else writeFileSync(join(dir, file), original);
+      rmSync(tools, { recursive: true });
+      expect(output).toContain(file);
+      expect(output).toContain('Nothing was written');
+      expect(code).toBe(1);
+      expect(mine).toMatch(/\/\/ mine\n$/);
+      expect(mine.replaceAll('// mine\n', '')).toBe(original ?? '');
+      expect(snapshot()).toEqual(before);
+    }
+  );
+
   // The last registry it writes: everything before it has to be undone.
   it('takes back what it wrote when a file cannot be written, and works once it can', async () => {
     const before = snapshot();

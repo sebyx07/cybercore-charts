@@ -287,6 +287,54 @@ describe.concurrent('bin/repo-guards: CI runs the whole gate', () => {
   });
 });
 
+describe.concurrent('bin/repo-guards: the files agents read', () => {
+  /** Runs the guards with one more file, and a grep that fails when an argument matches `pattern`. */
+  async function guardsWith(files: Record<string, string>, pattern: string): Promise<Result> {
+    const dir = copy();
+    for (const [path, text] of Object.entries(files)) {
+      mkdirSync(dirname(join(dir, path)), { recursive: true });
+      writeFileSync(join(dir, path), text);
+    }
+    const tools = mkdtempSync(join(work, 'grep-'));
+    const fails = `for a; do case "$a" in ${pattern}) echo "grep: $a" >&2; exit 2 ;; esac; done`;
+    const grep = `#!/bin/sh\n${fails}\nexec /usr/bin/grep "$@"\n`;
+    writeFileSync(join(tools, 'grep'), grep, { mode: 0o755 });
+    await new Promise((done) => execFile('git', ['init', '--quiet', '--template=', dir], done));
+    return runWith({ PATH: `${tools}:${env['PATH']}` }, dir, 'bin/repo-guards');
+  }
+  /** What grep on macOS does not have */
+  const PERL = '-*P*';
+
+  it('cannot hold an invisible character, also where grep has no -P', async ({ expect }) => {
+    const invisible = [0x200b, 0x200c, 0x200d, 0x202a, 0x202b, 0x202c, 0x202d, 0x202e, 0x2060]
+      .concat([0x2066, 0x2067, 0x2068, 0x2069, 0xfeff])
+      .map((code) => `U+${code.toString(16)} ${String.fromCodePoint(code)}`);
+    const text = ['visible … – — ’ é', ...invisible].join('\n');
+    const { code, output } = await guardsWith({ '.claude/a.md': text }, PERL);
+    expect(invisible.filter((line) => !output.includes(line))).toEqual([]);
+    expect(output).not.toContain('visible …');
+    expect(code).toBe(1);
+    expect(await guardsWith({}, PERL)).toMatchObject({ code: 0 });
+  });
+
+  it('are found whatever they are called', async ({ expect }) => {
+    const files = {
+      '.claude/skills/résumé/SKILL.md': '<!-- a -->',
+      '.claude/a "b"\n.md': '<!-- b -->',
+    };
+    const { code, output } = await guardsWith(files, PERL);
+    expect(output).toContain('<!-- a -->');
+    expect(output).toContain('<!-- b -->');
+    expect(code).toBe(1);
+  });
+
+  it('are not passed as clean by a grep that cannot read them', async ({ expect }) => {
+    const { code, output } = await guardsWith({}, 'llms.txt');
+    expect(output).toContain('could not be searched');
+    expect(code).toBe(1);
+  });
+});
+
 // A copy whose steps are one-line stand-ins, so the runner is tested without the real tools.
 function runner(...rows: string[]): string {
   const dir = copy({
@@ -502,6 +550,19 @@ describe.concurrent('bin/check files and changed', () => {
     expect(output).toBe(
       "guards\ttrue\nformat:check\tbun fmt --no-script --check 'docs/edited one.md' 'docs/new.md'\n"
     );
+  });
+
+  it('changed says which staged content it did not see', async ({ expect }) => {
+    const dir = await repository({ 'docs/restored.md': 'a\n', 'docs/same.md': 'a\n' });
+    const git = (...args: string[]) =>
+      new Promise((done) => execFile('git', args, { cwd: dir, env }, done));
+    for (const file of ['docs/restored.md', 'docs/gone.md']) writeFileSync(join(dir, file), 'b\n');
+    await git('add', 'docs');
+    writeFileSync(join(dir, 'docs/restored.md'), 'a\n');
+    rmSync(join(dir, 'docs/gone.md'));
+    const { code, output } = await run(dir, 'bin/check', 'changed');
+    expect(output).toMatch(/not graded, staged .*: docs\/gone\.md docs\/restored\.md \n/);
+    expect(code).toBe(0);
   });
 
   it('changed exits 75 where there is no origin/main', async ({ expect }) => {

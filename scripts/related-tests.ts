@@ -13,6 +13,7 @@ const paths = process.argv.slice(list ? 3 : 2);
 
 /** Tests that run these files instead of importing them */
 const RUN_BY: Record<string, RegExp> = {
+  'tests/bin-scripts.test.ts': /^bin\//,
   'tests/gate.test.ts':
     /^(bin\/(_dx\.sh|check|docs-check|repo-guards)|\.github\/.+|scripts\/(visual\.sh|related-tests\.ts))$/,
   'tests/scaffold.test.ts': /^bin\/(_new-chart\.mjs|new)$/,

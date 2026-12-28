@@ -8,8 +8,8 @@
 #   bin/check fast              inner loop: guards, lint, format, typecheck and unit tests
 #   bin/check files <path>…     only the named files: lint, format and types of each, and the unit
 #                               tests whose imports reach them
-#   bin/check changed           the same for every file that differs from origin/main (committed,
-#                               uncommitted or new), and the guards
+#   bin/check changed           the same for every file whose working copy differs from origin/main
+#                               (committed, uncommitted or new), and the guards
 #   bin/check --list            the steps as "name <tab> shard <tab> needs <tab> command"; with a
 #                               tier (`bin/check changed --list`), what that one would run
 #   -v, --verbose               also print the output of steps that pass (always on in CI)
@@ -166,6 +166,7 @@ add_file_steps() {
   [ "${#tested[@]}" -eq 0 ] || add_step test '' "bun scripts/related-tests.ts ${tested[*]@Q}"
 }
 
+staged=''
 mode="${1:-full}"
 case "$mode" in
   full)
@@ -200,6 +201,8 @@ case "$mode" in
       git diff -z --name-only --diff-filter=d "$base"
       git ls-files -z --others --exclude-standard
     )
+    # The tools read the working copy: what is staged can be something else.
+    staged="$(git status --porcelain | sed -n 's/^[MARCT][MDT] //p' | tr '\n' ' ')"
     add_steps step guards
     add_file_steps "${paths[@]}"
     ;;
@@ -239,7 +242,8 @@ case " ${needs[*]} " in
 esac
 
 count="${#names[@]}"
-logs="$(mktemp -d)"
+logs="$(mktemp -d)" ||
+  env_missing 'mktemp cannot make a temporary directory' 'point TMPDIR to one that exists'
 state=() pids=() started=() elapsed=() status=()
 for ((i = 0; i < count; i++)); do state[i]=waiting; done
 running=0
@@ -386,6 +390,7 @@ for ((i = 0; i < count; i++)); do
   work=$((work + ${elapsed[i]:-0}))
 done
 
+if [ -n "$staged" ]; then printf '  not graded, staged with a content the working copy does not have: %s\n' "$staged"; fi
 if [ "$passed" -gt 0 ] && [ "$passed" -eq "$count" ]; then
   printf 'bin/check %s: GREEN (%ss, %ss of work)\n' "$mode" "$(seconds "$total")" "$(seconds "$work")"
   exit 0

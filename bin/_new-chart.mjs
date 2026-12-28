@@ -619,10 +619,18 @@ for (const [file, text] of output) {
 const written = [];
 try {
   for (const [file, text] of output) {
+    const original = originals.get(file);
+    if (original !== undefined && read(file) !== original) {
+      throw new Error(`${file} has just changed`);
+    }
     written.push(file);
-    writeFileSync(at(file), text);
+    // wx: fails on a file that has appeared since
+    writeFileSync(at(file), text, { flag: original === undefined ? 'wx' : 'w' });
   }
 } catch (error) {
+  if (error.code === 'EEXIST') {
+    written.pop();
+  }
   for (const file of written) {
     const original = originals.get(file);
     if (original === undefined) {
