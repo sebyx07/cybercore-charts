@@ -14,6 +14,8 @@ Each section below becomes that version's GitHub Release notes.
 
 ## [Unreleased]
 
+## [1.1.0] - 2026-12-28
+
 ### Added
 
 - `SankeyChart`: flows between nodes as ribbons, left to right or top to bottom.
@@ -438,7 +440,8 @@ Initial release.
 - TypeScript types for every option.
 - Demo site and `llms.txt`.
 
-[Unreleased]: https://github.com/sebyx07/cybercore-charts/compare/v1.0.1...HEAD
+[Unreleased]: https://github.com/sebyx07/cybercore-charts/compare/v1.1.0...HEAD
+[1.1.0]: https://github.com/sebyx07/cybercore-charts/compare/v1.0.1...v1.1.0
 [1.0.1]: https://github.com/sebyx07/cybercore-charts/compare/v1.0.0...v1.0.1
 [1.0.0]: https://github.com/sebyx07/cybercore-charts/compare/v0.3.0...v1.0.0
 [0.3.0]: https://github.com/sebyx07/cybercore-charts/compare/v0.2.0...v0.3.0

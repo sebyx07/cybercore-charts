@@ -1,6 +1,6 @@
 {
   "name": "cybercore-charts",
-  "version": "1.0.1",
+  "version": "1.1.0",
   "type": "module",
   "packageManager": "bun@1.5.0",
   "description": "Zero-dependency cyberpunk SVG charts, from sparkline to Sankey: live data, annotations and accessibility built in. React, Ember and custom-element adapters.",
