@@ -22,7 +22,8 @@
 #      VERSION constant in src/, name the version in package.json, so a copied CDN URL is the
 #      release the docs describe.
 #   6. Workflows: every third-party action is pinned to a full commit SHA.
-#   7. Toolchain: package.json "packageManager" pins one exact bun version and nothing repeats it;
+#   7. Scaffold: no "TODO:" that bin/new wrote is left in what people read or import.
+#   8. Toolchain: package.json "packageManager" pins one exact bun version and nothing repeats it;
 #      bun.lock is the only lockfile.
 #
 # Exit: 0 clean · 1 a guard failed (each failure names the file and the fix).
@@ -41,8 +42,12 @@ fail() {
   failures=$((failures + 1))
 }
 
-# uncommented <file> — the file without its comment-only lines (nothing when it is missing).
-uncommented() { [ -f "$1" ] && grep -vE '^[[:space:]]*#' "$1"; }
+# uncommented <workflow> — the file without its comment-only lines (nothing when it is missing).
+declare -A workflow=()
+for file in "$ci" "$release"; do
+  [ ! -f "$file" ] || workflow[$file]=$(grep -vE '^[[:space:]]*#' "$file")
+done
+uncommented() { [ -z "${workflow[$1]:-}" ] || printf '%s\n' "${workflow[$1]}"; }
 
 # Reads all of its input (unlike grep -q), so the writer never dies of SIGPIPE
 # and trips pipefail: true when a line matches the extended regex $1.
@@ -64,6 +69,7 @@ test|bun run --silent test
 docs|bin/docs-check
 build|bun run --silent build
 check:size|bun run --silent check:size
+check:cdn|bun run --silent check:cdn
 check:package|bun run --silent check:package
 build:demo|bun run --silent build:demo
 test:visual|bun run --silent test:visual
@@ -72,23 +78,25 @@ test:behaviour|bun run --silent test:behaviour'
 # What those steps run, as package.json writes it: a step whose script does nothing checks nothing.
 # A script that calls others: those too.
 read -r -d '' GATE_SCRIPTS <<'TXT'
-lint|eslint .
-format:check|prettier --check \"**/*.{ts,tsx,js,mjs,cjs,scss,json,md,yml,yaml}\"
+lint|bun lint --no-script . && bun run --silent lint:leaks
+lint:leaks|eslint --quiet --config eslint.leaks.config.js src/react demo/src
+format:check|bun fmt --no-script --check .
 lint:workflows|scripts/lint-workflows.sh
 audit|bun audit --audit-level=low
 typecheck|bun run --parallel --no-exit-on-error 'typecheck:*'
-typecheck:src|tsc -p tsconfig.json
-typecheck:ember|tsc -p tsconfig.ember.json
-typecheck:test|tsc -p tsconfig.test.json
-typecheck:node|tsc -p tsconfig.node.json
-typecheck:demo|tsc -p demo/tsconfig.json
-typecheck:demo-node|tsc -p demo/tsconfig.node.json
-test|vitest run
+typecheck:src|bun check --no-script -p tsconfig.json
+typecheck:ember|bun check --no-script -p tsconfig.ember.json
+typecheck:test|bun check --no-script -p tsconfig.test.json
+typecheck:node|bun check --no-script -p tsconfig.node.json
+typecheck:demo|bun check --no-script -p demo/tsconfig.json
+typecheck:demo-node|bun check --no-script -p demo/tsconfig.node.json
+test|bun test --parallel --timeout=60000
 build|bun run --silent build:lib && bun run --silent build:umd && bun run --silent build:umd:min
 build:lib|vite build && node scripts/build-types.ts
 build:umd|vite build --mode umd
 build:umd:min|vite build --mode umd-min
 check:size|node scripts/check-size.ts
+check:cdn|node scripts/check-cdn.ts
 check:package|node scripts/check-package.ts
 build:demo|vite build --config demo/vite.config.ts
 test:visual|scripts/visual.sh pages
@@ -96,14 +104,19 @@ test:behaviour|scripts/visual.sh behaviour
 TXT
 
 plan=$(bin/check --list) || fail "bin/check --list failed" "It prints the steps of the gate, one per line."
+# In bash alone from here to the next check: tests/gate.test.ts runs this file about 100 times.
+declare -A planned=() scripts=()
+while IFS='|' read -r name _ _ command; do planned[$name]="$command"; done <<<"${plan//$'\t'/|}"
 while IFS='|' read -r step command; do
-  awk -F '\t' -v step="$step" -v command="$command" '$1 == step && $4 == command { found = 1 } END { exit !found }' <<<"$plan" ||
+  [ "${planned[$step]:-}" = "$command" ] ||
     fail "bin/check does not run the step '$step'" "Restore its row in STEPS, with the command: $command"
 done <<<"$REQUIRED_STEPS"
-scripts=$(sed -n '/^  "scripts": {$/,/^  }/p' package.json)
+while IFS= read -r line; do
+  # Defined twice, a script is both bodies here and matches neither.
+  if [[ $line =~ ^\ {4}\"([^\"]+)\":\ \"(.*)\",?$ ]]; then scripts[${BASH_REMATCH[1]}]+="${BASH_REMATCH[2]}"; fi
+done < <(sed -n '/^  "scripts": {$/,/^  }/p' package.json)
 while IFS='|' read -r script body; do
-  # Defined twice, it is two lines here and matches neither.
-  [ "$(sed -nE "s/^    \"$script\": \"(.*)\",?\$/\\1/p" <<<"$scripts")" = "$body" ] ||
+  [ "${scripts[$script]:-}" = "$body" ] ||
     fail "package.json's \"$script\" script is not what the gate pins" "The gate runs it. Restore: \"$script\": \"$body\"
 Or, when the change is meant, change the same text in bin/repo-guards."
 done <<<"$GATE_SCRIPTS"
@@ -211,6 +224,8 @@ if [ -f "$release" ]; then
   publish_step='        run: npm publish --provenance --access public --tag "$DIST_TAG" --ignore-scripts'
   { grep -qxF -- "$publish_step" <<<"$publish" && [ "$(grep -cE '^[[:space:]-]*if:' <<<"$publish")" = 1 ]; } ||
     fail "$release does not publish the package" "The job 'publish' has one condition, its own, none on a step, and runs: ${publish_step#"${publish_step%%[! ]*}"}"
+  [ "$(grep -oE 'bun run (build|check:cdn)$|npm publish' <<<"$publish" | tr '\n' ',')" = 'bun run build,bun run check:cdn,npm publish,' ] ||
+    fail "$release can publish a file that the site's CDN snippet does not match" "The job 'publish' runs, in this order: bun run build, bun run check:cdn, npm publish."
   uncommented "$release" | matches 'NPM_TOKEN|NODE_AUTH_TOKEN' &&
     fail "$release uses an npm token" "Publishing is npm trusted publishing (OIDC, id-token: write): no token secret."
 fi
@@ -313,7 +328,12 @@ hits=$(grep -nE '^[[:space:]]*(-[[:space:]]+)?uses:' .github/workflows/*.yml /de
 [ -z "$hits" ] || fail "action not pinned to a full commit SHA" "$hits
 Look the SHA up: gh api repos/<owner>/<action>/git/ref/tags/<tag> --jq .object.sha  (keep the tag as a trailing comment)."
 
-# 7. Toolchain.
+# 7. Scaffold.
+hits=$(grep -rnF 'TODO:' src demo/src README.md llms.txt CHANGELOG.md 2>/dev/null | cut -c1-160)
+[ -z "$hits" ] || fail "text of bin/new is not written yet" "$hits
+Replace each TODO: it would show up in the docs, on the site and in search results."
+
+# 8. Toolchain.
 grep -qE '^[[:space:]]*"packageManager"[[:space:]]*:[[:space:]]*"bun@[0-9]+\.[0-9]+\.[0-9]+",?$' package.json ||
   fail 'package.json does not pin bun exactly' 'Set "packageManager": "bun@x.y.z": bin/setup, CI and the devcontainer read it.'
 hits=$(grep -nE '^[^#]*(bun-version|bun@[0-9]+\.[0-9]|bun-v[0-9])' .github/workflows/*.yml .devcontainer/* bin/* /dev/null 2>/dev/null | cut -c1-160)

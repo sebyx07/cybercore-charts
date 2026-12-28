@@ -1,0 +1,10 @@
+#!/usr/bin/env bash
+# Formatting and lint of what is staged, as it is staged (about a second). It changes nothing.
+# ACTIVATE IT, with pre-push (once, per clone): git config core.hooksPath .githooks
+set -euo pipefail
+cd "$(dirname "$0")/.."
+# shellcheck source=bin/_dx.sh
+source bin/_dx.sh
+use_bun require
+bun fmt --no-script --check --staged --no-error-on-unmatched-pattern
+bun lint --no-script --staged --no-error-on-unmatched-pattern

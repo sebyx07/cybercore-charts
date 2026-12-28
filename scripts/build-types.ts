@@ -2,7 +2,7 @@
 // generator): one self-contained declaration tree per module format, so `import` and
 // `require` consumers each get types in their own module kind under any moduleResolution.
 //
-//   node scripts/build-types.ts      (part of `npm run build:lib`)
+//   node scripts/build-types.ts      (part of `bun run build:lib`)
 //
 // dist/index.d.ts, dist/{react,ember,element}/index.d.ts, dist/element/auto.d.ts   ESM ("import")
 // dist/index.d.cts, dist/{react,element}/index.d.cts, dist/element/auto.d.cts      CJS ("require")

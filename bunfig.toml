@@ -11,5 +11,7 @@ minimumReleaseAge = 1123200
 minimumReleaseAgeExcludes = ["cybercore-css"]
 
 [test]
-# `bun test` is bun's own runner and half-runs this suite, which is Vitest's: make it say so.
-preload = ["./scripts/no-bun-test.ts"]
+# The Playwright specs in tests/visual/ run in a browser: scripts/visual.sh.
+root = "tests"
+pathIgnorePatterns = ["tests/visual/**"]
+preload = ["./scripts/ember-modules.ts"]

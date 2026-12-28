@@ -15,8 +15,8 @@
 //    - "./ember", "./styles" and "./package.json" resolve;
 //    - a TypeScript consumer type-checks against every entry, as ESM and as CommonJS under
 //      `moduleResolution: nodenext`, and under `moduleResolution: bundler`.
-//    The bun project runs the import, require and resolve probes; the rest does not depend on
-//    who unpacked the tarball.
+//    Both projects run the import, require and resolve probes. The rest does not depend on who
+//    unpacked the tarball: it runs in bun's, which is there first.
 import { execFile } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -196,24 +196,13 @@ try {
     );
     return dir;
   };
-  const app = consumer('npm');
-  const bunApp = consumer('bun');
-  await Promise.all([
-    run(
-      'npm',
-      [
-        'install',
-        '--no-audit',
-        '--no-fund',
-        '--ignore-scripts',
-        '--prefer-offline',
-        tarball,
-        ...peers,
-      ],
-      app
-    ),
-    run('bun', ['add', '--ignore-scripts', tarball, ...peers], bunApp),
-  ]);
+  const npmApp = consumer('npm');
+  const app = consumer('bun');
+  const npmFlags = ['--no-audit', '--no-fund', '--ignore-scripts', '--prefer-offline'];
+  const npmInstall = check('npm installs the tarball next to the peers', () =>
+    run('npm', ['install', ...npmFlags, tarball, ...peers], npmApp)
+  );
+  await run('bun', ['add', '--ignore-scripts', tarball, ...peers], app);
 
   const probes: Record<string, string> = {
     'import ".", "./react" and "./element"': `
@@ -236,6 +225,13 @@ try {
       if (!require('${pkg.name}/react').CyberLineChart) throw new Error('CyberLineChart is missing');
       if (typeof require('${pkg.name}/element').defineCyberChart !== 'function') throw new Error('defineCyberChart is missing');
       require('${pkg.name}/element/auto');
+      let message = 'a chart was created without a DOM';
+      try {
+        core.createChart('line', '#chart', { data: [] });
+      } catch (error) {
+        message = error.message;
+      }
+      if (!message.includes('requires a DOM')) throw new Error(message);
     `,
     'resolve "./ember", "./styles", "./package.json"': `
       for (const s of ['${pkg.name}/ember', '${pkg.name}/styles', '${pkg.name}/package.json']) {
@@ -243,13 +239,18 @@ try {
       }
     `,
   };
-  const checks = [app, bunApp].flatMap((dir) =>
+  const probe = (dir: string, installer: string) =>
     Object.entries(probes).map(([name, code]) =>
-      check(`${name} (installed with ${dir === app ? 'npm' : 'bun'})`, () =>
+      check(`${name} (installed with ${installer})`, () =>
         run(process.execPath, ['--input-type=module', '-e', code], dir)
       )
-    )
-  );
+    );
+  const checks = [
+    ...probe(app, 'bun'),
+    npmInstall.then(async () => {
+      await Promise.all(probe(npmApp, 'npm'));
+    }),
+  ];
 
   // The CDN bundle in a <script>-like global scope, no module system.
   const umdPath = join(app, 'node_modules', pkg.name, 'dist/cybercore-charts.umd.min.js');

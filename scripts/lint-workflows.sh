@@ -20,7 +20,7 @@ status=0
 
 "${in_repo[@]}" "$ACTIONLINT" -color || status=1
 
-mapfile -t shell_scripts < <(grep -lE '^#!.*\bbash$' bin/* scripts/*.sh)
+mapfile -t shell_scripts < <(grep -lE '^#!.*\bbash$' bin/* scripts/*.sh .githooks/*)
 "${in_repo[@]}" --entrypoint shellcheck "$ACTIONLINT" -x "${shell_scripts[@]}" || status=1
 
 if command -v pipx >/dev/null; then
