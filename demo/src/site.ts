@@ -16,6 +16,7 @@ export const API_URL = `${REPO_URL}#readme`;
 export const CSS_URL = 'https://sebyx07.github.io/cybercore-css';
 export const CSS_NPM_URL = 'https://www.npmjs.com/package/cybercore-css';
 export const MAINTAINER_URL = 'https://developerz.ai';
+export const OWNER_URL = 'https://sebyx07.com/projects/cybercore-charts';
 
 /** The families cybercore-css names in its font tokens. */
 export const FONTS_HREF =
