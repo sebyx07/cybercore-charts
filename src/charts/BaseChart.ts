@@ -600,7 +600,8 @@ export abstract class BaseChart<
     }
   }
 
-  private itemFor(target: EventTarget | null): ChartItem | null {
+  /** @internal */
+  protected itemFor(target: EventTarget | null): ChartItem | null {
     // The page and the document can be a target too, and have no closest()
     const el = (target as Partial<Element> | null)?.closest?.(`[${ITEM_ATTRIBUTE}]`);
     return (el && this.svg?.contains(el) && this.itemOf.get(el)) || null;

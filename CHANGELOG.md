@@ -111,6 +111,8 @@ Each section below becomes that version's GitHub Release notes.
   the value moves.
 - Ember: `onWillDestroy` is also called when removing an argument replaces the
   chart.
+- Demo: the React code of the gallery compiles in a TypeScript project. A third
+  of the recipes did not.
 
 ## [1.0.1] - 2026-12-28
 

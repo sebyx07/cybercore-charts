@@ -78,7 +78,8 @@ const flows = (rows: Array<[source: string, target: string, value: number]>) =>
 
 /** A time in nanoseconds, in the unit that reads best. */
 const duration = code(
-  '(ns) => (ns < 1e3 ? `${ns} ns` : ns < 1e6 ? `${ns / 1e3} µs` : `${ns / 1e6} ms`)',
+  // An axis hands over numbers and names, so TypeScript wants to know which
+  '(ns) => (Number(ns) < 1e3 ? `${ns} ns` : Number(ns) < 1e6 ? `${Number(ns) / 1e3} µs` : `${Number(ns) / 1e6} ms`)',
   (ns: number) => (ns < 1e3 ? `${ns} ns` : ns < 1e6 ? `${ns / 1e3} µs` : `${ns / 1e6} ms`)
 );
 

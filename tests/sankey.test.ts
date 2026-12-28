@@ -289,6 +289,44 @@ describe('interaction', () => {
     expect(links[1].data.link).toBe(power[4]);
   });
 
+  describe('beside a thin ribbon', () => {
+    const thin = [1, 2, 3].map((value) => link('A', 'B', value));
+    const areas = (el: Element) => all(el, '.cyber-chart__hits path');
+
+    it('is under all ribbons, so none takes the pointer from another that is drawn there', () => {
+      const { el, chart } = draw([thin[0], link('A', 'B', 10_000), ...thin.slice(1)]);
+      const ribbons = all(el, LINK);
+      const taken = ribbons.map((ribbon) => ribbon.getAttribute('pointer-events'));
+      expect(taken).toEqual(['fill', 'all', 'fill', 'fill']);
+      expect(ribbons[1].getAttribute('stroke-width')).toBe('1');
+      expect(areas(el)).toHaveLength(3);
+      expect(all(el, `.cyber-chart__hits path, ${LINK}`).slice(3)).toEqual(ribbons);
+      chart.setOptions({ data: [link('A', 'B', 1)] });
+      expect(areas(el)).toHaveLength(0);
+    });
+
+    it('stands for the ribbon it follows: pointer, click, and the arrow keys from there', () => {
+      const { el, chart } = draw([link('A', 'B', 10_000), ...thin]);
+      const heard: unknown[] = [];
+      for (const type of ['segmentHover', 'segmentClick'] as const) {
+        chart.on<SankeyLinkEvent>(type, ({ data }) => heard.push(type, data.link));
+      }
+      const area = areas(el)[1];
+      expect(area.getAttribute('d')).toBe(all(el, LINK)[2].getAttribute('d'));
+      hover(area);
+      area.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+      expect(heard).toEqual(['segmentHover', thin[1], 'segmentClick', thin[1]]);
+      const down = new MouseEvent('mousedown', { bubbles: true, cancelable: true });
+      area.dispatchEvent(down);
+      // Or the browser moves the focus on, to the chart
+      expect(down.defaultPrevented).toBe(true);
+      expect(document.activeElement).toBe(all(el, LINK)[2]);
+      press(document.activeElement!, 'ArrowRight');
+      expect(document.activeElement?.getAttribute('aria-label')).toContain('A to B: 3');
+      expect(all(el, '.cyber-chart__hits [tabindex]')).toHaveLength(0);
+    });
+  });
+
   it('shows value and share in the tooltip, or what the formatter returns', () => {
     const tooltip = () => document.querySelector('[role="tooltip"]')?.textContent;
     hover(item(draw(power).el, 'Grid to Homes'));

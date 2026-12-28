@@ -25,6 +25,7 @@ import { LABEL_GAP, labelHeight, NAME_SIZE, placeLabels, VALUE_SIZE } from './sa
 import { linePath, nodePath, placeFlow, planFlow, ribbonPath } from './sankey-layout';
 import { isPresent } from './series';
 
+import type { ChartItem } from './BaseChart';
 import type {
   SankeyChartOptions,
   SankeyData,
@@ -206,6 +207,8 @@ export class SankeyChart extends BaseChart<ResolvedSankeyOptions, SankeyLink[] |
   private nodeMarks: Mark[] = [];
   private linkMarks: Mark[] = [];
   private marks: Mark[] = [];
+  /** The link that each wider shape under the thin ones stands for */
+  private linkOf = new WeakMap<EventTarget, SVGElement>();
   /** Every row of lights, with its place in the pattern */
   private rows: Array<{ element: SVGElement; phase: number }> = [];
   /** Milliseconds that the lights have been moving */
@@ -376,11 +379,17 @@ export class SankeyChart extends BaseChart<ResolvedSankeyOptions, SankeyLink[] |
   private drawFlow(before: Left[] | null, now: number): void {
     const { width, height, classPrefix: prefix, orientation } = this.options;
     const vertical = orientation === 'vertical';
+    const hits = createGroup(`${prefix}__hits`);
+    // As a press on the link itself does
+    hits.addEventListener('mousedown', (event) => {
+      event.preventDefault();
+      this.linkOf.get(event.target as Element)?.focus({ preventScroll: true });
+    });
     const links = createGroup(`${prefix}__links`);
     const lights = createOverlay(`${prefix}__lights`);
     const nodes = createGroup(`${prefix}__nodes`);
     const labels = createOverlay(`${prefix}__labels`);
-    this.chartArea?.append(links, lights, nodes, labels);
+    this.chartArea?.append(hits, links, lights, nodes, labels);
 
     const { top, right, bottom, left } = this.getPadding();
     const [long, wide] = vertical ? [height, width] : [width, height];
@@ -430,11 +439,11 @@ export class SankeyChart extends BaseChart<ResolvedSankeyOptions, SankeyLink[] |
         ribbonPath(at, vertical)
       );
       setAttributes(mark.element, {
-        stroke: thin ? 'transparent' : paint,
-        'stroke-width': thin ? round(THIN - place[0], 2) : 1,
-        'pointer-events': 'all',
+        stroke: thin ? 'none' : paint,
+        'stroke-width': 1,
+        'pointer-events': thin ? 'fill' : 'all',
       });
-      return mark;
+      return thin ? this.widen(mark, hits) : mark;
     });
     this.nodeMarks = this.nodes.map(({ id, color }, index) =>
       draw(
@@ -459,6 +468,20 @@ export class SankeyChart extends BaseChart<ResolvedSankeyOptions, SankeyLink[] |
       this.enter(before, now);
     }
     this.startLoop(lights);
+  }
+
+  /** Gives a thin link more room for the pointer, under all links: one that is drawn there wins */
+  private widen(mark: Mark, hits: SVGGElement): Mark {
+    const { element, place, draw } = mark;
+    const hit = hits.appendChild(createSVGElement('path', { fill: 'none' }));
+    setAttributes(hit, { 'stroke-width': round(THIN - place[0], 2), 'pointer-events': 'all' });
+    this.linkOf.set(hit, element);
+    const follow = (at: number[]) => {
+      draw(at);
+      hit.setAttribute('d', element.getAttribute('d') ?? '');
+    };
+    follow(place);
+    return { ...mark, draw: follow };
   }
 
   /** Nodes from the first column to the last, each followed by the links that leave it */
@@ -895,6 +918,11 @@ export class SankeyChart extends BaseChart<ResolvedSankeyOptions, SankeyLink[] |
         this.applyGlow(this.linkMarks[index].element);
       },
     });
+  }
+
+  /** @internal */
+  protected override itemFor(target: EventTarget | null): ChartItem | null {
+    return super.itemFor((target && this.linkOf.get(target)) ?? target);
   }
 
   /** Registers a node as a point of the flow, or a link as a segment */

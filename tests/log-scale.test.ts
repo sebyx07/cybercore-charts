@@ -12,7 +12,7 @@ import { logExtent, logTicks, tickLabels } from '../src/charts/ticks';
 
 import { markup, mount, numbers, resetDocument, texts } from './helpers/dom';
 
-import type { DataPoint } from '../src/types';
+import type { DataPoint, ScatterPoint } from '../src/types';
 
 const quiet = { animate: false, locale: 'en-US', glow: false } as const;
 /** A plot of 300 by 300 pixels: 100 for each power of ten from 1 to 1000 */
@@ -234,6 +234,18 @@ describe('ScatterChart', () => {
     expect(el.querySelectorAll('.cyber-chart__marker')).toHaveLength(4);
     expect(el.querySelectorAll('tbody tr')).toHaveLength(6);
     expect(markup(el)).not.toMatch(/NaN|Infinity/);
+  });
+
+  it('gives a point without a place no say in the axes or the sizes of the others', () => {
+    const draw = (extra: ScatterPoint[], axes: 'xAxis' | 'yAxis') => {
+      const el = mount();
+      const data = [{ x: 1, y: 1, size: 1 }, { x: 2, y: 2, size: 4 }, ...extra]; // prettier-ignore
+      new ScatterChart(el, { ...quiet, [axes]: { scale: 'log' }, data });
+      const marks = [...el.querySelectorAll('.cyber-chart__marker')];
+      return [...marks.map((mark) => mark.getAttribute('d')), ticks(el, 'x-axis'), ticks(el)];
+    };
+    expect(draw([{ x: 1e6, y: 0, size: 1e4 }], 'yAxis')).toEqual(draw([], 'yAxis'));
+    expect(draw([{ x: -3, y: 1e6, size: 1e4 }], 'xAxis')).toEqual(draw([], 'xAxis'));
   });
 
   it('keeps whole markers inside the plot, and its ticks apart', () => {

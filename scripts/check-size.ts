@@ -54,7 +54,7 @@ const IMPORT_BUDGETS: Record<string, { from: string; gzipBudget: number }> = {
   ScatterChart: { from: CORE, gzipBudget: 16.8 * 1024 },
   TreemapChart: { from: CORE, gzipBudget: 12.2 * 1024 },
   // Columns, order and lanes of the flow, ways back, labels that find a free place, moving lights.
-  SankeyChart: { from: CORE, gzipBudget: 18.2 * 1024 },
+  SankeyChart: { from: CORE, gzipBudget: 18.6 * 1024 },
   // A time axis, stacked items, statuses with a legend, progress, a now line and annotations.
   TimelineChart: { from: CORE, gzipBudget: 19 * 1024 },
   // One React component brings one chart: the wrappers are marked pure for bundlers.

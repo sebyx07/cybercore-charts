@@ -78,9 +78,10 @@ const PACK = 24;
 
 /**
  * A long list of alike records as value rows and one `map`, several rows to a
- * line: `[['Mon', 4], ['Tue', 9]].map(([x, y]) => ({ x, y }))`.
+ * line: `[['Mon', 4], ['Tue', 9]].map(([x, y]) => ({ x, y }))`. TypeScript needs to be told what is
+ * in a row, or every value in it can be any of them.
  */
-function packedRows(items: unknown[], pad: string, inner: string): string | null {
+function packedRows(items: unknown[], pad: string, inner: string, typed: boolean): string | null {
   const [first] = items;
   if (items.length <= PACK || !isRecord(first)) {
     return null;
@@ -111,14 +112,19 @@ function packedRows(items: unknown[], pad: string, inner: string): string | null
     }
     return first[key] instanceof Date ? `${key}: new Date(${key})` : key;
   };
-  return `${wrapList(rows, pad, inner)}.map(([${keys.join(', ')}]) => ({ ${keys.map(field).join(', ')} }))`;
+  const list = wrapList(rows, pad, inner);
+  const types = keys.map((_, column) => {
+    const found = new Set(rows.map((row) => (row[column] === null ? 'null' : typeof row[column])));
+    return [...found].join(' | ');
+  });
+  return `${typed ? `(${list} as [${types.join(', ')}][])` : list}.map(([${keys.join(', ')}]) => ({ ${keys.map(field).join(', ')} }))`;
 }
 
 /** Longest literal kept on one line. */
 const LINE = 88;
 
-/** Prints a value as a JavaScript literal: unquoted keys, single quotes. */
-export function toJs(value: unknown, indent = 0): string {
+/** Prints a value as a JavaScript literal, or a TypeScript one: unquoted keys, single quotes. */
+export function toJs(value: unknown, indent = 0, typed = false): string {
   const pad = '  '.repeat(indent);
   const inner = '  '.repeat(indent + 1);
 
@@ -149,8 +155,8 @@ export function toJs(value: unknown, indent = 0): string {
       return line.length + pad.length <= LINE ? line : wrapList(value, pad, inner);
     }
     return (
-      packedRows(value, pad, inner) ??
-      `[\n${value.map((item) => `${inner}${toJs(item, indent + 1)},`).join('\n')}\n${pad}]`
+      packedRows(value, pad, inner, typed) ??
+      `[\n${value.map((item) => `${inner}${toJs(item, indent + 1, typed)},`).join('\n')}\n${pad}]`
     );
   }
   if (isRecord(value)) {
@@ -163,7 +169,7 @@ export function toJs(value: unknown, indent = 0): string {
       return `{ ${entries.map(([name, item]) => `${key(name)}: ${toJs(item)}`).join(', ')} }`;
     }
     return `{\n${entries
-      .map(([name, item]) => `${inner}${key(name)}: ${toJs(item, indent + 1)},`)
+      .map(([name, item]) => `${inner}${key(name)}: ${toJs(item, indent + 1, typed)},`)
       .join('\n')}\n${pad}}`;
   }
   return 'undefined';
@@ -238,7 +244,7 @@ function jsxProp(name: string, value: unknown): string {
   if (typeof value === 'string') {
     return `${name}=${JSON.stringify(value)}`;
   }
-  return `${name}={${toJs(value, 3)}}`;
+  return `${name}={${toJs(value, 3, true)}}`;
 }
 
 export function reactSnippet(input: SnippetInput): string {
@@ -249,9 +255,10 @@ export function reactSnippet(input: SnippetInput): string {
     ...(input.height === null ? [] : [`style={{ height: ${input.height} }}`]),
   ];
 
-  return `import { ${component} } from 'cybercore-charts/react';
+  // A constant of its own needs the type: without it, a theme in it is any text
+  return `import { ${component}, type ${component}Props } from 'cybercore-charts/react';
 
-const ${input.dataKey} = ${toJs(input.data)};
+const ${input.dataKey}: ${component}Props['${input.dataKey}'] = ${toJs(input.data, 0, true)};
 
 export function Chart() {
   return (

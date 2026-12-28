@@ -727,12 +727,18 @@ export class LineChart extends ZoomChart<ResolvedLineOptions> {
       }
 
       // A fixed axis can cut the data: the line ends at the edge of the plot
-      const cut = !runs.flat().every(inside);
-      if (cut && !clip) {
+      const spots = runs.flat();
+      const lineCut = !spots.every(inside);
+      // The lower side of a stacked fill can be beyond it when the line is not
+      const fillCut = lineCut || !spots.every(({ x, y, base = y }) => inside({ x, y: base }));
+      if (fillCut && !clip) {
         clip = createClipPath(this.ref('clip'), createRect(0, 0, width, height));
         this.chartArea?.prepend(clip);
       }
-      for (const path of [plot.line, plot.area]) {
+      for (const [path, cut] of [
+        [plot.line, lineCut],
+        [plot.area, fillCut],
+      ] as const) {
         if (cut) {
           path?.setAttribute('clip-path', this.url('clip'));
         } else {

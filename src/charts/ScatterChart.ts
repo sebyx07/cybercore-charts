@@ -260,15 +260,20 @@ export class ScatterChart extends BaseChart<
     return this.options[axis].scale === 'log' && !(axis === 'xAxis' && this.timeFormat);
   }
 
-  /** The points of a series that both axes have a place for, in the units of the axes */
+  /** The points that both axes have a place for: like missing ones, no others count for the plot */
+  private placedPoints(): Plotted[] {
+    return this.points.filter(
+      ({ xValue, datum }) =>
+        Number.isFinite(this.unitOf('xAxis', xValue)) &&
+        Number.isFinite(this.unitOf('yAxis', datum.y))
+    );
+  }
+
+  /** Those of a series, in the units of the axes */
   private unitsOf(series: number): Array<[x: number, y: number]> {
-    return this.points
+    return this.placedPoints()
       .filter((point) => point.series === series)
-      .map((point): [number, number] => [
-        this.unitOf('xAxis', point.xValue),
-        this.unitOf('yAxis', point.datum.y),
-      ])
-      .filter(([x, y]) => Number.isFinite(x) && Number.isFinite(y));
+      .map((point) => [this.unitOf('xAxis', point.xValue), this.unitOf('yAxis', point.datum.y)]);
   }
 
   private colorOf(index: number): string {
@@ -299,17 +304,17 @@ export class ScatterChart extends BaseChart<
   // ==========================================================================
 
   /** Marker area is proportional to `size`; the largest size gets the maximum radius */
-  private assignRadii(plotWidth: number, plotHeight: number): number {
+  private assignRadii(points: Plotted[], plotWidth: number, plotHeight: number): number {
     const { pointRadius, maxRadius } = this.options;
     const limit = Math.max(pointRadius, Math.min(maxRadius, Math.min(plotWidth, plotHeight) / 7));
     let largestSize = 0;
-    for (const { datum } of this.points) {
+    for (const { datum } of points) {
       if (Number.isFinite(datum.size)) {
         largestSize = Math.max(largestSize, datum.size ?? 0);
       }
     }
     let largestRadius = pointRadius;
-    for (const point of this.points) {
+    for (const point of points) {
       const { size } = point.datum;
       point.radius =
         typeof size === 'number' && Number.isFinite(size) && largestSize > 0
@@ -330,7 +335,7 @@ export class ScatterChart extends BaseChart<
     length: number,
     margin: number
   ): [number, number] {
-    const units = values.map((value) => this.unitOf(axis, value)).filter(Number.isFinite);
+    const units = values.map((value) => this.unitOf(axis, value));
     let [min, max] = units.length > 0 ? extent(units) : [0, this.isLog(axis) ? 2 : 100];
     if (min === max) {
       // A lone value sits in the middle of the axis
@@ -358,10 +363,10 @@ export class ScatterChart extends BaseChart<
     return this.isLog(axis) ? logTicks(10 ** min, 10 ** max, count) : ticksWithin(min, max, count);
   }
 
-  private createXAxis(width: number, margin: number): Axis {
+  private createXAxis(points: Plotted[], width: number, margin: number): Axis {
     const { xAxis, locale } = this.options;
     const [min, max] = this.domain(
-      this.points.map((point) => point.xValue),
+      points.map((point) => point.xValue),
       'xAxis',
       width,
       margin
@@ -394,10 +399,10 @@ export class ScatterChart extends BaseChart<
     return { min, max, scale, ticks };
   }
 
-  private createYAxis(height: number, margin: number): Axis {
+  private createYAxis(points: Plotted[], height: number, margin: number): Axis {
     const { yAxis } = this.options;
     const [min, max] = this.domain(
-      this.points.map((point) => point.datum.y),
+      points.map((point) => point.datum.y),
       'yAxis',
       height,
       margin
@@ -455,12 +460,14 @@ export class ScatterChart extends BaseChart<
 
     // The names on the y axis decide where the plot starts
     let left = padding.left + legend.inset.left;
-    const yAxis = this.createYAxis(height, this.assignRadii(widthFrom(left), height) + EDGE_GAP);
+    const points = this.placedPoints();
+    const marginFor = (width: number) => this.assignRadii(points, width, height) + EDGE_GAP;
+    const yAxis = this.createYAxis(points, height, marginFor(widthFrom(left)));
     left = this.nameRoom + legend.inset.left;
     const width = widthFrom(left);
-    const xAxis = this.createXAxis(width, this.assignRadii(width, height) + EDGE_GAP);
+    const xAxis = this.createXAxis(points, width, marginFor(width));
     // Configured bounds zoom in: what lies outside is not drawn over the axes
-    const visible = this.points.filter((point) => {
+    const visible = points.filter((point) => {
       point.x = round(xAxis.scale(this.unitOf('xAxis', point.xValue)), 2);
       point.y = round(yAxis.scale(this.unitOf('yAxis', point.datum.y)), 2);
       return point.x >= 0 && point.x <= width && point.y >= 0 && point.y <= height;

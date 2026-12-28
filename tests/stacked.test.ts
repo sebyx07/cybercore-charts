@@ -72,6 +72,23 @@ describe('stacked: true', () => {
     expect(area.getAttribute('fill-rule')).toBe('evenodd');
   });
 
+  it('ends the band at the edge of the plot when only its lower side is beyond a fixed axis', () => {
+    const cut = (el: Element, series: number) =>
+      ['line', 'area-fill'].map((part) =>
+        groups(el)[series].querySelector(`.cyber-chart__${part}`)!.hasAttribute('clip-path')
+      );
+    for (const sign of [1, -1]) {
+      const data = [2, 6].map((y, i) => line(`${i}`, at([0, 10], [y * sign, y * sign])));
+      const [min, max] = [5 * sign, 10 * sign].sort((a, b) => a - b);
+      const { el, chart } = draw(data, { yAxis: { min, max } });
+      // Line and fill of the lower series are beyond it, of the upper one only the fill
+      expect([cut(el, 0), cut(el, 1)]).toEqual([[true, true], [false, true]]); // prettier-ignore
+      expect(el.querySelectorAll('clipPath')).toHaveLength(1);
+      chart.setOptions({ yAxis: { min: -10, max: 10 } });
+      expect([cut(el, 0), cut(el, 1)]).toEqual([[false, false], [false, false]]); // prettier-ignore
+    }
+  });
+
   it('passes between the points of a series where only others have one', () => {
     const { el } = draw([
       line('a', at([0, 10, 20], [10, 20, 40])),
