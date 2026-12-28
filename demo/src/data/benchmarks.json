@@ -1,18 +1,18 @@
 {
-  "version": "1.0.0",
-  "date": "2026-12-22",
-  "machine": "AMD EPYC 7282 16-Core Processor",
-  "browser": "Chromium 159.0.8154.6",
+  "version": "1.0.1",
+  "date": "2026-12-28",
+  "machine": "AMD EPYC Processor (with IBPB)",
+  "browser": "Chromium 160.0.8195.19",
   "first": [
     {
       "name": "LineChart",
       "data": "2 series, 50 points each",
-      "ms": 3.2
+      "ms": 3.6
     },
     {
       "name": "BarChart",
       "data": "24 bars",
-      "ms": 1.8
+      "ms": 1.7
     },
     {
       "name": "DonutChart",
@@ -22,101 +22,119 @@
     {
       "name": "GaugeChart",
       "data": "one value",
-      "ms": 0.5
+      "ms": 0.4
     },
     {
       "name": "Sparkline",
       "data": "32 values",
-      "ms": 0.2
+      "ms": 0.1
     },
     {
       "name": "RadarChart",
       "data": "2 series, 8 axes",
-      "ms": 1.4
+      "ms": 1.5
     },
     {
       "name": "ScatterChart",
       "data": "200 points",
-      "ms": 8.9
+      "ms": 8.7
     },
     {
       "name": "HeatmapChart",
       "data": "a year of days",
-      "ms": 12.8
+      "ms": 12
     },
     {
       "name": "CandlestickChart",
       "data": "60 sessions",
-      "ms": 6.1
+      "ms": 6.9
     },
     {
       "name": "TreemapChart",
       "data": "30 tiles",
-      "ms": 2.7
+      "ms": 2.8
+    },
+    {
+      "name": "SankeyChart",
+      "data": "4 columns of 6 nodes",
+      "ms": 9.4
+    },
+    {
+      "name": "TimelineChart",
+      "data": "6 lanes of 10 items",
+      "ms": 9.3
     }
   ],
   "points": [
     {
       "points": 100,
-      "ms": 2.5
+      "ms": 3.3
     },
     {
       "points": 1000,
-      "ms": 9.1
+      "ms": 9.7
     },
     {
       "points": 10000,
-      "ms": 13.7
+      "ms": 11.8
     },
     {
       "points": 100000,
-      "ms": 59
+      "ms": 47.5
     }
   ],
-  "append": 1.5,
-  "update": 9.4,
+  "append": 2,
+  "update": 9.3,
   "sizes": [
     {
       "name": "LineChart",
-      "kb": 16.4
+      "kb": 21.8
     },
     {
       "name": "BarChart",
-      "kb": 15
+      "kb": 16.7
     },
     {
       "name": "DonutChart",
-      "kb": 11.5
+      "kb": 12.2
     },
     {
       "name": "GaugeChart",
-      "kb": 10.7
+      "kb": 11.8
     },
     {
       "name": "Sparkline",
-      "kb": 10.1
+      "kb": 10.6
     },
     {
       "name": "CandlestickChart",
-      "kb": 14
+      "kb": 14.8
     },
     {
       "name": "HeatmapChart",
-      "kb": 15.2
+      "kb": 15.7
     },
     {
       "name": "RadarChart",
-      "kb": 14.9
+      "kb": 15.4
     },
     {
       "name": "ScatterChart",
-      "kb": 15.2
+      "kb": 16.4
     },
     {
       "name": "TreemapChart",
-      "kb": 11.4
+      "kb": 11.9
+    },
+    {
+      "name": "SankeyChart",
+      "kb": 17.6
+    },
+    {
+      "name": "TimelineChart",
+      "kb": 18.3
     }
   ],
-  "react": 17.3,
-  "cdn": 47
+  "react": 22.7,
+  "cdn": 68
 }
