@@ -4,7 +4,7 @@ import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router';
 
 import { usePageMeta } from '../lib/usePageMeta';
 import { legacyPath } from '../routes';
-import { CHANGELOG_URL, CSS_URL, MAINTAINER_URL, NPM_URL, OWNER_URL, REPO_URL } from '../site';
+import { CHANGELOG_URL, CSS_URL, MAINTAINER_URL, NPM_URL, REPO_URL } from '../site';
 
 import Arrival from './Arrival';
 import PageFallback from './PageFallback';
@@ -140,9 +140,6 @@ function Layout() {
               </li>
               <li>
                 <a href={CHANGELOG_URL}>Changelog</a>
-              </li>
-              <li>
-                <a href={OWNER_URL}>sebyx07.com</a>
               </li>
               <li>
                 <a href={CSS_URL}>cybercore-css</a>
