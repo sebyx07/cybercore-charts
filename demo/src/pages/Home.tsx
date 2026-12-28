@@ -322,9 +322,11 @@ function Home() {
               Browse the gallery
             </Link>
           </div>
-          <a href={OWNER_URL} className="site-more">
-            More open source on sebyx07.com
-          </a>
+          <p className="cyber-mt-md">
+            <a href={OWNER_URL} className="site-more">
+              More open source on sebyx07.com
+            </a>
+          </p>
         </div>
       </section>
     </>
