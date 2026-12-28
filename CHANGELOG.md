@@ -50,6 +50,8 @@ Each section below becomes that version's GitHub Release notes.
 
 - Heatmaps, candlestick charts and treemaps with a lot of data draw in 10 to 40%
   less time.
+- A line chart of 100,000 points draws in about 15% less time and keeps a third
+  less in memory.
 - The names of gauge zones are outside the arc where there is room, and are
   written whole or not at all.
 - The price axis of a candlestick chart has a tick at both of its ends, unless
