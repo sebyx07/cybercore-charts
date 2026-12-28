@@ -119,7 +119,8 @@ describe.concurrent('the tools of the gate', () => {
       'jsx-a11y-x/alt-text',
       'react-hooks/rules-of-hooks',
     ]) {
-      expect(output, rule).toContain(`"${rule}"`);
+      // Without quotes: bun writes another format for coding agents than for people and CI
+      expect(output, rule).toContain(rule);
     }
     expect([...PROJECTS, 'bin/planted.mjs'].filter((path) => !output.includes(path))).toEqual([]);
     expect(code).toBe(1);
