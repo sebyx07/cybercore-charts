@@ -526,10 +526,15 @@ describe.concurrent('bin/check files and changed', () => {
     });
   });
 
-  it('grades a tsconfig by the tests that use it, not by its format alone', async ({ expect }) => {
-    const dir = await repository({ 'demo/tsconfig.json': '{}' });
-    const steps = await run(dir, 'bin/check', 'files', 'demo/tsconfig.json', '--list');
-    expect(lines(steps).test).toBe("bun scripts/related-tests.ts 'demo/tsconfig.json'");
+  it('grades a configuration by the tests that use it, not by its format alone', async ({
+    expect,
+  }) => {
+    const paths = ['.prettierrc', 'bunfig.toml', 'demo/tsconfig.json', 'package.json'];
+    const dir = await repository(Object.fromEntries(paths.map((path) => [path, '{}'])));
+    for (const path of paths) {
+      const steps = await run(dir, 'bin/check', 'files', path, '--list');
+      expect(lines(steps).test).toBe(`bun scripts/related-tests.ts '${path}'`);
+    }
   });
 
   it('refuses files nothing would check, and files that do not exist', async ({ expect }) => {
@@ -594,6 +599,9 @@ describe.concurrent('scripts/related-tests.ts', () => {
     ['a configuration a test copies', 'eslint.config.js', 'tests/gate-tools.test.ts'],
     ['a preload a test copies', 'scripts/ember-modules.ts', 'tests/gate-tools.test.ts'],
     ['a tsconfig a test copies', 'demo/tsconfig.node.json', 'tests/gate-tools.test.ts'],
+    ['the configuration of bun', 'bunfig.toml', 'tests/gate-tools.test.ts'],
+    ['the scripts a test runs', 'package.json', 'tests/gate-tools.test.ts'],
+    ['the configuration of the formatter', '.prettierrc', 'tests/gate-tools.test.ts'],
     ['a module with a generic arrow function', 'scripts/live.ts', 'tests/live.test.ts'],
   ])('finds the tests of %s', async (_what, path, test) => {
     expect(await related(path)).toContain(`${test}\n`);

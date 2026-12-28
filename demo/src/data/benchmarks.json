@@ -1,5 +1,5 @@
 {
-  "version": "1.1.0",
+  "version": "1.1.1",
   "date": "2026-12-28",
   "machine": "AMD EPYC Processor (with IBPB)",
   "browser": "Chromium 160.0.8195.19",
@@ -7,22 +7,22 @@
     {
       "name": "LineChart",
       "data": "2 series, 50 points each",
-      "ms": 4.7
+      "ms": 5.4
     },
     {
       "name": "BarChart",
       "data": "24 bars",
-      "ms": 2.8
+      "ms": 2.5
     },
     {
       "name": "DonutChart",
       "data": "6 segments",
-      "ms": 1
+      "ms": 0.9
     },
     {
       "name": "GaugeChart",
       "data": "one value",
-      "ms": 0.5
+      "ms": 0.4
     },
     {
       "name": "Sparkline",
@@ -32,63 +32,63 @@
     {
       "name": "RadarChart",
       "data": "2 series, 8 axes",
-      "ms": 1.7
+      "ms": 1.8
     },
     {
       "name": "ScatterChart",
       "data": "200 points",
-      "ms": 9.9
+      "ms": 10
     },
     {
       "name": "HeatmapChart",
       "data": "a year of days",
-      "ms": 13.3
+      "ms": 14.2
     },
     {
       "name": "CandlestickChart",
       "data": "60 sessions",
-      "ms": 7.7
+      "ms": 7.5
     },
     {
       "name": "TreemapChart",
       "data": "30 tiles",
-      "ms": 2.7
+      "ms": 3.2
     },
     {
       "name": "SankeyChart",
       "data": "4 columns of 6 nodes",
-      "ms": 10.3
+      "ms": 9.6
     },
     {
       "name": "TimelineChart",
       "data": "6 lanes of 10 items",
-      "ms": 9.4
+      "ms": 9.3
     }
   ],
   "points": [
     {
       "points": 100,
-      "ms": 3.6
+      "ms": 3.2
     },
     {
       "points": 1000,
-      "ms": 10.7
+      "ms": 11
     },
     {
       "points": 10000,
-      "ms": 14.3
+      "ms": 12.3
     },
     {
       "points": 100000,
-      "ms": 45.4
+      "ms": 47.4
     }
   ],
   "append": 2.4,
-  "update": 10.8,
+  "update": 10.6,
   "sizes": [
     {
       "name": "LineChart",
-      "kb": 21.9
+      "kb": 22.1
     },
     {
       "name": "BarChart",
@@ -128,13 +128,13 @@
     },
     {
       "name": "SankeyChart",
-      "kb": 18
+      "kb": 18.1
     },
     {
       "name": "TimelineChart",
       "kb": 18.4
     }
   ],
-  "react": 22.9,
-  "cdn": 68.8
+  "react": 23,
+  "cdn": 69.2
 }

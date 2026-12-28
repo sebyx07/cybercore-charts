@@ -925,7 +925,7 @@ export class HeatmapChart extends BaseChart<ResolvedHeatmapOptions, HeatmapCell[
     const text = this.formatValue(value);
     this.addItem({
       element: rect,
-      key: label,
+      key: `${row}, ${column}`,
       label: `${label}: ${text}`,
       enter: (event) => {
         this.reticle?.setAttribute('d', HeatmapChart.reticlePath(box));

@@ -324,9 +324,11 @@ export class DonutChart extends BaseChart<ResolvedDonutOptions, DonutSegment[]> 
   private addSegmentItem(path: SVGPathElement, segment: DonutSegment, color: string): void {
     const value = formatNumber(segment.value, this.options.locale);
     const percentage = this.percentage(segment.value, 1);
+    // By its place among those of one name, as sorting and new values leave it
+    const alike = this.options.data.filter((other) => other?.label === segment.label);
     this.addItem({
       element: path,
-      key: segment.label,
+      key: `${segment.label}, ${alike.indexOf(segment)}`,
       label: `${segment.label}: ${value} (${percentage})`,
       enter: (event) => {
         if (path.style.transition) {

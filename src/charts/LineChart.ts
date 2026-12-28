@@ -383,8 +383,10 @@ export class LineChart extends ZoomChart<ResolvedLineOptions> {
         const line: Line = [];
         // Like the bars, a hidden series keeps its categories but not its values
         for (const datum of visible === false ? [] : data) {
-          if (hasValue(datum) && fits(datum.y)) {
-            line.push({ x: axisX.placeOf(datum.x), y: datum.y, datum });
+          const x = hasValue(datum) && fits(datum.y) ? axisX.placeOf(datum.x) : NaN;
+          // A name has no place among numbers
+          if (Number.isFinite(x)) {
+            line.push({ x, y: datum.y, datum });
           } else if (!connectNulls) {
             line.push(null);
           }
@@ -933,7 +935,7 @@ export class LineChart extends ZoomChart<ResolvedLineOptions> {
     this.options = mergeOptions(DEFAULT_OPTIONS, { ...this.options, ...options });
     if (zoom && !this.options.zoom) {
       // Nothing would be left to end it with
-      this.zoomView = null;
+      this.endZoom();
     } else if (!zoom && this.options.zoom) {
       // Joins its group again, and takes the range
       this.syncLink('');

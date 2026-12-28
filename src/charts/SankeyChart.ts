@@ -66,6 +66,8 @@ interface FlowNode {
 
 interface FlowLink {
   key: string;
+  /** The nodes it joins, as text */
+  pair: string;
   link: SankeyLink;
   source: number;
   target: number;
@@ -280,16 +282,31 @@ export class SankeyChart extends BaseChart<ResolvedSankeyOptions, SankeyLink[] |
     this.nodes = [...byId.values()].filter((node) => throughput(node) > 0);
 
     const indexOf = new Map(this.nodes.map((node, index) => [node, index]));
+    // Of several links between two nodes, one with the value it had keeps its key in another order
+    const before = new Map(
+      [...this.links].reverse().map(({ pair, value, key }) => [pair + value, key])
+    );
+    const pairs = drawn.map(({ source, target }) => JSON.stringify([source.id, target.id]));
+    const kept = drawn.map(({ link }, index) => {
+      const key = before.get(pairs[index] + link.value);
+      before.delete(pairs[index] + link.value);
+      return key;
+    });
+    const taken = new Set(kept);
     const copies = new Map<string, number>();
-    this.links = drawn.map(({ link, source, target }) => {
-      const pair = JSON.stringify([source.id, target.id]);
-      const copy = copies.get(pair) ?? 0;
-      copies.set(pair, copy + 1);
+    this.links = drawn.map(({ link, source, target }, index) => {
+      const pair = pairs[index];
+      let key = kept[index];
+      for (let copy = copies.get(pair) ?? 0; !key; copy++) {
+        copies.set(pair, copy + 1);
+        key = taken.has(`${pair}${copy}`) ? undefined : `${pair}${copy}`;
+      }
       const inherited = linkColor === 'target' ? target.color : source.color;
       const paint = link.theme ? themeColor(link.theme) : inherited;
       const color = link.color ? safeColor(link.color, paint) : paint;
       return {
-        key: `${pair}${copy}`,
+        key,
+        pair,
         link,
         source: indexOf.get(source) ?? 0,
         target: indexOf.get(target) ?? 0,

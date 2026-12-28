@@ -194,6 +194,33 @@ describe('rows', () => {
     expect(second.top).toBeGreaterThanOrEqual(first.bottom);
   });
 
+  it.each<[string, TimelineItem[], Partial<TimelineChartOptions>]>([
+    [
+      'last a moment of a long axis',
+      [
+        { start: 5, end: 6 },
+        { start: 5, end: 7 },
+      ],
+      {},
+    ],
+    ['start at `now`', [{ start: 9 }, { start: 9 }], { now: 9 }],
+  ])('keep items apart that %s', (_name, items, options) => {
+    const { el } = draw([lane('a', ...items), lane('b', { start: 0, end: 1e10 })], options);
+    const [first, second] = bars(el).map(boxOf);
+    expect(second.top).toBeGreaterThanOrEqual(first.bottom);
+  });
+
+  it('take items that only touch, also where their widths are rounded up', () => {
+    const meet = 87 / 7;
+    const items = [
+      { start: 9 / 7, end: meet },
+      { start: meet, end: 100 },
+    ];
+    const { el } = draw([lane('a', ...items)], { ...PLAIN, xAxis: { min: 0, max: 100 } });
+    const [first, second] = bars(el).map(boxOf);
+    expect(second.top).toBe(first.top);
+  });
+
   it('keep milestones clear of each other and of bars', () => {
     const { el } = draw([
       lane('a', { start: 0, end: 100 }, { start: 50, end: 50 }, { start: 50.5, end: 50.5 }),
@@ -925,6 +952,16 @@ describe('edge data', () => {
   ])('draws a range of the axis from %s to %s', (min, max) => {
     const { el } = draw([lane('a', { start: 0, end: 100 })], { xAxis: { min, max }, now: 5 });
     expect(markup(el)).not.toMatch(/NaN|Infinity/);
+  });
+
+  it.each([1e18, -1e18, 1e300])('draws a milestone on an axis of nothing but %d', (time) => {
+    const { el } = draw([lane('a', { start: time, end: time })], {
+      ...PLAIN,
+      xAxis: { min: time, max: time },
+    });
+    expect(markup(el)).not.toMatch(/NaN|Infinity/);
+    const { left, right } = boxOf(bars(el)[0]);
+    expect((left + right) / 2).toBeCloseTo(0);
   });
 
   it.each([Infinity, NaN, 0, -4, 1e9])('ends with %d ticks', (count) => {

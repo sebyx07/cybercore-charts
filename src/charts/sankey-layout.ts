@@ -220,6 +220,8 @@ function findReturnLanes(
 ): Pick<FlowPlan, 'lanes' | 'laneOf'> {
   const lanes: ReturnLane[] = [];
   const laneOf = new Map<number, number>();
+  // Lanes only fill up: links over the same columns need not ask again for those before
+  const nextOf = new Map<string, number>();
   returns
     .map((index) => {
       const [from, to] = [columnOf[links[index].target], columnOf[links[index].source]];
@@ -227,10 +229,13 @@ function findReturnLanes(
     })
     .sort((a, b) => a.to - a.from - (b.to - b.from) || a.weight - b.weight || a.index - b.index)
     .forEach(({ index, from, to, weight }) => {
-      let lane = lanes.findIndex(({ spans }) => spans.every(([a, b]) => to < a || from > b));
-      if (lane < 0) {
-        lane = lanes.push({ weight: 0, spans: [] }) - 1;
+      const columns = `${from} ${to}`;
+      let lane = nextOf.get(columns) ?? 0;
+      while (lanes[lane]?.spans.some(([a, b]) => to >= a && from <= b)) {
+        lane++;
       }
+      nextOf.set(columns, lane + 1);
+      lanes[lane] ??= { weight: 0, spans: [] };
       lanes[lane].weight = Math.max(lanes[lane].weight, weight);
       lanes[lane].spans.push([from, to]);
       laneOf.set(index, lane);
@@ -356,8 +361,8 @@ function sift(column: Stop[]): void {
         [least, place] = [change, j];
       }
     }
-    column.splice(i, 1);
-    column.splice(place, 0, stop);
+    column.copyWithin(place + 1, place, i);
+    column[place] = stop;
   }
   rankStops(column);
 }

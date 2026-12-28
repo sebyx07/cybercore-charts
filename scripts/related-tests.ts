@@ -15,7 +15,7 @@ const paths = process.argv.slice(list ? 3 : 2);
 const RUN_BY: Record<string, RegExp> = {
   'tests/bin-scripts.test.ts': /^bin\//,
   'tests/gate-tools.test.ts':
-    /^(eslint(\.leaks)?\.config\.js|scripts\/ember-modules\.ts|(demo\/)?tsconfig(\.\w+)?\.json)$/,
+    /^(\.prettierrc|bunfig\.toml|eslint(\.leaks)?\.config\.js|package\.json|scripts\/ember-modules\.ts|(demo\/)?tsconfig(\.\w+)?\.json)$/,
   'tests/gate.test.ts':
     /^(bin\/(_dx\.sh|check|docs-check|repo-guards)|\.github\/.+|scripts\/(visual\.sh|related-tests\.ts))$/,
   'tests/release.test.ts': /^scripts\/changelog-notes\.sh$/,

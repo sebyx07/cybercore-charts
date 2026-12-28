@@ -599,6 +599,27 @@ describe('the focus after an update', () => {
     expect(document.activeElement!.getAttribute('aria-label')).toBe(focused);
   });
 
+  it('stays in its place when two cells or segments of one name swap their values', () => {
+    const cells = (...values: number[]) =>
+      values.map((value, i) => ({ x: `h${i}`, y: 'r', value, label: 'Load' }));
+    const days = (...values: number[]) =>
+      values.map((value, i) => ({ date: new Date(2026, 0, 6 + i), value, label: 'Load' }));
+    const parts = (...values: number[]) => values.map((value) => ({ label: 'Load', value }));
+    for (const [type, data] of [
+      ['heatmap', cells],
+      ['heatmap', days],
+      ['donut', parts],
+    ] as const) {
+      const el = mount();
+      const chart = createChart(type, el, { ...quiet, data: data(1, 2) });
+      // By number: a heatmap draws its brightest cells first
+      const first = () => el.querySelector<SVGElement>('[data-item="0"]')!;
+      first().focus();
+      chart.update(data(2, 1) as never);
+      expect(document.activeElement).toBe(first());
+    }
+  });
+
   it('goes by the label where a chart gives its marks no key, and else by the place', () => {
     class Unkeyed extends HeatmapChart {
       protected override addItem(item: ChartItem) {
@@ -700,6 +721,23 @@ describe('a donut segment under the pointer', () => {
   });
 });
 
+describe('a gauge that counts', () => {
+  it('ends at once when the page asks for less motion', () => {
+    const frames: FrameRequestCallback[] = [];
+    vi.stubGlobal('requestAnimationFrame', (run: FrameRequestCallback) => frames.push(run));
+    vi.spyOn(performance, 'now').mockReturnValue(0);
+    const el = mount();
+    const chart = new GaugeChart(el, { value: 80, animation: { duration: 1000 } });
+    const frame = (now: number) => frames.splice(0).forEach((run) => run(now));
+    frame(100);
+    expect(chart.getValue()).toBeLessThan(80);
+    el.setAttribute('data-motion', 'reduce');
+    frame(120);
+    expect(chart.getValue()).toBe(80);
+    expect(frames).toHaveLength(0);
+  });
+});
+
 describe('a responsive gauge', () => {
   it('waits for the next frame with a size that changes its container', () => {
     let resize = (_width: number, _height: number): void => {};
@@ -737,7 +775,22 @@ describe('a responsive gauge', () => {
     resize(200, 250);
     frames.splice(0).forEach((run) => run(0));
     expect(width()).toBe('200');
+    // A size that the page sets counts more than one that waits
     resize(150, 250);
+    chart.setOptions({ responsive: false, width: 400, height: 300 });
+    frames.splice(0).forEach((run) => run(0));
+    expect([width(), svg.getAttribute('height')]).toEqual(['400', '300']);
+    chart.setOptions({ responsive: true });
+    resize(150, 250);
+    chart.resize(320, 240);
+    frames.splice(0).forEach((run) => run(0));
+    expect([width(), svg.getAttribute('height')]).toEqual(['320', '240']);
+    // Other options leave it waiting
+    resize(150, 250);
+    chart.setOptions({ label: 'Load' });
+    frames.splice(0).forEach((run) => run(0));
+    expect(width()).toBe('150');
+    resize(130, 250);
     chart.destroy();
     expect(() => frames.splice(0).forEach((run) => run(0))).not.toThrow();
   });

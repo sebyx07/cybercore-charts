@@ -14,6 +14,34 @@ Each section below becomes that version's GitHub Release notes.
 
 ## [Unreleased]
 
+## [1.1.1] - 2026-12-28
+
+### Fixed
+
+- `TimelineChart`: items that overlap get rows of their own however short they
+  are on the axis, also when both start at `now`. An axis with one very large
+  number as `min` and `max` draws its items.
+- After an update the focus stays on the same heatmap cell or donut segment,
+  also when several have one label and swap their values.
+- `SankeyChart`: of several links between the same two nodes, the one that has
+  the focus keeps it when new data brings them in another order. Tens of
+  thousands of links back are laid out in a fraction of a second instead of many
+  seconds, and as many nodes in one column take less time too.
+- `LineChart` with `zoom`: setting `xAxis.max` no longer moves the view to where
+  there is no data. `zoomTo()` counts only points between a fixed `min` and
+  `max`, so two stay in view. Switching `zoom` off in the middle of a drag ends
+  the drag. A line that runs back in `x` keeps its gaps.
+- Linked line charts: charts of categories move together by parts of a category,
+  not in whole ones. A chart that joins a zoomed group takes its range, also
+  when another member has no data there.
+- `LineChart`: `connectNulls` passes over a point with a text as `x` among
+  numbers, like over a missing value.
+- `GaugeChart`: a size that you set while the gauge is about to follow its
+  container is kept. A gauge that is counting to its value stops at once when
+  less motion is asked for.
+- Demo: the Ember code of the gallery and the playgrounds compiles in a
+  TypeScript project, as the React code does.
+
 ## [1.1.0] - 2026-12-28
 
 ### Added
@@ -443,7 +471,8 @@ Initial release.
 - TypeScript types for every option.
 - Demo site and `llms.txt`.
 
-[Unreleased]: https://github.com/sebyx07/cybercore-charts/compare/v1.1.0...HEAD
+[Unreleased]: https://github.com/sebyx07/cybercore-charts/compare/v1.1.1...HEAD
+[1.1.1]: https://github.com/sebyx07/cybercore-charts/compare/v1.1.0...v1.1.1
 [1.1.0]: https://github.com/sebyx07/cybercore-charts/compare/v1.0.1...v1.1.0
 [1.0.1]: https://github.com/sebyx07/cybercore-charts/compare/v1.0.0...v1.0.1
 [1.0.0]: https://github.com/sebyx07/cybercore-charts/compare/v0.3.0...v1.0.0

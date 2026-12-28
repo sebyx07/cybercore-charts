@@ -378,6 +378,22 @@ describe('accessibility', () => {
 });
 
 describe('focus', () => {
+  it.each([
+    ['come in another order', [5, 3], 'A to B: 5'],
+    ['get another before them', [9, 3, 5], 'A to B: 5'],
+    ['are joined by one of the same value', [5, 5, 3], 'A to B: 5'],
+    ['all have new values', [4, 6], 'A to B: 6'],
+  ])('stays on one of several links between two nodes when they %s', (_, values, label) => {
+    const { el, chart } = draw([link('A', 'B', 3), link('A', 'B', 5)]);
+    item(el, 'A to B: 5').focus();
+    chart.update([link('new', 'B', 1), ...values.map((value) => link('A', 'B', value))]);
+    expect(document.activeElement?.getAttribute('aria-label')).toContain(label);
+    const clicked: number[] = [];
+    chart.on<SankeyLinkEvent>('segmentClick', ({ data }) => clicked.push(data.link.value));
+    press(document.activeElement!, 'Enter');
+    expect(clicked).toEqual([Number(label.slice(-1))]);
+  });
+
   it.each(['Wind:', 'Grid:', 'Wind to Homes'])('stays on %s when all values change', (label) => {
     const { el, chart } = draw(power);
     item(el, label).focus();
