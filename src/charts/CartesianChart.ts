@@ -17,6 +17,8 @@ import {
   formatX,
   hasValue,
   isPresent,
+  normalizeSeries,
+  samePoints,
   seriesPaint,
   seriesSummary,
   seriesTable,
@@ -25,6 +27,7 @@ import {
 
 import type { ChartItem } from './BaseChart';
 import type { LabelSpot, PlotFrame } from '../features/annotations';
+import type { Totals } from '../features/stack';
 import type {
   AxisConfig,
   BaseChartOptions,
@@ -39,6 +42,7 @@ import type { ChartDataTable } from '../utils/a11y';
 interface CartesianOptions extends BaseChartOptions {
   annotations?: ChartAnnotation[];
   syncGroup?: string;
+  stacked?: boolean | 'percent';
   legend?: LegendConfig;
   xAxis?: AxisConfig;
   yAxis?: AxisConfig;
@@ -74,6 +78,15 @@ export abstract class CartesianChart<TOptions extends CartesianOptions> extends 
   private group: string | undefined;
   private leaveGroup: (() => void) | undefined;
 
+  /** @internal Takes data. The same points again, as a React parent passes them, play no entry */
+  protected takeData(data: DataPoint[] | DataSeries[]): void {
+    const series = normalizeSeries(data);
+    if (!samePoints(series, this.series)) {
+      this.requestEntryAnimation();
+    }
+    this.series = series;
+  }
+
   /** @internal */
   protected colorOf(series: DataSeries, index: number): string {
     return seriesPaint(series, index, this.series.length, this.options.theme ?? 'accent');
@@ -83,11 +96,13 @@ export abstract class CartesianChart<TOptions extends CartesianOptions> extends 
   protected override getPadding(): ChartPadding {
     const padding = super.getPadding();
     padding.left = Math.max(padding.left, this.nameRoom);
-    const { legend, yAxis, annotations } = this.options;
+    const { legend, yAxis, annotations, stacked } = this.options;
     if (legend?.show && this.series.length > 1) {
       if (legend.position === 'top') {
-        // The title of the axis goes under the legend, and so do marks at the top of the plot
-        padding.top += yAxis?.show && yAxis.label ? LEGEND_ROW : annotations?.length ? MARK : 0;
+        // The title of the axis goes under the legend, and so do marks at the top of the plot,
+        // where the shares of a stack end
+        const marks = annotations?.length || stacked === 'percent';
+        padding.top += yAxis?.show && yAxis.label ? LEGEND_ROW : marks ? MARK : 0;
       }
       const names = this.series.map((series) => series.name);
       const inset = legendInset(names, legend, this.options);
@@ -117,16 +132,35 @@ export abstract class CartesianChart<TOptions extends CartesianOptions> extends 
       : formatX(x, locale);
   }
 
-  /** @internal */
-  protected dataTableOf(name: string, xLabel?: string): ChartDataTable {
+  /**
+   * @internal
+   * @param totals - Sums for a last column, by the key of the x value
+   */
+  protected dataTableOf(name: string, xLabel?: string, totals?: Totals): ChartDataTable {
     const { ariaLabel, locale } = this.options;
     return seriesTable(
       this.series,
       ariaLabel || name,
       (point) => this.nameOf(point),
       locale,
-      xLabel
+      xLabel,
+      totals
     );
+  }
+
+  /** @internal Text of a point's value */
+  protected valueText(point: DataPoint): string {
+    return formatNumber(point.y, this.options.locale);
+  }
+
+  /** @internal Where a point of the series at an index is on the value axis */
+  protected heightOf(point: DataPoint, _index: number): number {
+    return point.y;
+  }
+
+  /** @internal What a tooltip says about all the series at an x value, under the points there */
+  protected tooltipFooter(_x: DataPoint['x']): Node[] {
+    return [];
   }
 
   /** @internal */
@@ -135,14 +169,14 @@ export abstract class CartesianChart<TOptions extends CartesianOptions> extends 
     series: DataSeries,
     color: string
   ): string | HTMLElement {
-    const { tooltip, locale } = this.options;
+    const { tooltip } = this.options;
     return tooltip?.formatter
       ? tooltip.formatter(point, series)
       : dataPointContent(
           series.name,
           color,
           this.nameOf(point),
-          formatNumber(point.y, locale),
+          this.valueText(point),
           this.bars ? 'square' : 'circle'
         );
   }
@@ -162,8 +196,8 @@ export abstract class CartesianChart<TOptions extends CartesianOptions> extends 
     }
   }
 
-  /** Two layers over the current frame, one behind the data and one above it; none without marks */
-  private annotationLayers(
+  /** @internal Two layers over the current frame, one behind the data and one above it; none without marks */
+  protected annotationLayers(
     annotations: ChartAnnotation[] | undefined,
     element: string
   ): SVGGElement[] {
@@ -191,12 +225,12 @@ export abstract class CartesianChart<TOptions extends CartesianOptions> extends 
   }
 
   /** @internal */
-  protected describe(name: string): void {
+  protected describe(name: string, extra = ''): void {
     const { annotations, locale } = this.options;
     this.updateAccessibility(
       name,
       seriesSummary(this.series, locale),
-      annotations?.length ? annotationSummary(annotations, locale) : ''
+      extra + (annotations?.length ? annotationSummary(annotations, locale) : '')
     );
   }
 
@@ -206,7 +240,7 @@ export abstract class CartesianChart<TOptions extends CartesianOptions> extends 
 
   protected override createRoot(className: string, width: number, height: number): SVGSVGElement {
     const svg = super.createRoot(className, width, height);
-    svg.addEventListener('mousemove', (event) => this.pointAt(event, svg));
+    svg.addEventListener('mousemove', (event) => this.pointAt(event));
     // The pointer left; a mark with the focus is still active
     svg.addEventListener('mouseleave', () => this.activeItemChanged(this.activeItem));
     return svg;
@@ -239,21 +273,31 @@ export abstract class CartesianChart<TOptions extends CartesianOptions> extends 
     }
   }
 
+  /** @internal Position of the pointer along the axis of the x values, in plot coordinates */
+  protected positionOf(event: MouseEvent): number {
+    // The SVG may be shown at another size than it is drawn
+    const rect = this.getSVG().getBoundingClientRect();
+    const { left, top } = this.getPadding();
+    return this.frame?.flipped
+      ? ((event.clientY - rect.top) / rect.height) * (this.options.height ?? 0) - top
+      : ((event.clientX - rect.left) / rect.width) * (this.options.width ?? 0) - left;
+  }
+
   /** Between marks, the pointer picks the nearest x value */
-  private pointAt(event: MouseEvent, svg: SVGSVGElement): void {
+  private pointAt(event: MouseEvent): void {
     const { frame, linkedX } = this;
     if (!this.group || this.activeItem || !frame || !this.xValues.length) {
       return;
     }
-    // The SVG may be shown at another size than it is drawn
-    const rect = svg.getBoundingClientRect();
-    const { left, top } = this.getPadding();
-    const position = frame.flipped
-      ? ((event.clientY - rect.top) / rect.height) * (this.options.height ?? 0) - top
-      : ((event.clientX - rect.left) / rect.width) * (this.options.width ?? 0) - left;
-    const distance = (x: DataPoint['x']) => Math.abs((frame.slot(x)?.[1] ?? Infinity) - position);
+    const position = this.positionOf(event);
+    const end = frame.flipped ? frame.height : frame.width;
+    const distance = (x: DataPoint['x']) => {
+      const [, centre = NaN] = frame.slot(x) ?? [];
+      // A fixed axis leaves some values out
+      return centre > -1 && centre < end + 1 ? Math.abs(centre - position) : Infinity;
+    };
     const nearest = this.xValues.reduce((a, b) => (distance(b) < distance(a) ? b : a));
-    if (linkedX === null || xKey(nearest) !== xKey(linkedX)) {
+    if (distance(nearest) < Infinity && (linkedX === null || xKey(nearest) !== xKey(linkedX))) {
       this.share(nearest);
     }
   }
@@ -276,10 +320,13 @@ export abstract class CartesianChart<TOptions extends CartesianOptions> extends 
           const color = this.markColor(point, this.colorOf(series, index));
           values.append(this.tooltipContent(point, series, color));
           if (!bars) {
-            marks.push({ type: 'point', x, y: point.y, color });
+            marks.push({ type: 'point', x, y: this.heightOf(point, index), color });
           }
         }
       });
+      if (values.firstChild) {
+        values.append(...this.tooltipFooter(x));
+      }
     }
     this.linkedX = x;
     this.cursor.forEach((layer) => layer.remove());

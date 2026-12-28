@@ -5,7 +5,12 @@
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { ChartBinding, definedOptions, shallowEqual } from '../../src/adapters/chart-binding';
+import {
+  CHART_EVENTS,
+  ChartBinding,
+  definedOptions,
+  shallowEqual,
+} from '../../src/adapters/chart-binding';
 import { LineChart } from '../../src/charts/LineChart';
 import { mount, resetDocument } from '../helpers/dom';
 
@@ -128,6 +133,19 @@ describe('ChartBinding', () => {
 
     expect(first).not.toHaveBeenCalled();
     expect(second).toHaveBeenCalledOnce();
+  });
+
+  it('passes on every event of a chart', () => {
+    const heard: ChartEventType[] = [];
+    const handlers = Object.fromEntries(
+      CHART_EVENTS.map((name) => [name, ({ type }: ChartEvent) => heard.push(type)])
+    );
+    const binding = new ChartBinding(FakeChart, mount(), { data: [1] }, handlers);
+
+    CHART_EVENTS.forEach((name) => binding.chart?.emit(name));
+
+    expect(heard).toEqual(CHART_EVENTS);
+    expect(heard).toContain('zoom');
   });
 
   it('destroys the chart once and ignores later calls', () => {

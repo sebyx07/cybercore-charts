@@ -63,6 +63,8 @@ export interface ChartItem {
   element: SVGElement;
   /** Accessible label, e.g. "Revenue, Jan: 1,200" */
   label: string;
+  /** What the mark stands for: the focus finds it by this after an update (default: `label`) */
+  key?: string;
   /** The mark's `x` value, shown on the other charts of a `syncGroup` */
   x?: DataPoint['x'];
   /** Pointer entered or keyboard focus arrived (no event for focus) */
@@ -93,6 +95,8 @@ function chartId(): string {
 /** The chart in each container: the next one takes its place */
 const charts = new WeakMap<Element, { destroy(): void }>();
 
+const keyOf = (item?: ChartItem | null) => item?.key ?? item?.label;
+
 const ITEM_ATTRIBUTE = 'data-item';
 
 /** How far a key moves the focus between marks; it stops at the first and the last one */
@@ -101,6 +105,8 @@ const MOVES: Record<string, number> = {
   ArrowDown: 1,
   ArrowLeft: -1,
   ArrowUp: -1,
+  PageUp: -10,
+  PageDown: 10,
   Home: -Infinity,
   End: Infinity,
 };
@@ -191,8 +197,8 @@ export abstract class BaseChart<
   private shownContent: string | HTMLElement = '';
   /** Pointer on the active mark; undefined for keyboard focus */
   private activeEvent: MouseEvent | undefined;
-  /** Marks to bring back after a render: the focused and the active one, by index */
-  private resume = [-1, -1];
+  /** Marks to bring back after a render: the focused and the active one, none at -1 */
+  private resume: Array<{ index: number; key?: string }> = [];
   /** Marks are entered again after a render: the page heard about them before */
   private resuming = false;
   /** Stroke that the focus ring replaces on the focused mark */
@@ -507,13 +513,15 @@ export abstract class BaseChart<
   /** Forgets the marks of the previous render; call at the start of render() */
   protected resetItems(): void {
     const { items } = this;
-    // Null is no mark, so it is at -1
-    const indexOf = (item: ChartItem | null) => items.indexOf(item as ChartItem);
     const focus = this.container.querySelector(':focus');
+    this.resume = [this.itemFor(focus), this.activeItem].map((item) => ({
+      index: items.indexOf(item as ChartItem),
+      key: keyOf(item),
+    }));
     // Without marks for the keyboard, the chart holds the focus for the first one that comes
-    const waiting = focus === this.svg && !items[0]?.element.hasAttribute('tabindex');
-    const focused = waiting ? 0 : indexOf(this.itemFor(focus));
-    this.resume = [focused, indexOf(this.activeItem)];
+    if (focus === this.svg && !items[0]?.element.hasAttribute('tabindex')) {
+      this.resume[0].index = 0;
+    }
     this.items = [];
     this.activeItem = null;
   }
@@ -524,8 +532,18 @@ export abstract class BaseChart<
    */
   private resumeItems(): void {
     const { activeEvent } = this;
-    const [focused, active] = this.resume;
-    this.resume = [-1, -1];
+    const [focused = -1, active = -1] = this.resume.map(({ index, key }) => {
+      let found = -1;
+      this.items.forEach((item, i) => {
+        const nearer = found < 0 || Math.abs(i - index) < Math.abs(found - index);
+        if (index >= 0 && keyOf(item) === key && nearer) {
+          found = i;
+        }
+      });
+      // When the mark is gone, the one that has its place now
+      return found < 0 ? index : found;
+    });
+    this.resume = [];
     if (focused < 0 && active < 0) {
       return;
     }
@@ -549,6 +567,11 @@ export abstract class BaseChart<
    * @internal
    */
   protected activeItemChanged(_item: ChartItem | null): void {}
+
+  /** @internal Whether the chart has something to focus: then it is a group, not an image */
+  protected takesKeys(): boolean {
+    return this.keyboardEnabled() && this.items.length > 0;
+  }
 
   /** Whether marks are focusable */
   protected keyboardEnabled(): boolean {
@@ -636,6 +659,10 @@ export abstract class BaseChart<
       event.preventDefault();
       item.activate();
     } else if (event.key === 'Escape') {
+      if (this.activeItem && this.tooltipEnabled()) {
+        // A dialog around the chart closes with the next one
+        event.preventDefault();
+      }
       this.leaveActiveItem();
     }
   }
@@ -692,6 +719,15 @@ export abstract class BaseChart<
       }
     });
     svg.addEventListener('keydown', (event) => this.handleKey(event));
+    // Chrome frames the chart for a click on its empty parts too, where :focus-visible is false
+    const frame = ({ target }: Event) => {
+      if (target === svg) {
+        svg.style.outline = svg.matches(':focus-visible') ? '' : 'none';
+      }
+    };
+    svg.addEventListener('focusin', frame);
+    // Ahead of handlers that keep the key to themselves
+    svg.addEventListener('keydown', frame, { capture: true });
   }
 
   // ==========================================================================
@@ -726,8 +762,7 @@ export abstract class BaseChart<
     write('title', opts.ariaLabel || name);
     write('desc', (opts.description || summary) + extra);
     // Focusable marks inside role="img" would be hidden from assistive tech
-    const interactive = this.keyboardEnabled() && this.items.length > 0;
-    this.svg.setAttribute('role', interactive ? 'group' : 'img');
+    this.svg.setAttribute('role', this.takesKeys() ? 'group' : 'img');
     this.renderDataTable();
     this.resumeItems();
   }
@@ -745,7 +780,12 @@ export abstract class BaseChart<
       }
       describe();
     };
-    this.liveTextTimer ??= setTimeout(() => this.writeLiveText?.(), LIVE_TEXT_INTERVAL);
+    this.liveTextTimer ??= setTimeout(() => this.describeNow(), LIVE_TEXT_INTERVAL);
+  }
+
+  /** @internal Writes at once what describeLive() keeps waiting */
+  protected describeNow(): void {
+    this.writeLiveText?.();
   }
 
   private dropLiveText(): void {
@@ -845,7 +885,7 @@ export abstract class BaseChart<
    */
   toSVG(): string {
     this.settle();
-    this.writeLiveText?.();
+    this.describeNow();
     return standaloneSVG(this.getSVG());
   }
 
@@ -886,14 +926,15 @@ export abstract class BaseChart<
   }
 
   /**
-   * Resizes the chart. Omitted or non-positive sizes keep the current value;
+   * Resizes the chart. Sizes that are omitted or cannot be drawn keep the current value;
    * an unchanged size does nothing.
    */
   resize(width = 0, height = 0): void {
     const { options } = this;
+    const drawable = (size: number) => size > 0 && size < Infinity;
     const size = {
-      width: width > 0 ? width : (options.width ?? this.defaults.width),
-      height: height > 0 ? height : (options.height ?? this.defaults.height),
+      width: drawable(width) ? width : (options.width ?? this.defaults.width),
+      height: drawable(height) ? height : (options.height ?? this.defaults.height),
     };
     if (!this.svg || (size.width === options.width && size.height === options.height)) {
       return;

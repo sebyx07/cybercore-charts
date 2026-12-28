@@ -17,6 +17,8 @@ import { LineChart } from '../charts/LineChart';
 import { RadarChart } from '../charts/RadarChart';
 import { ScatterChart } from '../charts/ScatterChart';
 import { Sparkline } from '../charts/Sparkline';
+import { TimelineChart } from '../charts/TimelineChart';
+import { SankeyChart } from '../charts/SankeyChart';
 import { TreemapChart } from '../charts/TreemapChart';
 
 import type { ChartEventHandlers } from '../adapters/chart-binding';
@@ -32,6 +34,8 @@ import type {
   RadarChartOptions,
   ScatterChartOptions,
   SparklineOptions,
+  TimelineChartOptions,
+  SankeyChartOptions,
   TreemapChartOptions,
 } from '../types';
 import type Owner from '@ember/owner';
@@ -46,6 +50,8 @@ export type CyberChartType =
   | 'donut'
   | 'gauge'
   | 'sparkline'
+  | 'timeline'
+  | 'sankey'
   | 'heatmap'
   | 'candlestick'
   | 'treemap'
@@ -61,6 +67,8 @@ export interface CyberChartOptionsMap {
   donut: DonutChartOptions;
   gauge: GaugeChartOptions;
   sparkline: SparklineOptions;
+  timeline: TimelineChartOptions;
+  sankey: SankeyChartOptions;
   heatmap: HeatmapChartOptions;
   candlestick: CandlestickChartOptions;
   treemap: TreemapChartOptions;
@@ -77,6 +85,8 @@ export interface CyberChartInstanceMap {
   donut: DonutChart;
   gauge: GaugeChart;
   sparkline: Sparkline;
+  timeline: TimelineChart;
+  sankey: SankeyChart;
   heatmap: HeatmapChart;
   candlestick: CandlestickChart;
   treemap: TreemapChart;
@@ -91,6 +101,7 @@ const EVENT_ARGS = {
   onSegmentClick: 'segmentClick',
   onBarHover: 'barHover',
   onBarClick: 'barClick',
+  onZoom: 'zoom',
   onLegendClick: 'legendClick',
   onResize: 'resize',
 } as const satisfies Record<string, ChartEventType>;
@@ -129,6 +140,8 @@ const CHARTS: {
   donut: DonutChart,
   gauge: GaugeChart,
   sparkline: Sparkline,
+  timeline: TimelineChart,
+  sankey: SankeyChart,
   heatmap: HeatmapChart,
   candlestick: CandlestickChart,
   treemap: TreemapChart,
@@ -219,7 +232,7 @@ export default class CyberChartModifier<T extends CyberChartType = CyberChartTyp
 
     if (this.binding && this.type === type) {
       const before = this.binding.chart;
-      this.binding.update(options, handlers);
+      this.binding.update(options, handlers, onWillDestroy);
       const after = this.binding.chart;
       // Removing an option rebuilds the chart; tell the host about the new one.
       if (after && after !== before) {

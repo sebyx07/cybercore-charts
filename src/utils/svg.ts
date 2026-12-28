@@ -3,8 +3,6 @@
  * Helper functions for creating and manipulating SVG elements
  */
 
-import { definedOptions } from '../charts/options';
-
 import { getThemeColor } from './colors';
 import { safeColor, themeColor } from './theme';
 
@@ -41,6 +39,17 @@ const GLOW_WIDE = 0.6;
 /** Paint properties that may carry CSS custom properties */
 const PAINT_PROPERTIES = new Set(['fill', 'stroke', 'stop-color', 'flood-color']);
 
+function setAttribute(element: Element, name: string, value: string | number | undefined): void {
+  if (value === undefined) {
+    return;
+  }
+  if (typeof value === 'string' && value.startsWith('var(') && PAINT_PROPERTIES.has(name)) {
+    (element as SVGElement).style.setProperty(name, safeColor(value));
+  } else {
+    element.setAttribute(name, String(value));
+  }
+}
+
 /**
  * Set multiple attributes on an element.
  * Paint values written as `var(--token, fallback)` go to the inline style,
@@ -50,15 +59,8 @@ export function setAttributes(
   element: Element,
   attributes: Record<string, string | number | undefined>
 ): void {
-  for (const [key, value] of Object.entries(attributes)) {
-    if (value === undefined) {
-      continue;
-    }
-    if (PAINT_PROPERTIES.has(key) && typeof value === 'string' && value.startsWith('var(')) {
-      (element as SVGElement).style.setProperty(key, safeColor(value));
-    } else {
-      element.setAttribute(key, String(value));
-    }
+  for (const name of Object.keys(attributes)) {
+    setAttribute(element, name, attributes[name]);
   }
 }
 
@@ -151,7 +153,10 @@ interface ShapeStyle {
   opacity?: number;
 }
 
-/** Creates an element from its geometry and its look: `strokeWidth` becomes `stroke-width` */
+/** Attribute of each option of a shape: `strokeWidth` becomes `stroke-width`. Filled on first use */
+const attributeOf: Partial<Record<keyof ShapeStyle, string>> = { className: 'class' };
+
+/** Creates an element from its geometry and its look. An undefined option has its default */
 function createShape<K extends 'path' | 'circle' | 'rect' | 'line' | 'text'>(
   tagName: K,
   geometry: Record<string, string | number>,
@@ -159,9 +164,9 @@ function createShape<K extends 'path' | 'circle' | 'rect' | 'line' | 'text'>(
   style: ShapeStyle
 ): SVGElementTagNameMap[K] {
   const element = createSVGElement(tagName, geometry);
-  for (const [name, value] of Object.entries({ ...defaults, ...definedOptions(style) })) {
-    const attribute = name.replace(/[A-Z]/, (letter) => `-${letter.toLowerCase()}`);
-    setAttributes(element, { [name === 'className' ? 'class' : attribute]: value });
+  for (const name of Object.keys({ ...defaults, ...style }) as Array<keyof ShapeStyle>) {
+    attributeOf[name] ??= name.replace(/[A-Z]/, (letter) => `-${letter.toLowerCase()}`);
+    setAttribute(element, attributeOf[name], style[name] ?? defaults[name]);
   }
   return element;
 }

@@ -128,8 +128,12 @@ export class Tooltip {
     const { width, height } = element.getBoundingClientRect();
     const [scrollX, scrollY] =
       element.style.position === 'absolute' ? [window.scrollX, window.scrollY] : [0, 0];
-    element.style.left = `${place(x, TOOLTIP.OFFSET_X, width, window.innerWidth) + scrollX}px`;
-    element.style.top = `${place(y, -TOOLTIP.OFFSET_Y, height, window.innerHeight) + scrollY}px`;
+    // CSS zoom around the chart scales what is written here, not what was measured
+    const zoom = element.currentCSSZoom || 1;
+    const left = place(x, TOOLTIP.OFFSET_X, width, window.innerWidth) + scrollX;
+    const top = place(y, -TOOLTIP.OFFSET_Y, height, window.innerHeight) + scrollY;
+    element.style.left = `${left / zoom}px`;
+    element.style.top = `${top / zoom}px`;
     element.style.opacity = '1';
   }
 

@@ -32,9 +32,15 @@ export function playEntry(
       style.setProperty(property, value);
     }
   };
-  const properties = Object.keys(to).map((property) => `${property} ${timing(animation)}`);
-  wear({ ...from, transition: properties.join(', '), 'transition-delay': `${delay}ms` });
-  nextFrame(() => wear(to));
+  // Measuring text has shown the browser the final look: with a transition already on, it would
+  // start one from there to `from`, and turn it around in the next frame
+  wear({
+    ...from,
+    transition: timing(animation),
+    'transition-delay': `${delay}ms`,
+    'transition-property': 'none',
+  });
+  nextFrame(() => wear({ 'transition-property': Object.keys(to).join(', '), ...to }));
 }
 
 /** Looks of a mark that fades in, and of one that grows while it does */

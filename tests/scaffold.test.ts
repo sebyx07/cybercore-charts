@@ -28,33 +28,38 @@ function run(command: string, ...args: string[]): Promise<{ code: number; output
     });
   });
 }
-const scaffold = (name: string) => run(process.execPath, 'bin/_new-chart.mjs', name);
+const scaffold = (name: string) => run('node', 'bin/_new-chart.mjs', name);
 /** Every file of the copy with its content, to show that a failed run left no trace. */
 function snapshot(): Record<string, string> {
   return Object.fromEntries(
-    ['demo/src', 'src', 'tests']
+    ['.', 'demo/src', 'src', 'tests']
       .flatMap((path) =>
-        readdirSync(join(dir, path), { recursive: true }).map((file) => join(path, String(file)))
+        readdirSync(join(dir, path), { recursive: path !== '.' }).map((file) =>
+          join(path, String(file))
+        )
       )
       .filter((file) => statSync(join(dir, file)).isFile())
       .map((file) => [file, readFileSync(join(dir, file), 'utf8')])
   );
 }
-const bin = (tool: string, ...args: string[]) => run(join('node_modules/.bin', tool), ...args);
 
 beforeAll(() => {
   for (const path of [
     '.prettierrc',
+    'CHANGELOG.md',
+    'README.md',
+    'bin/_docs-check.mjs',
     'bin/_new-chart.mjs',
+    'bunfig.toml',
     'demo',
     'llms.txt',
     'package.json',
+    'scripts',
     'src',
     'tests/ember',
     'tests/helpers',
     'tsconfig.ember.json',
     'tsconfig.json',
-    'vitest.config.ts',
   ]) {
     cpSync(join(ROOT, path), join(dir, path), { recursive: true });
   }
@@ -92,16 +97,32 @@ describe('bin/new chart writes', () => {
 });
 
 describe.concurrent('bin/new chart', () => {
+  it('starts the docs, whose snippets are right', async () => {
+    const { code, output } = await run('node', 'bin/_docs-check.mjs', 'README.md', 'llms.txt');
+    expect(output).toMatch(/\d+ snippet\(s\) type-checked/);
+    expect(code).toBe(0);
+    for (const [file, text] of [
+      ['README.md', '(https://sebyx07.github.io/cybercore-charts/charts/orbit/)'],
+      ['llms.txt', '## Orbit chart'],
+      ['CHANGELOG.md', '- **Orbit chart.** TODO:'],
+    ]) {
+      expect(readFileSync(join(dir, file), 'utf8')).toContain(text);
+    }
+  });
+
   it.each(['tsconfig.json', 'tsconfig.ember.json', 'demo/tsconfig.json'])(
     'type-checks against %s',
     async (project) => {
-      expect(await bin('tsc', '-p', project)).toEqual({ code: 0, output: '' });
+      const { code, output } = await run('bun', 'check', '--no-script', '-p', project);
+      expect(output).toContain('No type errors in');
+      expect(code).toBe(0);
     }
   );
 
   it('passes the tests it writes', async () => {
-    const tests = ['tests/funnel.test.ts', 'tests/orbit.test.ts'];
-    expect(await bin('vitest', 'run', ...tests)).toMatchObject({ code: 0 });
+    const { code, output } = await run('bun', 'run', 'test', 'funnel.test.ts', 'orbit.test.ts');
+    expect(output).toContain('across 2 files');
+    expect(code).toBe(0);
   });
 
   it.each([

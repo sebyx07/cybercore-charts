@@ -10,6 +10,7 @@ import { renderToString } from 'react-dom/server';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { LineChart } from '../../src/charts/LineChart';
+import * as core from '../../src/index';
 import {
   CyberBarChart,
   CyberDonutChart,
@@ -64,7 +65,14 @@ describe('React components', () => {
 
   it('are named in the developer tools', () => {
     const components = Object.entries(library).filter(([name]) => name.startsWith('Cyber'));
-    expect(components).toHaveLength(10);
+    // One for every chart of the core
+    const charts = Object.keys(core).filter((name) => /^(?!Base).*Chart$|^Sparkline$/.test(name));
+    expect(components.map(([name]) => name).sort()).toEqual(
+      charts
+        .filter((name) => name !== 'createChart' && name !== 'downloadChart')
+        .map((name) => `Cyber${name}`)
+        .sort()
+    );
     for (const [name, component] of components) {
       expect(component).toHaveProperty('displayName', name);
     }

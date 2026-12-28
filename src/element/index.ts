@@ -15,6 +15,8 @@ import { LineChart } from '../charts/LineChart';
 import { RadarChart } from '../charts/RadarChart';
 import { ScatterChart } from '../charts/ScatterChart';
 import { Sparkline } from '../charts/Sparkline';
+import { TimelineChart } from '../charts/TimelineChart';
+import { SankeyChart } from '../charts/SankeyChart';
 import { TreemapChart } from '../charts/TreemapChart';
 
 import type { ChartEventHandlers } from '../adapters/chart-binding';
@@ -42,6 +44,7 @@ export interface CyberChartEventMap {
   'cyber-segment-click': CustomEvent<ChartEvent>;
   'cyber-bar-hover': CustomEvent<ChartEvent>;
   'cyber-bar-click': CustomEvent<ChartEvent>;
+  'cyber-zoom': CustomEvent<ChartEvent>;
   'cyber-legend-click': CustomEvent<ChartEvent>;
   'cyber-resize': CustomEvent<ChartEvent>;
 }
@@ -104,6 +107,8 @@ const CHARTS: {
   gauge: GaugeChart,
   donut: DonutChart,
   sparkline: Sparkline,
+  timeline: TimelineChart,
+  sankey: SankeyChart,
   heatmap: HeatmapChart,
   candlestick: CandlestickChart,
   treemap: TreemapChart,
@@ -252,8 +257,14 @@ function createElementClass(): CustomElementConstructor {
       if (this.#data !== undefined && this.#data !== null) {
         options[key] = this.#data;
       }
-      if (gauge ? typeof options[key] !== 'number' : !Array.isArray(options[key])) {
-        this.#report(`data must be ${gauge ? 'a number' : 'an array'}, so nothing is drawn.`);
+      const given = options[key];
+      const sankey = type === 'sankey';
+      const fits = gauge
+        ? typeof given === 'number'
+        : Array.isArray(given) || (sankey && typeof given === 'object' && given !== null);
+      if (!fits) {
+        const wanted = gauge ? 'a number' : `an array${sankey ? ' or { nodes, links }' : ''}`;
+        this.#report(`data must be ${wanted}, so nothing is drawn.`);
         options[key] = empty;
       }
       try {

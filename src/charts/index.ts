@@ -13,6 +13,8 @@ export { BarChart } from './BarChart';
 export { GaugeChart } from './GaugeChart';
 export { DonutChart } from './DonutChart';
 export { Sparkline } from './Sparkline';
+export { TimelineChart } from './TimelineChart';
+export { SankeyChart } from './SankeyChart';
 export { HeatmapChart } from './HeatmapChart';
 export { CandlestickChart } from './CandlestickChart';
 export { TreemapChart } from './TreemapChart';

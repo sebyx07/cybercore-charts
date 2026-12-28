@@ -43,6 +43,7 @@ export const CHART_EVENTS = Object.keys({
   segmentClick: true,
   barHover: true,
   barClick: true,
+  zoom: true,
   legendClick: true,
   resize: true,
 } satisfies Record<ChartEventType, true>) as ChartEventType[];
@@ -106,8 +107,13 @@ export class ChartBinding<TOptions extends object, TChart extends BindableChart<
    * Moves the chart to a new set of options.
    * Unchanged options cost nothing, changed ones go through `setOptions`, and
    * an option that was removed rebuilds the chart so its default comes back.
+   * @param beforeRebuild - Gets the chart that is about to be replaced
    */
-  update(options: TOptions, handlers: ChartEventHandlers = {}): void {
+  update(
+    options: TOptions,
+    handlers: ChartEventHandlers = {},
+    beforeRebuild?: (chart: TChart) => void
+  ): void {
     this.handlers = handlers;
     if (!this.instance) {
       return;
@@ -119,6 +125,7 @@ export class ChartBinding<TOptions extends object, TChart extends BindableChart<
 
     const removed = (Object.keys(previous) as (keyof TOptions)[]).some((key) => !(key in next));
     if (removed) {
+      beforeRebuild?.(this.instance);
       this.instance.destroy();
       this.instance = this.create();
       return;

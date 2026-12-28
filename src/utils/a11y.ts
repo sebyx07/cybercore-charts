@@ -19,6 +19,11 @@ const VISUALLY_HIDDEN =
   'position:absolute;width:1px;height:1px;margin:-1px;padding:0;border:0;' +
   'overflow:hidden;clip-path:inset(50%);white-space:nowrap;';
 
+/** A table row per item. Those past MAX_TABLE_ROWS are only counted, so nothing is formatted in vain */
+export function tableRows<T>(items: T[], row: (item: T) => string[]): string[][] {
+  return items.map((item, index) => (index < MAX_TABLE_ROWS ? row(item) : []));
+}
+
 /** "1 point", "2 points" */
 export function counted(count: number, noun: string): string {
   return `${count} ${noun}${count === 1 ? '' : 's'}`;

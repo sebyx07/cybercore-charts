@@ -3,7 +3,7 @@
 import { execFile } from 'node:child_process';
 import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join, resolve } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 
 import { afterAll, describe, expect, it } from 'vitest';
 
@@ -76,7 +76,7 @@ function copy(edits: Record<string, [find: string | RegExp, replacement: string]
 
 async function guards(edits?: Parameters<typeof copy>[0]): Promise<Result> {
   const dir = copy(edits);
-  await new Promise((done) => execFile('git', ['init', '--quiet', dir], done));
+  await new Promise((done) => execFile('git', ['init', '--quiet', '--template=', dir], done));
   return run(dir, 'bin/repo-guards');
 }
 
@@ -109,22 +109,35 @@ describe.concurrent('bin/repo-guards: CI runs the whole gate', () => {
     expect(await guards()).toMatchObject({ code: 0 });
   });
 
-  it.each(steps)('fails when bin/check loses the step $name', async ({ row, name }) => {
+  it('fails for every step bin/check loses', async ({ expect }) => {
+    const { code, output } = await guards({ 'bin/check': [/^ {2}'[a-z:]+\|[a-z]+\|.*'\n/gm, ''] });
+    const missing = steps.filter(({ name }) => !output.includes(`does not run the step '${name}'`));
+    expect(missing).toEqual([]);
+    expect(code).toBe(1);
+  });
+
+  it('fails when bin/check loses one step', async ({ expect }) => {
+    const { row, name } = steps[0];
     const { code, output } = await guards({ 'bin/check': [`${row}\n`, ''] });
+    expect(output.match(/does not run the step/g)).toHaveLength(1);
     expect(output).toContain(`does not run the step '${name}'`);
     expect(code).toBe(1);
   });
 
-  it.each(gateScripts)('fails when the script %s runs nothing', async (name) => {
-    const { code, output } = await guards({
-      'package.json': [`"${name}": ${JSON.stringify(scripts[name])}`, `"${name}": "true"`],
-    });
-    expect(output).toContain(`package.json's "${name}" script is not what the gate pins`);
+  it('fails for every script that runs nothing', async ({ expect }) => {
+    const body = new RegExp(`^( {4}"(?:${gateScripts.join('|')})": )".*"`, 'gm');
+    const { code, output } = await guards({ 'package.json': [body, '$1"true"'] });
+    const accepted = gateScripts.filter(
+      (name) => !output.includes(`package.json's "${name}" script is not what the gate pins`)
+    );
+    expect(accepted).toEqual([]);
     expect(code).toBe(1);
   });
 
   it('knows every script the gate reaches', () => {
-    expect(gateScripts).toEqual(expect.arrayContaining(['test', 'typecheck:src', 'build:umd']));
+    expect(gateScripts).toEqual(
+      expect.arrayContaining(['test', 'typecheck:src', 'build:umd', 'lint:leaks'])
+    );
   });
 
   it('fails when a docs-only change would skip more than the screenshots', async () => {
@@ -136,15 +149,18 @@ describe.concurrent('bin/repo-guards: CI runs the whole gate', () => {
     expect(code).toBe(1);
   });
 
-  it.each(shards)('fails when no CI job runs the shard %s', async (shard) => {
-    const { code, output } = await guards({ [CI]: [`bin/check --shard ${shard}\n`, 'true\n'] });
-    expect(output).toContain(`runs the shard '${shard}' 0 times`);
+  it('fails for every shard no CI job runs', async ({ expect }) => {
+    const { code, output } = await guards({ [CI]: [/bin\/check --shard [a-z]+\n/g, 'true\n'] });
+    const run = shards.filter((shard) => !output.includes(`runs the shard '${shard}' 0 times`));
+    expect(run).toEqual([]);
     expect(code).toBe(1);
   });
 
-  it.each(shards)('fails when the job %s does not gate CI OK', async (shard) => {
-    const { code, output } = await guards({ [CI]: [`      - ${shard}\n`, ''] });
-    expect(output).toContain("does not gate 'CI OK'");
+  it('fails for every job that does not gate CI OK', async ({ expect }) => {
+    const needs = new RegExp(`^ {6}- (?:${shards.join('|')})\\n`, 'gm');
+    const { code, output } = await guards({ [CI]: [needs, ''] });
+    const [, jobs = ''] = output.split("does not gate 'CI OK'\n");
+    expect(shards.filter((shard) => !jobs.includes(`    ${shard}\n`))).toEqual([]);
     expect(code).toBe(1);
   });
 
@@ -223,6 +239,13 @@ describe.concurrent('bin/repo-guards: CI runs the whole gate', () => {
     ['publishing does not wait for CI', RELEASE, 'needs: [version, verify]', 'needs: [version]'],
     ['the release publishes nothing', RELEASE, 'run: npm publish', 'run: npm pack'],
     ['provenance is dropped', RELEASE, ' --provenance', ''],
+    ['the hash of the CDN snippet is not checked', RELEASE, 'run: bun run check:cdn', 'run: true'],
+    [
+      'the CDN snippet is checked before the build',
+      RELEASE,
+      /( {6}- name: Build the library\n.*\n)([^]*?check:cdn\n)/,
+      '$2$1',
+    ],
     [
       'the publish step is switched off',
       RELEASE,
@@ -247,7 +270,8 @@ describe.concurrent('bin/repo-guards: CI runs the whole gate', () => {
       '"test:watch"',
       '"test": "true",\n    "test:watch"',
     ],
-    ['a script is softened', 'package.json', '"vitest run"', '"vitest run || true"'],
+    ['a script is softened', 'package.json', '--timeout=60000",', '--timeout=60000 || true",'],
+    ['text of bin/new is left', 'README.md', '# ', '# TODO: '],
     ['bun is not pinned exactly', 'package.json', /"bun@[\d.]+"/, '"bun@latest"'],
     ['a second step list appears', 'package.json', '"bin/check"', '"bun run lint && bun run test"'],
   ])('fails when %s', async (_name, file, find, replacement) => {
@@ -400,6 +424,115 @@ describe.concurrent('bin/check', () => {
     expect(code).toBe(75);
     expect(output).toContain('fix:');
     expect(() => readFileSync(join(dir, 'one.txt'))).toThrow();
+  });
+});
+
+/** A commit of `files` as origin/main, on which the tests then change something */
+async function repository(files: Record<string, string>): Promise<string> {
+  const dir = runner('guards|static||true');
+  const write = (path: string, text: string) => {
+    mkdirSync(dirname(join(dir, path)), { recursive: true });
+    writeFileSync(join(dir, path), text);
+  };
+  Object.entries(files).forEach(([path, text]) => write(path, text));
+  const git = (...args: string[]) =>
+    new Promise((done) => execFile('git', args, { cwd: dir, env }, done));
+  await git('init', '--quiet', '--template=');
+  await git('add', '.');
+  await git('-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '--quiet', '--message=base');
+  await git('update-ref', 'refs/remotes/origin/main', 'HEAD');
+  return dir;
+}
+
+describe.concurrent('bin/check files and changed', () => {
+  const lines = ({ output }: Result) =>
+    Object.fromEntries(
+      output
+        .trim()
+        .split('\n')
+        .map((line) => line.split('\t') as [step: string, command: string])
+    );
+
+  it('grades the named files, each by the tools that know its type', async ({ expect }) => {
+    const dir = await repository({
+      'src/a.ts': '',
+      'src/ember/b.ts': '',
+      'demo/src/c.tsx': 'a && b',
+      'demo/src/d.tsx': 'a',
+      'docs/e.md': '',
+      LICENSE: '',
+    });
+    const paths = ['./src/a.ts', join(dir, 'src/ember/b.ts'), 'demo/src/c.tsx', 'demo/src/d.tsx'];
+    const steps = await run(dir, 'bin/check', 'files', ...paths, 'docs/e.md', 'LICENSE', '--list');
+    const only = '--no-follow-imports';
+    expect(lines(steps)).toEqual({
+      lint: "bun lint --no-script 'src/a.ts' 'src/ember/b.ts' 'demo/src/c.tsx' 'demo/src/d.tsx'",
+      'lint:leaks':
+        "bunx --no-install eslint --quiet --config eslint.leaks.config.js 'demo/src/c.tsx'",
+      'format:check':
+        "bun fmt --no-script --check 'src/a.ts' 'src/ember/b.ts' 'demo/src/c.tsx' 'demo/src/d.tsx' 'docs/e.md'",
+      'types tsconfig': `bun check --no-script -p tsconfig.json ${only} 'src/a.ts'`,
+      'types tsconfig.ember': `bun check --no-script -p tsconfig.ember.json ${only} 'src/ember/b.ts'`,
+      'types demo/tsconfig': `bun check --no-script -p demo/tsconfig.json ${only} 'demo/src/c.tsx' 'demo/src/d.tsx'`,
+      test: "bun scripts/related-tests.ts 'src/a.ts' 'src/ember/b.ts'",
+    });
+  });
+
+  it('refuses files nothing would check, and files that do not exist', async ({ expect }) => {
+    const dir = await repository({ LICENSE: '' });
+    const nothing = await run(dir, 'bin/check', 'files', 'LICENSE');
+    expect(nothing.output).toContain('nothing in this tier checks LICENSE');
+    expect(nothing.code).toBe(2);
+    expect((await run(dir, 'bin/check', 'files', 'src/typo.ts')).code).toBe(2);
+  });
+
+  it('changed takes what is edited and new, not what is deleted or ignored', async ({ expect }) => {
+    const dir = await repository({
+      '.gitignore': 'out/\n',
+      'docs/edited one.md': 'a\n',
+      'docs/gone.md': 'a\n',
+      'docs/same.md': 'a\n',
+    });
+    writeFileSync(join(dir, 'docs/edited one.md'), 'b\n');
+    writeFileSync(join(dir, 'docs/new.md'), 'a\n');
+    rmSync(join(dir, 'docs/gone.md'));
+    mkdirSync(join(dir, 'out'));
+    writeFileSync(join(dir, 'out/built.md'), 'a\n');
+    const { output } = await run(dir, 'bin/check', 'changed', '--list');
+    expect(output).toBe(
+      "guards\ttrue\nformat:check\tbun fmt --no-script --check 'docs/edited one.md' 'docs/new.md'\n"
+    );
+  });
+
+  it('changed exits 75 where there is no origin/main', async ({ expect }) => {
+    const { code, output } = await run(runner(), 'bin/check', 'changed');
+    expect(output).toContain('git fetch origin main');
+    expect(code).toBe(75);
+  });
+});
+
+describe.concurrent('scripts/related-tests.ts', () => {
+  const related = (path: string) =>
+    new Promise<string>((done) => {
+      const args = ['scripts/related-tests.ts', '--list', path];
+      execFile('bun', args, { cwd: ROOT }, (_error, stdout) => done(stdout));
+    });
+
+  it.each([
+    ['a test itself', 'tests/ticks.test.ts', 'tests/ticks.test.ts'],
+    ['what a test imports', 'src/ember/cyber-chart.ts', 'tests/ember/cyber-chart.test.ts'],
+    ['what that imports in turn', 'src/utils/math.ts', 'tests/ember/cyber-chart.test.ts'],
+    ['a script a test runs', 'bin/repo-guards', 'tests/gate.test.ts'],
+    ['a module with a generic arrow function', 'scripts/live.ts', 'tests/live.test.ts'],
+  ])('finds the tests of %s', async (_what, path, test) => {
+    expect(await related(path)).toContain(`${test}\n`);
+  });
+
+  it('leaves out the tests that do not reach a file', async ({ expect }) => {
+    const adapter = await related('src/react/GaugeChart.tsx');
+    expect(adapter).toContain('tests/react/components.test.ts\n');
+    expect(adapter).not.toContain('tests/ticks.test.ts');
+    expect(await related('LICENSE')).toBe('\n');
   });
 });
 

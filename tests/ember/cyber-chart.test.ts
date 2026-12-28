@@ -101,6 +101,23 @@ describe('cyberChart modifier', () => {
     expect(element.querySelectorAll('svg')).toHaveLength(1);
   });
 
+  it('reports the chart that a removed argument replaces, before it is destroyed', () => {
+    const calls: Array<[string, boolean]> = [];
+    const onCreated = (chart: GaugeChart) => calls.push(['created', chart.getSVG().isConnected]);
+    const onWillDestroy = (chart: GaugeChart) =>
+      calls.push(['will destroy', chart.getSVG().isConnected]);
+    const named = { value: 50, animate: false, onCreated, onWillDestroy };
+    const { modify } = install('gauge', { ...named, max: 80 });
+
+    modify('gauge', named);
+
+    expect(calls).toEqual([
+      ['created', true],
+      ['will destroy', true],
+      ['created', true],
+    ]);
+  });
+
   it('routes on* arguments to chart events, using the latest handler', () => {
     const first = vi.fn();
     const second = vi.fn<(event: ChartEvent) => void>();

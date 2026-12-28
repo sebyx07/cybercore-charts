@@ -10,7 +10,7 @@ import { defineCyberChart } from '../src/element';
 
 import { resetDocument } from './helpers/dom';
 
-import type { CyberChartElement } from '../src/element';
+import type { CyberChartData, CyberChartElement } from '../src/element';
 import type { ChartType } from '../src/index';
 import type { DataPoint } from '../src/types';
 
@@ -41,6 +41,27 @@ function html(markup: string): CyberChartElement {
 }
 
 const count = (el: Element, selector: string) => el.querySelectorAll(selector).length;
+
+/** Every form of data a chart type takes. A new type does not compile until it is here */
+const SHAPES: { [K in ChartType]: Array<CyberChartData<K>> } = {
+  line: [POINTS, [{ id: 's', name: 'S', data: POINTS }]],
+  bar: [POINTS, [{ id: 's', name: 'S', data: POINTS }]],
+  donut: [[{ label: 'a', value: 1 }]],
+  gauge: [40],
+  sparkline: [[1, 5, 2]],
+  timeline: [[{ label: 'a', items: [{ start: 0, end: 5 }] }]],
+  sankey: [
+    [{ source: 'a', target: 'b', value: 1 }],
+    { links: [{ source: 'a', target: 'b', value: 1 }] },
+    { nodes: [{ id: 'a', label: 'A' }], links: [{ source: 'a', target: 'b', value: 1 }] },
+  ],
+  heatmap: [[{ x: 'a', y: 'r', value: 1 }], [{ date: new Date(2026, 0, 1), value: 1 }]],
+  candlestick: [[{ x: 1, open: 1, high: 3, low: 0, close: 2 }]],
+  treemap: [[{ label: 'a', value: 1 }], [{ label: 'g', children: [{ label: 'a', value: 1 }] }]],
+  radar: [POINTS, [{ id: 's', name: 'S', data: POINTS }]],
+  scatter: [[{ x: 1, y: 2 }], [{ id: 's', name: 'S', data: [{ x: 1, y: 2 }] }]],
+};
+const TYPES = Object.keys(SHAPES) as ChartType[];
 
 describe('<cyber-chart>', () => {
   it('keeps a point appended right after new data', async () => {
@@ -97,6 +118,41 @@ describe('<cyber-chart>', () => {
     expect(errors).not.toHaveBeenCalled();
     if (type === 'gauge') {
       expect(el.querySelector('svg')!.getAttribute('aria-valuenow')).toBe('72');
+    }
+  });
+
+  it.each(TYPES)('draws every form of data a %s chart takes', async (type) => {
+    for (const data of SHAPES[type]) {
+      const empty = html(`<cyber-chart type="${type}" options='{"animate":false}'></cyber-chart>`);
+      const before = count(empty, 'svg *');
+      empty.data = data;
+      await settled();
+      const attribute = JSON.stringify(data).replaceAll("'", '&#39;');
+      const drawn = count(empty, 'svg *');
+      const written = html(
+        `<cyber-chart type="${type}" data='${attribute}' options='{"animate":false}'></cyber-chart>`
+      );
+      if (type !== 'gauge') {
+        expect(drawn).toBeGreaterThan(before);
+      }
+      // JSON has no dates: they need the property
+      if (!attribute.includes('"date"')) {
+        expect(count(written, 'svg *')).toBe(drawn);
+      }
+    }
+    expect(errors).not.toHaveBeenCalled();
+  });
+
+  it.each(TYPES)('says so when the data is no data of a %s chart', (type) => {
+    const key = type === 'gauge' ? 'value' : 'data';
+    for (const wrong of ['"text"', 'null']) {
+      const el = html(
+        `<cyber-chart type="${type}" options='{"animate":false,"${key}":${wrong}}'></cyber-chart>`
+      );
+      expect(count(el, 'svg')).toBe(1);
+      expect(errors).toHaveBeenCalledOnce();
+      expect(errors.mock.calls[0][0]).toContain('data must be');
+      errors.mockClear();
     }
   });
 

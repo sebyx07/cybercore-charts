@@ -15,6 +15,8 @@ import { LineChart } from './charts/LineChart';
 import { RadarChart } from './charts/RadarChart';
 import { ScatterChart } from './charts/ScatterChart';
 import { Sparkline } from './charts/Sparkline';
+import { TimelineChart } from './charts/TimelineChart';
+import { SankeyChart } from './charts/SankeyChart';
 import { TreemapChart } from './charts/TreemapChart';
 
 import type { ChartItem, DefaultDimensions, LegendEntry } from './charts/BaseChart';
@@ -28,6 +30,8 @@ import type {
   RadarChartOptions,
   ScatterChartOptions,
   SparklineOptions,
+  TimelineChartOptions,
+  SankeyChartOptions,
   TreemapChartOptions,
 } from './types';
 
@@ -41,6 +45,8 @@ export type { ChartItem, DefaultDimensions, LegendEntry };
 
 // Chart implementations
 export { BarChart, DonutChart, GaugeChart, LineChart, Sparkline };
+export { TimelineChart };
+export { SankeyChart };
 export { CandlestickChart, HeatmapChart, TreemapChart };
 export { RadarChart, ScatterChart };
 
@@ -57,6 +63,8 @@ export type ChartType =
   | 'gauge'
   | 'donut'
   | 'sparkline'
+  | 'timeline'
+  | 'sankey'
   | 'heatmap'
   | 'candlestick'
   | 'treemap'
@@ -72,6 +80,8 @@ export type ChartOptionsMap = {
   gauge: GaugeChartOptions;
   donut: DonutChartOptions;
   sparkline: SparklineOptions;
+  timeline: TimelineChartOptions;
+  sankey: SankeyChartOptions;
   heatmap: HeatmapChartOptions;
   candlestick: CandlestickChartOptions;
   treemap: TreemapChartOptions;
@@ -88,6 +98,8 @@ export type ChartInstanceMap = {
   gauge: GaugeChart;
   donut: DonutChart;
   sparkline: Sparkline;
+  timeline: TimelineChart;
+  sankey: SankeyChart;
   heatmap: HeatmapChart;
   candlestick: CandlestickChart;
   treemap: TreemapChart;
@@ -153,6 +165,10 @@ export function createChart<T extends ChartType>(
       return new RadarChart(container, options as RadarChartOptions) as ChartInstanceMap[T];
     case 'scatter':
       return new ScatterChart(container, options as ScatterChartOptions) as ChartInstanceMap[T];
+    case 'sankey':
+      return new SankeyChart(container, options as SankeyChartOptions) as ChartInstanceMap[T];
+    case 'timeline':
+      return new TimelineChart(container, options as TimelineChartOptions) as ChartInstanceMap[T];
     default:
       throw new Error(`Unknown chart type: ${type}`);
   }
@@ -193,6 +209,20 @@ export type {
   DonutChartOptions,
   DonutSegment,
   SparklineOptions,
+  TimelineAxisConfig,
+  TimelineChartOptions,
+  TimelineEventData,
+  TimelineItem,
+  TimelineLane,
+  TimelineStatus,
+  TimelineTime,
+  SankeyAlign,
+  SankeyChartOptions,
+  SankeyData,
+  SankeyLink,
+  SankeyLinkEvent,
+  SankeyNode,
+  SankeyNodeEvent,
   HeatmapChartOptions,
   HeatmapCell,
   HeatmapDay,
@@ -223,6 +253,7 @@ export type {
   ChartEventType,
   ChartEvent,
   ChartEventHandler,
+  ZoomEventData,
   ChartInstance,
 
   // Color types

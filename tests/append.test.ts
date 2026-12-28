@@ -139,7 +139,7 @@ describe('LineChart.append', () => {
     marks[0].focus();
     marks[0].dispatchEvent(new KeyboardEvent('keydown', { key: 'End', bubbles: true }));
     expect(document.activeElement).toBe(marks[4]);
-    chart.append(points(5, 1), { window: 2 });
+    chart.append(points(5, 3), { window: 2 });
     frame();
     expect(circles(el)).toHaveLength(2);
     expect(document.activeElement).toBe(circles(el)[1]);

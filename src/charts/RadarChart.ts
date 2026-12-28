@@ -789,6 +789,7 @@ export class RadarChart extends BaseChart<ResolvedRadarOptions, DataPoint[] | Da
       this.marks.push({ series: index, spoke, value: Math.hypot(vertex.x, vertex.y) });
       this.addItem({
         element: marker,
+        key: `${series.id}, ${name}`,
         label: this.series.length === 1 ? `${name}: ${value}` : `${series.name}, ${name}: ${value}`,
         enter: (event) => {
           this.moveCursor(vertex, color, radius);

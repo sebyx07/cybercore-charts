@@ -3,7 +3,7 @@
  * SVG treemap with a squarified layout and one level of grouping
  */
 
-import { counted } from '../utils/a11y';
+import { counted, tableRows } from '../utils/a11y';
 import { formatNumber, textWidth } from '../utils/format';
 import { round, sum } from '../utils/math';
 import { createGroup, createOverlay, createPath, createText } from '../utils/svg';
@@ -299,6 +299,7 @@ export class TreemapChart extends BaseChart<
       this.blocks.map((block) => block.value),
       plot
     );
+    const strokeOpacity = prefersHighContrast(this.container) ? '1' : '0.75';
     let surface = '';
     this.blocks.forEach((block, index) => {
       const box = inset(boxes[index], this.options.tileGap);
@@ -312,7 +313,8 @@ export class TreemapChart extends BaseChart<
       );
       block.tiles.forEach((tile, i) => {
         const tileBox = block.grouped ? inset(tileBoxes[i], this.options.tileGap) : tileBoxes[i];
-        this.renderTile(tiles, labels, tile, tileBox, tile.item.value / largest);
+        const share = tile.item.value / largest;
+        this.renderTile(tiles, labels, tile, tileBox, share, strokeOpacity);
       });
     });
     if (surface) {
@@ -401,7 +403,8 @@ export class TreemapChart extends BaseChart<
     labels: SVGGElement,
     tile: Tile,
     box: BoundingBox,
-    share: number
+    share: number,
+    strokeOpacity: string
   ): void {
     const prefix = this.options.classPrefix;
     const [faint, strong] = FILL_OPACITY;
@@ -414,7 +417,7 @@ export class TreemapChart extends BaseChart<
       className: `${prefix}__tile`,
     });
     path.setAttribute('fill-opacity', String(opacity));
-    path.setAttribute('stroke-opacity', prefersHighContrast(this.container) ? '1' : '0.75');
+    path.setAttribute('stroke-opacity', strokeOpacity);
     this.addTileItem(path, tile, opacity);
     tiles.appendChild(path);
     if (this.options.showLabels) {
@@ -505,6 +508,7 @@ export class TreemapChart extends BaseChart<
     const percentage = this.percentage(item.value);
     this.addItem({
       element: path,
+      key: name,
       label: `${name}: ${value} (${percentage})`,
       enter: (event) => {
         path.setAttribute('fill-opacity', String(round(opacity + 0.12, 3)));
@@ -562,7 +566,7 @@ export class TreemapChart extends BaseChart<
     return {
       caption: this.options.ariaLabel || 'Treemap',
       headers: ['Label', ...(grouped ? ['Group'] : []), 'Value', 'Share'],
-      rows: this.tiles().map(({ item, group }) => [
+      rows: tableRows(this.tiles(), ({ item, group }) => [
         item.label,
         ...(grouped ? [group ?? ''] : []),
         this.formatValue(item.value),

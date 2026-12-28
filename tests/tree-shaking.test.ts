@@ -7,21 +7,16 @@ import { resolve } from 'node:path';
 import { rolldown } from 'rolldown';
 import { describe, expect, it } from 'vitest';
 
+import * as library from '../src/index';
+
+const { BaseChart } = library;
+
 const ENTRY = resolve(import.meta.dirname, '../src/index.ts');
 const REACT_ENTRY = resolve(import.meta.dirname, '../src/react/index.ts');
 
-const CHARTS = [
-  'LineChart',
-  'BarChart',
-  'DonutChart',
-  'GaugeChart',
-  'Sparkline',
-  'HeatmapChart',
-  'CandlestickChart',
-  'TreemapChart',
-  'RadarChart',
-  'ScatterChart',
-];
+const CHARTS = Object.entries(library)
+  .filter(([, value]) => typeof value === 'function' && value.prototype instanceof BaseChart)
+  .map(([name]) => name);
 
 /** An entry as published: one chunk, in which only statements without side effects can go */
 const published = new Map<string, Promise<string>>();
@@ -59,6 +54,10 @@ function declares(code: string, name: string): boolean {
 }
 
 describe('tree-shaking', () => {
+  it('is checked for every chart', () => {
+    expect(CHARTS).toEqual(expect.arrayContaining(['LineChart', 'Sparkline', 'TreemapChart']));
+  });
+
   it.each(CHARTS)('bundles %s without any other chart', async (name) => {
     const code = await codeOf(name);
     expect(CHARTS.filter((chart) => declares(code, chart))).toEqual([name]);
