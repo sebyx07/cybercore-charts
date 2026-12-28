@@ -40,6 +40,8 @@ const CHARTS = [
   'heatmap',
   'candlestick',
   'treemap',
+  'sankey',
+  'timeline',
 ];
 
 // Relative to the baseURL (the site's /cybercore-charts/ base).
@@ -280,10 +282,12 @@ test.describe('dashboard', () => {
 
 test.describe('screenshots', () => {
   const NEW_PAGES = [
-    ...['radar', 'scatter', 'heatmap', 'candlestick', 'treemap'].map((slug) => ({
-      name: slug,
-      path: `charts/${slug}/`,
-    })),
+    ...['radar', 'scatter', 'heatmap', 'candlestick', 'treemap', 'sankey', 'timeline'].map(
+      (slug) => ({
+        name: slug,
+        path: `charts/${slug}/`,
+      })
+    ),
     { name: 'gallery', path: 'gallery/' },
     { name: 'docs-features', path: 'docs/features/' },
     { name: 'docs-options', path: 'docs/options/' },

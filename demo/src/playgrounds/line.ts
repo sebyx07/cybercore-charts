@@ -4,6 +4,7 @@ import { LINE_ANNOTATIONS } from '../data/series';
 import {
   ANIMATE,
   ariaLabel,
+  axisScale,
   GLOW,
   KEYBOARD,
   LEGEND,
@@ -24,6 +25,7 @@ export const line: PlaygroundDef = {
   useWhen: [
     'Use it for change over an ordered axis: time, steps, versions.',
     'Turn on the area fill for a single series whose volume matters. With several series, lines alone stay readable.',
+    'Stack the series when their total matters as much as the parts, such as traffic per region.',
     'Step interpolation suits values that hold and then jump, such as a price or a replica count.',
   ],
   controls: [
@@ -58,6 +60,21 @@ export const line: PlaygroundDef = {
       default: 0.2,
       help: 'Opacity of the area fill at the line.',
     },
+    {
+      kind: 'switch',
+      key: 'stacked',
+      label: 'Stacked',
+      default: false,
+      help: "Puts the areas of several series on top of each other and adds their total to the tooltip and the table. Set it to 'percent' to compare shares.",
+    },
+    {
+      kind: 'switch',
+      key: 'zoom',
+      label: 'Zoom',
+      default: false,
+      help: 'Drag across the plot to look closer; Ctrl or Cmd with the wheel zooms too. A double click, Escape or the button shows everything again.',
+    },
+    axisScale('yAxis', 'Y axis scale'),
     {
       kind: 'switch',
       key: 'showPoints',
@@ -116,6 +133,7 @@ export const line: PlaygroundDef = {
   accessibility: [
     'The SVG carries the accessible name you give it and a generated description: how many points, the lowest and the highest value. Pass `description` to write your own.',
     KEYBOARD,
+    'With `zoom` on, + and - zoom at the focused point, Shift with an arrow key moves along the axis, and Escape shows everything again.',
     TABLE,
     MOTION,
     'Series are told apart by colour and by the legend. With more than three or four series, label the lines directly or split the chart.',

@@ -3,6 +3,7 @@ import { BUBBLES, SCATTER_SERIES, SCATTER_SINGLE } from '../data/series';
 import {
   ANIMATE,
   ariaLabel,
+  axisScale,
   GLOW,
   KEYBOARD,
   LEGEND,
@@ -23,6 +24,7 @@ export const scatter: PlaygroundDef = {
   useWhen: [
     'Use it to see whether two quantities move together, where they cluster, and which points stand apart.',
     'The trend line is a least-squares fit per series. It shows direction, not cause.',
+    'Logarithmic axes spread out quantities that span several powers of ten, and turn a power law into a straight line.',
     'Bubble sizes are compared by area and only roughly. Put the quantity that matters most on an axis.',
   ],
   controls: [
@@ -84,6 +86,8 @@ export const scatter: PlaygroundDef = {
       default: true,
       help: 'Projects the active point onto both axes.',
     },
+    axisScale('xAxis', 'X axis scale'),
+    axisScale('yAxis', 'Y axis scale'),
     THEME,
     SHOW_GRID_X,
     SHOW_GRID_Y,

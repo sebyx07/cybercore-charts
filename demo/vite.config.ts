@@ -14,7 +14,7 @@ const root = import.meta.dirname;
 
 // The site's chrome is cybercore-css as published on npm. CYBERCORE_CSS points
 // the build at another stylesheet instead, to try an unreleased build:
-//   CYBERCORE_CSS=../cybercore-css/dist/cybercore.css npm run dev:demo
+//   CYBERCORE_CSS=../cybercore-css/dist/cybercore.css bun run dev:demo
 const cybercoreCssPath = process.env.CYBERCORE_CSS
   ? resolve(process.cwd(), process.env.CYBERCORE_CSS)
   : fileURLToPath(import.meta.resolve('cybercore-css'));

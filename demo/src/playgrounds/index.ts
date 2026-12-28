@@ -7,6 +7,8 @@ import { line } from './line';
 import { radar } from './radar';
 import { scatter } from './scatter';
 import { sparkline } from './sparkline';
+import { timeline } from './timeline';
+import { sankey } from './sankey';
 import { treemap } from './treemap';
 
 import type { PlaygroundDef } from './types';
@@ -18,6 +20,8 @@ export const PLAYGROUNDS: Record<ChartSlug, PlaygroundDef> = {
   donut,
   gauge,
   sparkline,
+  timeline,
+  sankey,
   radar,
   scatter,
   heatmap,

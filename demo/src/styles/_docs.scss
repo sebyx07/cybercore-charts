@@ -43,6 +43,11 @@
   list-style: none;
 }
 
+.site-side__list--columns {
+  columns: 2;
+  column-gap: 0;
+}
+
 .site-side__link,
 .site-side__section {
   display: block;

@@ -212,6 +212,16 @@ export const FEATURE_ANNOTATIONS = `new LineChart('#latency', {
   ],
 });`;
 
+export const FEATURE_ZOOM = `const chart = new LineChart('#visits', { data: visits, zoom: true });
+
+chart.zoomTo(new Date(2026, 2, 1), new Date(2026, 2, 31));
+chart.on('zoom', ({ data }) => {
+  if (!data.active) {
+    console.log(data.zoomed, data.from, data.to);
+  }
+});
+chart.resetZoom();`;
+
 export const FEATURE_SYNC = `// Any line or bar chart with the same id joins in
 new LineChart('#requests', { data: requests, syncGroup: 'checkout' });
 new BarChart('#errors', { data: errors, syncGroup: 'checkout' });`;

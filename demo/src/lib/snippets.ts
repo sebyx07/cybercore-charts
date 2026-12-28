@@ -71,6 +71,8 @@ function wrapList(items: unknown[], pad: string, inner: string): string {
   return `[\n${[...lines, line.trimEnd()].join('\n')}\n${pad}]`;
 }
 
+type Row = Record<string, unknown>;
+
 /** Beyond this many records a data set is printed as rows of values. */
 const PACK = 24;
 
@@ -90,14 +92,25 @@ function packedRows(items: unknown[], pad: string, inner: string): string | null
   if (!alike) {
     return null;
   }
-  const dates = new Set(keys.filter((key) => first[key] instanceof Date));
-  const rows = (items as Record<string, unknown>[]).map((item) =>
-    keys.map((key) => (item[key] instanceof Date ? toLocalIso(item[key]) : item[key]))
+  const isDay = (value: unknown) => value instanceof Date && !toLocalIso(value).includes('T');
+  // Columns of whole days get their time in the map, others in each row: a bare "2026-03-01" would
+  // be read as UTC, with a time it is local.
+  const days = new Set(keys.filter((key) => items.every((item) => isDay((item as Row)[key]))));
+  const rows = (items as Row[]).map((item) =>
+    keys.map((key) => {
+      const value = item[key];
+      if (!(value instanceof Date)) {
+        return value;
+      }
+      return toLocalIso(value) + (isDay(value) && !days.has(key) ? 'T00:00' : '');
+    })
   );
-  const allDays = rows.every((row) => row.every((v) => typeof v !== 'string' || !v.includes('T')));
-  // A bare "2026-03-01" would be read as UTC; with a time it is local.
-  const field = (key: string) =>
-    dates.has(key) ? `${key}: new Date(${allDays ? `\`\${${key}}T00:00\`` : key})` : key;
+  const field = (key: string) => {
+    if (days.has(key)) {
+      return `${key}: new Date(\`\${${key}}T00:00\`)`;
+    }
+    return first[key] instanceof Date ? `${key}: new Date(${key})` : key;
+  };
   return `${wrapList(rows, pad, inner)}.map(([${keys.join(', ')}]) => ({ ${keys.map(field).join(', ')} }))`;
 }
 

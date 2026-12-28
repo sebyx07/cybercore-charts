@@ -3,7 +3,7 @@ import type { Control } from './types';
 /** Controls and notes every chart type shares, with the library's defaults. */
 
 export const KEYBOARD =
-  'One tab stop per chart. Arrow keys move between marks, Home and End jump to the first and last, Enter or Space activates, Escape dismisses the tooltip.';
+  'One tab stop per chart. Arrow keys move between marks, Page Up and Page Down move ten, Home and End jump to the first and last, Enter or Space activates, Escape dismisses the tooltip.';
 export const TABLE =
   'A visually hidden data table sits next to the SVG, so a screen reader can read every value. Turn it off with `dataTable: false` when the page already shows the numbers.';
 export const MOTION =
@@ -74,6 +74,21 @@ export const SHOW_GRID_Y: Control = {
   default: true,
   help: 'Grid lines from the y axis.',
 };
+
+/** How the values of an axis are spread */
+export function axisScale(axis: 'xAxis' | 'yAxis', label: string): Control {
+  return {
+    kind: 'select',
+    key: `${axis}.scale`,
+    label,
+    options: [
+      { value: 'linear', label: 'Linear' },
+      { value: 'log', label: 'Logarithmic' },
+    ],
+    default: 'linear',
+    help: 'Logarithmic gives every power of ten the same room. It has no place for zero and negative values: they are left out.',
+  };
+}
 
 export const LEGEND: Control = {
   kind: 'switch',

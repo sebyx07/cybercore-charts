@@ -3,27 +3,31 @@
  * a page with thirty charts never blocks the main thread for longer than one.
  */
 
-type Job = () => void;
+type Job = () => void | Promise<void>;
 
 const queue: Job[] = [];
-let scheduled = false;
+let running = false;
+
+// One job for each idle moment: React draws what a job asked for after it returns, and two
+// requests in one moment are drawn together.
+async function run(): Promise<void> {
+  try {
+    await queue.shift()?.();
+  } finally {
+    running = false;
+    schedule();
+  }
+}
 
 function schedule(): void {
-  if (scheduled || queue.length === 0) {
+  if (running || queue.length === 0) {
     return;
   }
-  scheduled = true;
-  const run = (deadline?: IdleDeadline) => {
-    scheduled = false;
-    do {
-      queue.shift()?.();
-    } while (deadline && queue.length > 0 && deadline.timeRemaining() > 12);
-    schedule();
-  };
+  running = true;
   if (typeof requestIdleCallback === 'function') {
-    requestIdleCallback(run, { timeout: 500 });
+    requestIdleCallback(() => void run(), { timeout: 500 });
   } else {
-    setTimeout(run, 16);
+    setTimeout(() => void run(), 16);
   }
 }
 

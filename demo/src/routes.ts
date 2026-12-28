@@ -1,4 +1,4 @@
-import { SITE_DESCRIPTION, SITE_NAME, SITE_TAGLINE } from './site.ts';
+import { SITE_NAME, SITE_TAGLINE } from './site.ts';
 
 /**
  * The route table as data. The app reads it for navigation and document
@@ -22,7 +22,9 @@ export type ChartSlug =
   | 'scatter'
   | 'heatmap'
   | 'candlestick'
-  | 'treemap';
+  | 'treemap'
+  | 'sankey'
+  | 'timeline';
 
 export interface ChartRoute extends RouteMeta {
   /** Also the name `createChart`, the Ember modifier and `<cyber-chart type>` take. */
@@ -148,6 +150,28 @@ export const CHART_ROUTES: ChartRoute[] = [
     description:
       'Edit a live SVG treemap: groups, gaps, labels and value format. Copy the code for a script tag, React, Ember or a custom element.',
   },
+  {
+    slug: 'sankey',
+    name: 'Sankey',
+    path: '/charts/sankey',
+    className: 'SankeyChart',
+    optionsType: 'SankeyChartOptions',
+    title: `Sankey chart playground | ${SITE_NAME}`,
+    summary: 'Flows between steps, as ribbons as thick as what they carry.',
+    description:
+      'Edit a live SVG Sankey diagram: direction, node order, link colours, labels and moving lights. Copy the code for a script tag, React, Ember or a custom element.',
+  },
+  {
+    slug: 'timeline',
+    name: 'Timeline',
+    path: '/charts/timeline',
+    className: 'TimelineChart',
+    optionsType: 'TimelineChartOptions',
+    title: `Timeline chart playground | ${SITE_NAME}`,
+    summary: 'What happened when, and for how long: incidents, plans, traces.',
+    description:
+      'Edit a live SVG timeline or Gantt chart: lanes, statuses, progress, milestones, deadlines and the current moment. Copy the code for a script tag, React, Ember or a custom element.',
+  },
 ];
 
 export interface DocRoute extends RouteMeta {
@@ -178,10 +202,11 @@ export const DOC_ROUTES: DocRoute[] = [
     name: 'Live data and annotations',
     title: `Live data, annotations and export | ${SITE_NAME}`,
     description:
-      'Stream points with append(), mark thresholds and events, link the crosshairs of several charts, and save a chart as PNG or SVG.',
+      'Stream points with append(), mark thresholds and events, zoom into a range, link the crosshairs of several charts, and save a chart as PNG or SVG.',
     sections: [
       { id: 'streaming', title: 'Streaming' },
       { id: 'annotations', title: 'Annotations' },
+      { id: 'zoom', title: 'Zoom' },
       { id: 'linked', title: 'Linked charts' },
       { id: 'export', title: 'PNG and SVG export' },
       { id: 'events', title: 'Events' },
@@ -244,7 +269,11 @@ export const DOC_ROUTES: DocRoute[] = [
 ];
 
 export const ROUTES: RouteMeta[] = [
-  { path: '/', title: `${SITE_NAME}: ${SITE_TAGLINE}`, description: SITE_DESCRIPTION },
+  {
+    path: '/',
+    title: `${SITE_NAME}: ${SITE_TAGLINE}`,
+    description: `Zero-dependency SVG charts with a neon look: ${CHART_ROUTES.length} chart types, live data, annotations and keyboard access, for plain pages, React, Ember or as a custom element.`,
+  },
   {
     path: '/charts',
     title: `Chart types | ${SITE_NAME}`,

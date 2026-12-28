@@ -13,6 +13,8 @@ const CHARTS = [
   { slug: 'heatmap', mark: 'rect' },
   { slug: 'candlestick', mark: 'g' },
   { slug: 'treemap', mark: 'path' },
+  { slug: 'sankey', mark: 'path' },
+  { slug: 'timeline', mark: 'path' },
 ];
 
 const stage = (page: Page) => page.locator('.site-play__frame');
@@ -118,6 +120,34 @@ test.describe('touch', () => {
         await page.getByRole('heading', { level: 1 }).tap();
         await expect(tooltip(page)).toHaveCSS('opacity', '0');
       }
+    });
+  }
+});
+
+// A chart that measures its texts makes the browser lay out the finished look first. Unit tests have
+// no layout, so only here can that undo the animation.
+test.describe('new data plays the entry animation', () => {
+  test.use({ reducedMotion: 'no-preference' });
+
+  for (const slug of ['sankey', 'timeline']) {
+    test(slug, async ({ page }) => {
+      await openChart(page, slug);
+      const preset = page
+        .getByRole('group', { name: /presets$/ })
+        .getByRole('button')
+        .nth(1);
+      const faintest = await preset.evaluate(async (button) => {
+        const seen: number[] = [];
+        (button as HTMLElement).click();
+        for (const start = performance.now(); performance.now() - start < 3000;) {
+          await new Promise(requestAnimationFrame);
+          const drawn = document.querySelectorAll('.site-play__frame [data-item]');
+          seen.push(Math.min(...[...drawn].map((mark) => Number(getComputedStyle(mark).opacity))));
+        }
+        return { first: Math.min(...seen), last: seen.at(-1) };
+      });
+      expect(faintest.first).toBeLessThan(0.2);
+      expect(faintest.last).toBe(1);
     });
   }
 });

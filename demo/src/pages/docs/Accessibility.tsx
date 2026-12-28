@@ -17,6 +17,7 @@ const KEYS: { keys: string; action: string }[] = [
   { keys: 'Tab', action: 'Moves into the chart, and out of it again. One stop per chart.' },
   { keys: 'Right, Down', action: 'Next mark.' },
   { keys: 'Left, Up', action: 'Previous mark.' },
+  { keys: 'Page Up, Page Down', action: 'Ten marks back or on.' },
   { keys: 'Home, End', action: 'First and last mark.' },
   { keys: 'Enter, Space', action: 'Activates the mark: the same event a click fires.' },
   { keys: 'Escape', action: 'Hides the tooltip; focus stays on the mark.' },

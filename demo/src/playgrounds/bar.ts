@@ -4,6 +4,7 @@ import { BAR_ANNOTATIONS } from '../data/series';
 import {
   ANIMATE,
   ariaLabel,
+  axisScale,
   GLOW,
   KEYBOARD,
   LEGEND,
@@ -106,6 +107,7 @@ export const bar: PlaygroundDef = {
       value: BAR_ANNOTATIONS,
       help: 'A limit line drawn over the bars.',
     },
+    axisScale('yAxis', 'Y axis scale'),
     THEME,
     SHOW_GRID_Y,
     LEGEND,
